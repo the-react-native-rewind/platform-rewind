@@ -9,6 +9,9 @@ export const newsletters = [
       width: 3616,
       height: 1448,
     },
+    // The Agentic mark is two lines of letters plus two bars, so it needs
+    // more height than the single-block React Native sticker to read as big.
+    logoClassName: "h-[112px] sm:h-32",
   },
   {
     id: "react-native",
@@ -20,6 +23,7 @@ export const newsletters = [
       width: 1024,
       height: 558,
     },
+    logoClassName: "h-[84px] sm:h-24",
   },
 ] as const;
 

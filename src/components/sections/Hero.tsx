@@ -21,8 +21,6 @@ export function Hero() {
       className="grid w-full grid-cols-1 items-center gap-12 lg:grid-cols-[1fr_57.5%] lg:items-stretch lg:gap-10"
     >
       <div className="flex min-w-0 flex-col">
-        <HeroNotes variant="strip" />
-
         <Reveal variant="rise" delay={120}>
           <h1 className="relative w-fit">
             <Text variant="hero" as="span" className="block text-pretty">
@@ -43,27 +41,14 @@ export function Hero() {
         </Reveal>
 
         <Reveal delay={220}>
-          <Text variant="section-label" as="p" className="mt-5">
-            The <span className="glitch">new era</span> of AI is already here.
+          <Text variant="section-label" as="p" className="mt-6 max-w-lg text-balance">
+            The publication behind The Agentic Rewind and The React Native Rewind.
           </Text>
         </Reveal>
 
-        <Reveal delay={300}>
-          <p className="mt-3 w-fit text-balance -rotate-2">
-            <Text
-              variant="section-label"
-              as="span"
-              tone="inherit"
-              className="marker-swipe box-decoration-clone text-ink-light dark:text-white"
-            >
-              Watch where the wave is breaking
-            </Text>
-          </p>
-        </Reveal>
-
-        <Reveal delay={380}>
-          <Text variant="mono" className="mt-7 max-w-xl">
-            Developers have always adapted. We keep watching which skills still hold, and how fast the work is moving.
+        <Reveal delay={320}>
+          <Text variant="mono" tone="muted" className="mt-5 max-w-lg">
+            Two newsletters for developers, one signup. Pick either, or both.
           </Text>
         </Reveal>
 
@@ -80,15 +65,10 @@ export function Hero() {
           </SubscriptionForm.Provider>
         </Suspense>
 
-        <Reveal delay={540}>
-          <Text variant="eyebrow" as="p" className="mt-5 lg:whitespace-nowrap">
-            The Agentic Rewind and The React Native Rewind
-          </Text>
-        </Reveal>
       </div>
 
       <div className="relative hidden items-center lg:flex lg:self-stretch">
-        <HeroNotes variant="cluster" />
+        <HeroNotes />
       </div>
     </div>
   );

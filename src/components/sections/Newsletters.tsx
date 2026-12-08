@@ -1,5 +1,6 @@
 import React from "react";
 import Image from "next/image";
+import classNames from "classnames";
 import { Text } from "@/components/Text/Text";
 import { SectionHeading } from "@/components/SectionHeading/SectionHeading";
 import { Reveal } from "@/components/Reveal/Reveal";
@@ -28,8 +29,9 @@ export function Newsletters() {
               rel="noopener noreferrer"
               className="hover-paper group/card relative flex h-full flex-col rounded-[10px] border border-border-paper-light bg-surface-paper-light p-5 hover:border-mark-light dark:border-border-paper-dark dark:bg-surface-paper-dark dark:hover:border-mark-dark sm:p-6"
             >
+              <div className="flex h-[112px] w-full items-center sm:h-32">
               <div
-                className="relative h-[112px] max-w-full self-start sm:h-32"
+                className={classNames("relative max-w-full", newsletter.logoClassName)}
                 style={{ aspectRatio: `${newsletter.logo.width} / ${newsletter.logo.height}` }}
               >
                 <Image
@@ -41,10 +43,11 @@ export function Newsletters() {
                   className="object-contain object-left"
                 />
               </div>
+              </div>
               <Text variant="card-title" as="h3" className="mt-5">
                 {newsletter.name}
               </Text>
-              <Text variant="card-description" as="span" className="mt-2 block">
+              <Text variant="card-description" as="span" tone="muted" className="mt-2 block">
                 {newsletter.description}
               </Text>
               <Text variant="meta" as="span" tone="mark" className="mt-4 uppercase underline underline-offset-4">
