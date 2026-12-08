@@ -1,0 +1,202 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST } from "@/app/api/subscribe/route";
+import { GET as confirm } from "@/app/api/confirm/route";
+import { signConfirmToken } from "@/lib/subscribe/confirm";
+import { normalizeEmail } from "@/lib/email";
+
+let ipCounter = 0;
+function post(body: unknown, headers: Record<string, string> = {}) {
+  ipCounter += 1;
+  const raw = typeof body === "string" ? body : JSON.stringify(body);
+  return POST(
+    new Request("http://localhost/api/subscribe", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-real-ip": `10.0.0.${ipCounter}`, ...headers },
+      body: raw,
+    }),
+  );
+}
+
+const valid = { email: "reader@example.com", newsletters: ["agentic"], hp_field: "" };
+
+function clearProviderEnv() {
+  for (const name of [
+    "RESEND_API_KEY",
+    "RESEND_AGENTIC_SEGMENT_ID",
+    "RESEND_AGENTIC_AUDIENCE_ID",
+    "RESEND_REACT_NATIVE_SEGMENT_ID",
+    "MAILERLITE_API_KEY",
+    "MAILERLITE_GROUP_ID",
+    "MAILERLITE_STATUS",
+    "STRAPI_URL",
+    "STRAPI_API_TOKEN",
+    "CONFIRM_SECRET",
+    "CONFIRM_FROM",
+    "SITE_URL",
+    "VERCEL_ENV",
+  ]) {
+    vi.stubEnv(name, "");
+  }
+  vi.stubEnv("SITE_URL", "https://example.test");
+}
+
+beforeEach(() => {
+  clearProviderEnv();
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("POST /api/subscribe", () => {
+  it("mock mode: no keys, still answers a valid signup as a preview", async () => {
+    const response = await post(valid);
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ ok: true, preview: true, mode: "mock" });
+    expect(body.lines[0]).toMatch(/Preview only/);
+  });
+
+  it("refuses to claim success in production without keys", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    const response = await post(valid);
+    expect(response.status).toBe(503);
+  });
+
+  it("rejects invalid emails", async () => {
+    for (const email of ["", "nope", "a@b", "a b@example.com", "a@@example.com", "a..b@example.com", ".a@example.com", 42]) {
+      const response = await post({ ...valid, email });
+      expect(response.status, String(email)).toBe(400);
+    }
+    expect(normalizeEmail("  Reader@Example.com ")).toBe("reader@example.com");
+  });
+
+  it("rejects an unknown newsletter and a missing selection", async () => {
+    expect((await post({ ...valid, newsletters: ["nope"] })).status).toBe(400);
+    expect((await post({ ...valid, newsletters: [] })).status).toBe(400);
+  });
+
+  it("honeypot: pretends to succeed but never calls a provider", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("RESEND_AGENTIC_SEGMENT_ID", "seg");
+    const response = await post({ ...valid, hp_field: "http://spam.example" });
+    expect(response.status).toBe(200);
+    expect((await response.json()).ok).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("rate limit: the 9th request from one address in a window is a 429", async () => {
+    const headers = { "x-real-ip": "203.0.113.9" };
+    const statuses: number[] = [];
+    for (let i = 0; i < 9; i++) statuses.push((await post(valid, headers)).status);
+    expect(statuses.slice(0, 8).every((status) => status === 200)).toBe(true);
+    expect(statuses[8]).toBe(429);
+    // another client is unaffected
+    expect((await post(valid, { "x-real-ip": "203.0.113.10" })).status).toBe(200);
+  });
+
+  it("rate limit falls back to x-forwarded-for", async () => {
+    const headers = { "x-real-ip": "", "x-forwarded-for": "198.51.100.7, 10.1.1.1" };
+    const statuses: number[] = [];
+    for (let i = 0; i < 9; i++) statuses.push((await post(valid, headers)).status);
+    expect(statuses[8]).toBe(429);
+  });
+
+  it("caps the body at 2 KB (declared and streamed)", async () => {
+    const big = { ...valid, hp_field: "x".repeat(3000) };
+    expect((await post(big)).status).toBe(413);
+    const lying = await post(valid, { "content-length": "9999" });
+    expect(lying.status).toBe(413);
+  });
+
+  it("rejects non-JSON bodies", async () => {
+    expect((await post("not json")).status).toBe(400);
+  });
+});
+
+describe("double opt-in", () => {
+  it("MailerLite: creates the subscriber as unconfirmed", async () => {
+    vi.stubEnv("MAILERLITE_API_KEY", "ml_test");
+    const fetchSpy = vi.fn(async () => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const response = await post({ ...valid, newsletters: ["react-native"] });
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://connect.mailerlite.com/api/subscribers");
+    expect(JSON.parse(String(init.body))).toMatchObject({ email: "reader@example.com", status: "unconfirmed" });
+    expect(body.lines.join(" ")).toMatch(/confirm/i);
+  });
+
+  it("Resend: sends a confirmation email and does not create the contact yet", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("RESEND_AGENTIC_SEGMENT_ID", "seg_1");
+    vi.stubEnv("CONFIRM_SECRET", "s".repeat(32));
+    vi.stubEnv("CONFIRM_FROM", "The Agentic Rewind <hello@mail.example>");
+    const fetchSpy = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const response = await post(valid);
+    expect(response.status).toBe(200);
+    const calls = fetchSpy.mock.calls as unknown as [string, RequestInit][];
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe("https://api.resend.com/emails");
+    const sent = JSON.parse(String(calls[0][1].body));
+    expect(sent.to).toEqual(["reader@example.com"]);
+    expect(sent.text).toContain("https://example.test/api/confirm?token=");
+  });
+
+  it("Resend without CONFIRM_SECRET never falls back to adding the contact", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("RESEND_AGENTIC_SEGMENT_ID", "seg_1");
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const response = await post(valid);
+    expect((await response.json()).mode).toBe("mock");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/confirm", () => {
+  const secret = "c".repeat(32);
+  function click(token: string) {
+    return confirm(new Request(`http://localhost/api/confirm?token=${encodeURIComponent(token)}`));
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("CONFIRM_SECRET", secret);
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("RESEND_AGENTIC_SEGMENT_ID", "seg_1");
+  });
+
+  it("a valid token adds the contact and lands on the confirmed page", async () => {
+    const fetchSpy = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const response = await click(signConfirmToken(secret, "reader@example.com", "agentic"));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe("https://example.test/confirmed/ok");
+    const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.resend.com/contacts");
+    expect(JSON.parse(String(init.body))).toMatchObject({ email: "reader@example.com", segments: [{ id: "seg_1" }] });
+  });
+
+  it("an expired token adds nothing", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const old = signConfirmToken(secret, "reader@example.com", "agentic", Date.now() - 48 * 3600 * 1000);
+    const response = await click(old);
+    expect(response.headers.get("location")).toBe("https://example.test/confirmed/expired");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("a forged or missing token adds nothing", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    expect((await click("garbage")).headers.get("location")).toBe("https://example.test/confirmed/invalid");
+    expect((await click(signConfirmToken("other-secret-other-secret-other!", "x@example.com", "agentic"))).headers.get("location")).toBe(
+      "https://example.test/confirmed/invalid",
+    );
+    expect((await confirm(new Request("http://localhost/api/confirm"))).headers.get("location")).toBe("https://example.test/confirmed/invalid");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});

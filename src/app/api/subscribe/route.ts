@@ -1,20 +1,48 @@
 import { normalizeEmail } from "@/lib/email";
+import { clientKey, createRateLimiter } from "@/lib/subscribe/rateLimit";
 import { getNewsletter, newsletters } from "@/lib/newsletters";
 import { listNames, parseNewsletterSelection, subscribeToSelected } from "@/lib/subscribe/subscribe";
 
-const hits = new Map<string, number[]>();
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_HITS = 8;
+/** A signup body is an email, a short list of ids and a honeypot. 2 KB is far more than that needs. */
+const MAX_BODY_BYTES = 2048;
+
+// Best effort only, per serverless instance. The WAF rule in the README is the real limit.
+const limiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 8, maxKeys: 5000 });
+
+async function readCappedBody(request: Request): Promise<string | "too-large"> {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return "too-large";
+  if (!request.body) return "";
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel();
+      return "too-large";
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
 
 export async function POST(request: Request) {
-  const limited = rateLimit(request);
-  if (limited) {
+  if (limiter.hit(clientKey(request.headers))) {
     return Response.json({ ok: false, error: "Slow down a moment and try again." }, { status: 429 });
+  }
+
+  const raw = await readCappedBody(request);
+  if (raw === "too-large") {
+    return Response.json({ ok: false, error: "That request is too large." }, { status: 413 });
   }
 
   let payload: unknown;
   try {
-    payload = await request.json();
+    payload = JSON.parse(raw);
   } catch {
     return Response.json({ ok: false, error: "Send a JSON body." }, { status: 400 });
   }
@@ -37,7 +65,7 @@ export async function POST(request: Request) {
       partial: false,
       mode: "live",
       preview: false,
-      lines: ["You're in.", `${listNames(names)} will show up in your inbox.`],
+      lines: ["Almost in.", `Check your inbox and confirm ${listNames(names)}.`],
       results: [],
     });
   }
@@ -54,18 +82,4 @@ export async function POST(request: Request) {
 
   const outcome = await subscribeToSelected(email, selected.ids);
   return Response.json(outcome.body, { status: outcome.status });
-}
-
-function rateLimit(request: Request): boolean {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const key = forwarded || "local";
-  const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((stamp) => now - stamp < WINDOW_MS);
-  if (recent.length >= MAX_HITS) {
-    hits.set(key, recent);
-    return true;
-  }
-  recent.push(now);
-  hits.set(key, recent);
-  return false;
 }

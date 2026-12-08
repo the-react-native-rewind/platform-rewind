@@ -21,8 +21,11 @@ Without provider credentials, development logs the signup and still plays the co
 ```bash
 npm run lint
 npm run typecheck
+npm test
 npm run build
 ```
+
+CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, the tests and `npm audit --omit=dev --audit-level=high` on every pull request and on pushes to `main`.
 
 ## Deploying on Vercel
 
@@ -48,13 +51,41 @@ The sibling repositories are private and were not readable from this environment
 | `RESEND_REACT_NATIVE_SEGMENT_ID` | Alternative for The React Native Rewind | Resend segment id. Used only when `MAILERLITE_API_KEY` is empty, together with `RESEND_API_KEY` |
 | `MAILERLITE_API_KEY` | Yes, for The React Native Rewind (unless the Resend segment above is used) | MailerLite API token |
 | `MAILERLITE_GROUP_ID` | No | MailerLite group id |
-| `MAILERLITE_STATUS` | No | `active`, `unconfirmed`, `unsubscribed`, `bounced`, or `junk` |
+| `MAILERLITE_STATUS` | No | Defaults to `unconfirmed`, so MailerLite sends its double opt-in email (turn double opt-in on in the account). Other values: `active`, `unsubscribed`, `bounced`, `junk` |
+| `CONFIRM_SECRET` | Yes, for any Resend list | Secret that signs confirmation links. Generate with `openssl rand -base64 32` |
+| `CONFIRM_FROM` | Yes, for any Resend list | Sender of the confirmation email, e.g. `The Agentic Rewind <hello@theagenticrewind.com>`. Must be on a domain verified in Resend |
+| `SITE_URL` | No | Public origin for the confirmation link. Falls back to Vercel's production or deployment URL, and never to the request's Host header |
 | `STRAPI_URL` | Only if MailerLite and the Resend segment are unset | Strapi origin, no trailing path |
 | `STRAPI_API_TOKEN` | Only if MailerLite and the Resend segment are unset | Strapi API token |
 | `STRAPI_SUBSCRIBERS_PATH` | No | Defaults to `/api/subscribers` |
 | `STRAPI_EMAIL_FIELD` | No | Defaults to `email` |
 
 `VERCEL_ENV=production` without the credentials for a chosen newsletter returns an error for that newsletter. If every chosen newsletter is unconfigured, the response is `503` and the page does not play the success animation. In any other environment, a missing provider is logged as `[platform-rewind] mock subscribe` and the animation runs in preview mode.
+
+### Double opt-in
+
+Nobody is added to a list just because someone typed their address.
+
+- **MailerLite** (The React Native Rewind): the subscriber is created with status `unconfirmed`, and MailerLite sends its own confirmation email. That email goes out only when double opt-in is switched on in the MailerLite account.
+- **Resend** (The Agentic Rewind, and The React Native Rewind when it uses the Resend segment): signing up sends a confirmation email from `CONFIRM_FROM`. The link is `/api/confirm?token=…`, where the token is an HMAC-SHA256 signature (key `CONFIRM_SECRET`) over the address, the newsletter and an expiry 24 hours out. Nothing is stored before the click. A valid click adds the contact to the segment and redirects to `/confirmed/ok`. An expired or altered token adds nothing and lands on `/confirmed/expired` or `/confirmed/invalid`. Without `CONFIRM_SECRET` and `CONFIRM_FROM`, a Resend list counts as not configured (preview mock in development, a 503 in production). It never falls back to adding the contact directly.
+- A mail scanner that opens links before the reader does would confirm on their behalf. If that shows up, change `/api/confirm` to show a button that sends a POST.
+- The Strapi fallback has no confirmation step. It is used only when MailerLite and the Resend segment are both unset.
+
+### Abuse limits
+
+- `/api/subscribe` rejects bodies over 2 KB with a `413`, validates the address, and silently drops signups where the hidden `hp_field` is filled.
+- An in-memory rate limit keyed on `x-real-ip` (then the first `x-forwarded-for` entry) allows 8 requests per 10 minutes per address. Entries expire with the window and the map is capped at 5,000 addresses. It is a best-effort guard only: each serverless instance has its own memory, so it does not hold across instances.
+- **The real limit is a Vercel WAF rate-limit rule, which is not on yet.** To turn it on (available on all plans, Hobby gets one rule):
+  1. Vercel dashboard → this project → **Firewall** → **Configure** → **+ New Rule**.
+  2. Name it `subscribe rate limit`. Add the conditions **Request Path** *Equals* `/api/subscribe` and **Method** *Equals* `POST`.
+  3. Then: **Rate Limit**, **Fixed Window**, key **IP**, window `600s`, limit `8`, action **Too Many Requests (429)**. Start with **Log** if you want to watch it first.
+  4. **Save Rule**, then **Review Changes** and **Publish**.
+  
+  Optionally add a second rule for `/api/confirm` with a higher limit.
+
+### Security headers
+
+`next.config.ts` sets a Content Security Policy, HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every route. The policy allows exactly what the site uses: YouTube's IFrame API script and player frames (`youtube.com`, `youtube-nocookie.com`), thumbnails from `i.ytimg.com`, and the self-hosted reel. Add a host there before embedding anything new. `script-src` keeps `'unsafe-inline'` because Next.js inlines its bootstrap scripts and a nonce would make every page dynamic.
 
 One address can succeed while another fails. The response is `207` and the animation names both outcomes. The form also ignores a filled honeypot field named `hp_field`.
 

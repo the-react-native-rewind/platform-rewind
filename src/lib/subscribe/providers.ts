@@ -1,4 +1,7 @@
+import { getNewsletter, type NewsletterId } from "@/lib/newsletters";
+import { signConfirmToken } from "@/lib/subscribe/confirm";
 import { providerRequest, ProviderRequestError, readProviderMessage } from "@/lib/subscribe/http";
+import { siteUrl } from "@/lib/subscribe/site";
 import type { AdapterOutcome } from "@/lib/subscribe/types";
 
 function bearer(token: string): HeadersInit {
@@ -25,21 +28,81 @@ function failure(error: unknown, fallback: string): AdapterOutcome {
  * an audience id uses the legacy audiences endpoint.
  */
 export async function subscribeAgentic(email: string): Promise<AdapterOutcome> {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const segmentId = process.env.RESEND_AGENTIC_SEGMENT_ID?.trim();
-  const audienceId = process.env.RESEND_AGENTIC_AUDIENCE_ID?.trim();
+  return requestResendConfirmation("agentic", email);
+}
 
-  if (!apiKey || (!segmentId && !audienceId)) {
+function resendList(id: NewsletterId): { apiKey: string; segmentId?: string; audienceId?: string } | null {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) return null;
+  if (id === "agentic") {
+    const segmentId = process.env.RESEND_AGENTIC_SEGMENT_ID?.trim();
+    const audienceId = process.env.RESEND_AGENTIC_AUDIENCE_ID?.trim();
+    return segmentId || audienceId ? { apiKey, segmentId, audienceId } : null;
+  }
+  const segmentId = process.env.RESEND_REACT_NATIVE_SEGMENT_ID?.trim();
+  return segmentId ? { apiKey, segmentId } : null;
+}
+
+/**
+ * Resend has no "unconfirmed" contact state, so double opt-in is ours. Signing up only
+ * sends a confirmation email carrying an HMAC-signed, expiring link. The contact is
+ * created in the segment by `confirmResendContact`, after the link is clicked.
+ */
+async function requestResendConfirmation(id: NewsletterId, email: string): Promise<AdapterOutcome> {
+  const list = resendList(id);
+  if (!list) return { configured: false };
+
+  const secret = process.env.CONFIRM_SECRET?.trim();
+  const from = process.env.CONFIRM_FROM?.trim();
+  if (!secret || !from) {
+    // Without these the confirmation email cannot be sent. Never fall back to adding the
+    // contact directly, because that would skip the opt-in.
+    console.error("[platform-rewind] CONFIRM_SECRET and CONFIRM_FROM are both needed for Resend signups");
     return { configured: false };
   }
 
+  const newsletter = getNewsletter(id);
+  const token = signConfirmToken(secret, email, id);
+  const link = `${siteUrl()}/api/confirm?token=${encodeURIComponent(token)}`;
+
   try {
-    if (segmentId) {
-      return await createResendContact(apiKey, email, segmentId);
+    const sent = await providerRequest("https://api.resend.com/emails", {
+      method: "POST",
+      headers: bearer(list.apiKey),
+      body: JSON.stringify({
+        from,
+        to: [email],
+        subject: `Confirm your subscription to ${newsletter.name}`,
+        text: [
+          `Someone, hopefully you, asked to get ${newsletter.name}.`,
+          "",
+          `Confirm here: ${link}`,
+          "",
+          "The link works for 24 hours. If this wasn't you, ignore this email and nothing happens.",
+        ].join("\n"),
+        html: `<p>Someone, hopefully you, asked to get <strong>${newsletter.name}</strong>.</p><p><a href="${link}">Confirm my subscription</a></p><p style="color:#666;font-size:13px">The link works for 24 hours. If this wasn't you, ignore this email and nothing happens.</p>`,
+      }),
+    });
+    if (sent.status >= 200 && sent.status < 300) {
+      return { configured: true, ok: true, confirmation: "email" };
     }
-    if (audienceId) {
-      return await createLegacyAudienceContact(apiKey, email, audienceId);
-    }
+    return {
+      configured: true,
+      ok: false,
+      error: readProviderMessage(sent.text, "Resend could not send the confirmation email."),
+    };
+  } catch (error) {
+    return failure(error, "Resend could not send the confirmation email.");
+  }
+}
+
+/** Called by /api/confirm once a valid link is clicked. Adds the contact to the list. */
+export async function confirmResendContact(id: NewsletterId, email: string): Promise<AdapterOutcome> {
+  const list = resendList(id);
+  if (!list) return { configured: false };
+  try {
+    if (list.segmentId) return await createResendContact(list.apiKey, email, list.segmentId);
+    if (list.audienceId) return await createLegacyAudienceContact(list.apiKey, email, list.audienceId);
     return { configured: false };
   } catch (error) {
     return failure(error, "Resend could not add this address.");
@@ -137,15 +200,9 @@ export async function subscribeReactNative(email: string): Promise<AdapterOutcom
   }
 
   // The Resend account also holds a "The React Native Rewind" segment. When MailerLite
-  // is not configured, a Resend key plus that segment id is enough to take signups.
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  const resendSegmentId = process.env.RESEND_REACT_NATIVE_SEGMENT_ID?.trim();
-  if (resendKey && resendSegmentId) {
-    try {
-      return await createResendContact(resendKey, email, resendSegmentId);
-    } catch (error) {
-      return failure(error, "Resend could not add this address.");
-    }
+  // is not configured, a Resend key plus that segment id (and the confirm settings) is enough.
+  if (resendList("react-native")) {
+    return requestResendConfirmation("react-native", email);
   }
 
   const strapiUrl = process.env.STRAPI_URL?.trim();
@@ -163,13 +220,12 @@ export async function subscribeReactNative(email: string): Promise<AdapterOutcom
 
 async function createMailerLiteSubscriber(apiKey: string, email: string): Promise<AdapterOutcome> {
   const groupId = process.env.MAILERLITE_GROUP_ID?.trim();
-  const status = process.env.MAILERLITE_STATUS?.trim();
-  const payload: Record<string, unknown> = { email };
+  // "unconfirmed" makes MailerLite send its own double opt-in email (the account's
+  // double opt-in setting must be on). MAILERLITE_STATUS can override it.
+  const status = process.env.MAILERLITE_STATUS?.trim() || "unconfirmed";
+  const payload: Record<string, unknown> = { email, status };
   if (groupId) {
     payload.groups = [groupId];
-  }
-  if (status) {
-    payload.status = status;
   }
 
   const created = await providerRequest("https://connect.mailerlite.com/api/subscribers", {
@@ -179,7 +235,7 @@ async function createMailerLiteSubscriber(apiKey: string, email: string): Promis
   });
 
   if (created.status >= 200 && created.status < 300) {
-    return { configured: true, ok: true };
+    return { configured: true, ok: true, confirmation: status === "unconfirmed" ? "email" : undefined };
   }
 
   return {
