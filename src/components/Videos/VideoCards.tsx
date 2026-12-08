@@ -1,7 +1,6 @@
 import React from "react";
 import classNames from "classnames";
 import { Text } from "@/components/Text/Text";
-import { GraffitiTape } from "@/components/Graffiti/GraffitiTape";
 import { VideoFacade } from "@/components/Videos/VideoFacade";
 import { SHOW_LABELS, YOUTUBE_SUBSCRIBE_URL, formatVideoDate, type Video } from "@/lib/videos";
 
@@ -18,8 +17,6 @@ function Meta({ video }: { video: Video }) {
 export function FeaturedVideoCard({ video, headingLevel = "h3" }: { video: Video; headingLevel?: "h2" | "h3" }) {
   return (
     <div className="relative mx-auto w-full max-w-4xl" style={{ transform: "rotate(-0.8deg)" }}>
-      <GraffitiTape rotate={-10} className="-top-3 left-[12%] z-10" />
-      <GraffitiTape rotate={14} className="-top-3 right-[10%] z-10" />
       <div className="rounded-[10px] bg-white p-3 pb-5 shadow-[0_18px_40px_rgba(28,25,23,0.28)] ring-1 ring-black/10 sm:p-4 sm:pb-6 dark:bg-surface-paper-dark dark:ring-white/10">
         <VideoFacade videoId={video.videoId} title={video.title} sizes="(max-width: 896px) 100vw, 896px" priority />
         <div className="mt-4 flex flex-col gap-2 px-1">
@@ -48,7 +45,6 @@ export function VideoCard({ video, index }: { video: Video; index: number }) {
       className="relative h-full"
       style={{ transform: `rotate(${TILTS[index % TILTS.length]}deg)` }}
     >
-      {index % 2 === 0 && <GraffitiTape rotate={-12} className="-top-3 left-[30%] z-10 !w-16" />}
       <div className="flex h-full flex-col rounded-[8px] bg-white p-2.5 pb-4 shadow-[0_12px_26px_rgba(28,25,23,0.22)] ring-1 ring-black/10 dark:bg-surface-paper-dark dark:ring-white/10">
         <VideoFacade videoId={video.videoId} title={video.title} sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px" />
         <div className="mt-3 flex flex-col gap-1.5 px-1">

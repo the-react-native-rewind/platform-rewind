@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import classNames from "classnames";
 import { Cassette, type ReelMode } from "@/components/Cassette/Cassette";
-import { GraffitiTape } from "@/components/Graffiti/GraffitiTape";
 
 type TapeVideo =
   | { type: "file"; src: string; poster: string; title: string }
@@ -372,7 +371,6 @@ export function CassetteDeck() {
                   )}
                   style={{ rotate: `${[-2, 1.5, -1][index]}deg` }}
                 >
-                  <GraffitiTape rotate={[-10, 8, -6][index]} className="-top-3 left-[38%] z-10" />
                   <Cassette
                     side={tape.side}
                     accent={tape.accent}
