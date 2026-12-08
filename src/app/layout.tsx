@@ -43,25 +43,26 @@ const firaCode = Fira_Code({
   variable: "--font-fira-code",
 });
 
-const description = "The publication behind The Agentic Rewind and The React Native Rewind.";
+const description =
+  "The Platform Rewind is the publication behind The Agentic Rewind and The React Native Rewind.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://platformrewind.com"),
   title: {
-    default: "Platform Rewind",
-    template: "%s · Platform Rewind",
+    default: "The Platform Rewind",
+    template: "%s · The Platform Rewind",
   },
   description,
   openGraph: {
-    title: "Platform Rewind",
+    title: "The Platform Rewind",
     description,
     url: "https://platformrewind.com",
-    siteName: "Platform Rewind",
+    siteName: "The Platform Rewind",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Platform Rewind",
+    title: "The Platform Rewind",
     description,
   },
 };

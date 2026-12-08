@@ -6,7 +6,7 @@ import { Graffiti } from "@/components/Graffiti/Graffiti";
 import { SubscriptionForm } from "@/components/SubscriptionForm/SubscriptionForm";
 import { Reveal } from "@/components/Reveal/Reveal";
 import { useReveal } from "@/components/Reveal/useReveal";
-import { HeroNotes } from "@/components/sections/HeroNotes";
+import { HeroNotes, HeroPhotosStrip } from "@/components/sections/HeroNotes";
 
 /**
  * Homepage hero. Same two-column measure as The React Native Rewind:
@@ -24,8 +24,8 @@ export function Hero() {
         <Reveal variant="rise" delay={120}>
           <h1 className="relative w-fit">
             <Text variant="hero" as="span" className="block text-pretty">
-              Platform{" "}
-              <span className="relative inline-block text-[62px] leading-[0.95] text-mark-light sm:text-[78px] lg:text-[96px] xl:text-[108px] dark:text-mark-dark">
+              <span className="block text-[26px] leading-none sm:text-[30px] lg:text-[36px]">The Platform</span>{" "}
+              <span className="relative mt-1 inline-block text-[62px] leading-[0.95] text-mark-light sm:text-[78px] lg:text-[96px] xl:text-[108px] dark:text-mark-dark">
                 REWIND.
                 <Graffiti.Underline
                   tone="mark"
@@ -65,6 +65,7 @@ export function Hero() {
           </SubscriptionForm.Provider>
         </Suspense>
 
+        <HeroPhotosStrip />
       </div>
 
       <div className="relative hidden items-center lg:flex lg:self-stretch">

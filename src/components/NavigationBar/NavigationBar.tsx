@@ -131,7 +131,7 @@ export const NavigationBar: React.FC<{ memeMode?: boolean }> = ({
         <Link
           href="/"
           onClick={closeDrawer}
-          aria-label="Platform Rewind — home"
+          aria-label="The Platform Rewind — home"
           className={`block ${memeMode ? "pointer-events-auto opacity-20 hover:opacity-100 transition-opacity duration-300" : ""}`}
         >
           {/*

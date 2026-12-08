@@ -1,4 +1,4 @@
-# Platform Rewind
+# The Platform Rewind
 
 The publication site for [platformrewind.com](https://platformrewind.com). It sits over Franz Ríos's newsletters. Today those are [The Agentic Rewind](https://theagenticrewind.com) and [The React Native Rewind](https://thereactnativerewind.com).
 

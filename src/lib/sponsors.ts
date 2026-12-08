@@ -17,4 +17,4 @@ export const sponsorTiers: SponsorTier[] = [
 ];
 
 export const sponsorMailto =
-  "mailto:sponsors@platformrewind.com?subject=Sponsoring%20Platform%20Rewind";
+  "mailto:sponsors@platformrewind.com?subject=Sponsoring%20The%20Platform%20Rewind";

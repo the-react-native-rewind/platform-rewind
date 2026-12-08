@@ -16,7 +16,7 @@ import { Text } from "../Text/Text";
 export const Footer: React.FC = () => {
   return (
     <footer className="relative flex flex-col items-center space-y-8 py-8 w-full px-10">
-      <Link href="/" aria-label="Platform Rewind — home">
+      <Link href="/" aria-label="The Platform Rewind — home">
         <StaticUFO width={40} height={40} />
       </Link>
       <NavigationButtons />
@@ -25,7 +25,7 @@ export const Footer: React.FC = () => {
         tone="inherit"
         className="mb-4 max-w-xs text-center text-base"
       >
-        The publication behind{" "}
+        The Platform Rewind is the publication behind{" "}
         <a href="https://theagenticrewind.com" className="text-brand underline">
           The Agentic Rewind
         </a>{" "}
