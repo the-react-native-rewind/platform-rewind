@@ -17,6 +17,18 @@ function post(body: unknown, headers: Record<string, string> = {}) {
   );
 }
 
+function streamOf(text: string, chunk = 512) {
+  const bytes = new TextEncoder().encode(text);
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.length) return controller.close();
+      controller.enqueue(bytes.slice(offset, offset + chunk));
+      offset += chunk;
+    },
+  });
+}
+
 const valid = { email: "reader@example.com", newsletters: ["agentic"], hp_field: "" };
 
 function clearProviderEnv() {
@@ -110,6 +122,28 @@ describe("POST /api/subscribe", () => {
     expect(lying.status).toBe(413);
   });
 
+  it("caps a streamed body with no content-length at 2 KB", async () => {
+    const response = await POST(
+      new Request("http://localhost/api/subscribe", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": "10.9.9.1" },
+        body: streamOf(JSON.stringify({ ...valid, hp_field: "x".repeat(4000) })),
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.status).toBe(413);
+  });
+
+  it("rejects cross-site POSTs with a 403 and allows same-origin, same-site, none and no header", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    expect((await post(valid, { "sec-fetch-site": "cross-site" })).status).toBe(403);
+    for (const site of ["same-origin", "same-site", "none"]) {
+      expect((await post(valid, { "sec-fetch-site": site })).status, site).toBe(200);
+    }
+    expect((await post(valid)).status).toBe(200);
+  });
+
   it("rejects non-JSON bodies", async () => {
     expect((await post("not json")).status).toBe(400);
   });
@@ -143,7 +177,8 @@ describe("double opt-in", () => {
     expect(calls[0][0]).toBe("https://api.resend.com/emails");
     const sent = JSON.parse(String(calls[0][1].body));
     expect(sent.to).toEqual(["reader@example.com"]);
-    expect(sent.text).toContain("https://example.test/confirmed/pending?token=");
+    expect(sent.text).toContain("https://example.test/confirmed/pending#token=");
+    expect(sent.text).not.toContain("?token=");
     expect(sent.text).not.toContain("/api/confirm");
   });
 
@@ -187,10 +222,11 @@ describe("double opt-in", () => {
 
 describe("/api/confirm", () => {
   const secret = "c".repeat(32);
-  function press(token: string) {
-    const form = new FormData();
-    form.set("token", token);
-    return confirmPost(new Request("http://localhost/api/confirm", { method: "POST", body: form }));
+  function press(token: string, headers: Record<string, string> = {}) {
+    // What the browser form sends: application/x-www-form-urlencoded.
+    return confirmPost(
+      new Request("http://localhost/api/confirm", { method: "POST", body: new URLSearchParams({ token }), headers }),
+    );
   }
 
   beforeEach(() => {
@@ -205,7 +241,8 @@ describe("/api/confirm", () => {
     const token = signConfirmToken(secret, "reader@example.com", "agentic");
     const response = await confirmGet(new Request(`http://localhost/api/confirm?token=${encodeURIComponent(token)}`));
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe(`https://example.test/confirmed/pending?token=${encodeURIComponent(token)}`);
+    // the token moves into the #fragment, which is never sent to the server
+    expect(response.headers.get("location")).toBe(`https://example.test/confirmed/pending#token=${encodeURIComponent(token)}`);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect((await confirmGet(new Request("http://localhost/api/confirm"))).headers.get("location")).toBe(
       "https://example.test/confirmed/invalid",
@@ -239,6 +276,31 @@ describe("/api/confirm", () => {
       "https://example.test/confirmed/invalid",
     );
     expect((await press("")).headers.get("location")).toBe("https://example.test/confirmed/invalid");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("POST rejects cross-site requests with a 403 and allows same-site ones", async () => {
+    const fetchSpy = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const token = signConfirmToken(secret, "reader@example.com", "agentic");
+    expect((await press(token, { "sec-fetch-site": "cross-site" })).status).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const ok = await press(token, { "sec-fetch-site": "same-origin" });
+    expect(ok.headers.get("location")).toBe("https://example.test/confirmed/ok");
+  });
+
+  it("POST stops reading past 2 KB even without content-length", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const response = await confirmPost(
+      new Request("http://localhost/api/confirm", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: streamOf(`token=${"a".repeat(5000)}`),
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.headers.get("location")).toBe("https://example.test/confirmed/invalid");
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

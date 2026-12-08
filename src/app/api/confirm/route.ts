@@ -2,6 +2,7 @@ import { verifyConfirmToken } from "@/lib/subscribe/confirm";
 import { confirmResendContact } from "@/lib/subscribe/providers";
 import { siteUrl } from "@/lib/subscribe/site";
 import { redactEmail } from "@/lib/email";
+import { isCrossSite, readCappedBody } from "@/lib/http/request";
 
 function done(status: "ok" | "expired" | "invalid" | "error") {
   // The origin comes from configuration, not from the Host header.
@@ -9,13 +10,14 @@ function done(status: "ok" | "expired" | "invalid" | "error") {
 }
 
 /**
- * A GET never confirms. Mail scanners open links on their own, so a GET (including links
- * from older emails) only forwards to the page with the Confirm button.
+ * A GET never confirms. Mail scanners open links on their own, so a GET (links from the
+ * earliest emails) only forwards to the page with the Confirm button. The token moves
+ * into the #fragment there, which browsers never send to the server.
  */
 export async function GET(request: Request) {
   const token = new URL(request.url).searchParams.get("token") ?? "";
   if (!token || token.length > 1024) return done("invalid");
-  return Response.redirect(`${siteUrl()}/confirmed/pending?token=${encodeURIComponent(token)}`, 303);
+  return Response.redirect(`${siteUrl()}/confirmed/pending#token=${encodeURIComponent(token)}`, 303);
 }
 
 /**
@@ -23,17 +25,12 @@ export async function GET(request: Request) {
  * adds the address to the Resend segment. Nothing is written before this.
  */
 export async function POST(request: Request) {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > 4096) return done("invalid");
+  if (isCrossSite(request)) return new Response("Cross-site requests are not allowed.", { status: 403 });
 
-  let token = "";
-  try {
-    const form = await request.formData();
-    const value = form.get("token");
-    token = typeof value === "string" ? value : "";
-  } catch {
-    return done("invalid");
-  }
+  // The form posts application/x-www-form-urlencoded. Read at most 2 KB of it.
+  const raw = await readCappedBody(request);
+  if (raw === "too-large") return done("invalid");
+  const token = new URLSearchParams(raw).get("token") ?? "";
 
   const secret = process.env.CONFIRM_SECRET?.trim();
   if (!secret || !token) return done("invalid");

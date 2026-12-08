@@ -1,18 +1,41 @@
 "use client";
 
-import React, { useState, useSyncExternalStore } from "react";
-
-const noSubscription = () => () => {};
-const readToken = () => new URLSearchParams(window.location.search).get("token") ?? "";
-const noTokenOnServer = () => null;
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 
 /**
- * The token arrives in the query string. The page is static, so it is read here, after
- * load, and posted to /api/confirm only when the reader presses the button.
+ * Where the token lives:
+ * - `#token=…` (current emails): the fragment is never sent to the server, so the token
+ *   stays out of request logs.
+ * - `?token=…` (emails sent before the switch): still accepted for a transition period,
+ *   then stripped from the address bar with history.replaceState.
+ *
+ * It is read once and kept, so stripping the URL does not lose it.
  */
+let cached: { token: string; fromQuery: boolean } | null = null;
+
+function readOnce() {
+  if (!cached) {
+    const fromHash = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token");
+    const fromQuery = new URLSearchParams(window.location.search).get("token");
+    cached = { token: fromHash || fromQuery || "", fromQuery: !fromHash && Boolean(fromQuery) };
+  }
+  return cached;
+}
+
+const noSubscription = () => () => {};
+const readToken = () => readOnce().token;
+const noTokenOnServer = () => null;
+
 export function ConfirmForm() {
   const token = useSyncExternalStore(noSubscription, readToken, noTokenOnServer);
   const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    if (!readOnce().fromQuery) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("token");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, []);
 
   if (token === "") {
     return (

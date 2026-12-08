@@ -82,8 +82,9 @@ async function requestResendConfirmation(id: NewsletterId, email: string): Promi
 
   const newsletter = getNewsletter(id);
   const token = signConfirmToken(secret, email, id);
-  // A page with a Confirm button, not the API: link scanners that open the link do not confirm.
-  const link = `${siteUrl()}/confirmed/pending?token=${encodeURIComponent(token)}`;
+  // A page with a Confirm button, not the API, so link scanners do not confirm. The token is in
+  // the #fragment, which is never sent to the server and so never lands in request logs.
+  const link = `${siteUrl()}/confirmed/pending#token=${encodeURIComponent(token)}`;
 
   try {
     const sent = await providerRequest("https://api.resend.com/emails", {

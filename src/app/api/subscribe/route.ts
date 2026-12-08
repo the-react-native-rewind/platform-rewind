@@ -1,36 +1,17 @@
 import { normalizeEmail } from "@/lib/email";
 import { clientKey, createRateLimiter } from "@/lib/subscribe/rateLimit";
+import { isCrossSite, readCappedBody } from "@/lib/http/request";
 import { getNewsletter, newsletters } from "@/lib/newsletters";
 import { listNames, parseNewsletterSelection, subscribeToSelected } from "@/lib/subscribe/subscribe";
-
-/** A signup body is an email, a short list of ids and a honeypot. 2 KB is far more than that needs. */
-const MAX_BODY_BYTES = 2048;
 
 // Best effort only, per serverless instance. The WAF rule in the README is the real limit.
 const limiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 8, maxKeys: 5000 });
 
-async function readCappedBody(request: Request): Promise<string | "too-large"> {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return "too-large";
-  if (!request.body) return "";
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_BODY_BYTES) {
-      await reader.cancel();
-      return "too-large";
-    }
-    chunks.push(value);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
-}
-
 export async function POST(request: Request) {
+  if (isCrossSite(request)) {
+    return Response.json({ ok: false, error: "Cross-site requests are not allowed." }, { status: 403 });
+  }
+
   if (limiter.hit(clientKey(request.headers))) {
     return Response.json({ ok: false, error: "Slow down a moment and try again." }, { status: 429 });
   }
