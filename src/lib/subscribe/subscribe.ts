@@ -38,11 +38,21 @@ export function buildSuccess(results: NewsletterResult[]): SubscribeSuccess {
     lines.push("Preview only. Nothing was sent.");
     lines.push(`${listNames(names(mocked))} would be confirmed.`);
   } else if (live.length > 0 && failed.length === 0 && mocked.length === 0) {
-    lines.push("You're in.");
-    lines.push(`${listNames(names(live))} will show up in your inbox.`);
+    if (live.every((result) => result.needsConfirmation)) {
+      lines.push("Almost in.");
+      lines.push(`Check your inbox and confirm ${listNames(names(live))}.`);
+    } else {
+      lines.push("You're in.");
+      lines.push(`${listNames(names(live))} will show up in your inbox.`);
+    }
   } else {
-    if (live.length > 0) {
-      lines.push(`${listNames(names(live))} ${live.length === 1 ? "is" : "are"} confirmed.`);
+    const pending = live.filter((result) => result.needsConfirmation);
+    const done = live.filter((result) => !result.needsConfirmation);
+    if (done.length > 0) {
+      lines.push(`${listNames(names(done))} ${done.length === 1 ? "is" : "are"} confirmed.`);
+    }
+    if (pending.length > 0) {
+      lines.push(`Check your inbox to confirm ${listNames(names(pending))}.`);
     }
     if (mocked.length > 0) {
       lines.push(`Preview only for ${listNames(names(mocked))}. Nothing was sent there.`);
@@ -132,8 +142,8 @@ async function subscribeOne(
     return { id, name: newsletter.name, ok: false, mode: "live", error: outcome.error };
   }
 
-  console.info(`[platform-rewind] subscribed ${redactEmail(email)} to ${id}`);
-  return { id, name: newsletter.name, ok: true, mode: "live" };
+  console.info(`[platform-rewind] ${outcome.confirmation ? "confirmation requested for" : "subscribed"} ${redactEmail(email)} to ${id}`);
+  return { id, name: newsletter.name, ok: true, mode: "live", needsConfirmation: outcome.confirmation === "email" };
 }
 
 export function parseNewsletterSelection(value: unknown): { ids: NewsletterId[] } | { error: string } {
