@@ -57,3 +57,18 @@ The sibling repositories are private and were not readable from this environment
 `VERCEL_ENV=production` without the credentials for a chosen newsletter returns an error for that newsletter. If every chosen newsletter is unconfigured, the response is `503` and the page does not play the success animation. In any other environment, a missing provider is logged as `[platform-rewind] mock subscribe` and the animation runs in preview mode.
 
 One address can succeed while another fails. The response is `207` and the animation names both outcomes. The form also ignores a filled honeypot field named `hp_field`.
+
+## Interviews and podcasts
+
+Episodes live in `src/lib/videos.ts`. They come from the public YouTube feed of The Platform Rewind channel (`https://www.youtube.com/feeds/videos.xml?channel_id=UC0zRY459oOhRE6UoHjIwTvQ`). Shorts are left out.
+
+Each entry has `videoId`, `title`, `guest`, `date` (YYYY-MM-DD), `show` (`TRNR`, `TAR` or `Platform`) and `kind` (`interview` or `podcast`).
+
+Who gets the big slot on the homepage and at the top of `/interviews`:
+
+- **By default**, the newest visible episode. Add a new video with today's date and it takes the spotlight.
+- **`featured: true`** pins a specific episode to the spotlight, whatever its date. Only set it on one entry.
+- **`demote: true`** keeps an episode in the grid but stops it taking the spotlight automatically. Use it for an older catch-up upload that went live after a newer one.
+- **`hidden: true`** removes an episode from the site, for private, unlisted or not-yet-live videos. Delete the flag when it goes public.
+
+Embeds are click-to-load: a YouTube thumbnail with a play button, swapped for a `youtube-nocookie.com` iframe only when someone presses play.

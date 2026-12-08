@@ -19,6 +19,11 @@ const NAV_ITEMS: NavItem[] = [
     description: "The Agentic Rewind and The React Native Rewind.",
   },
   {
+    href: "/interviews",
+    label: "Interviews",
+    description: "Interviews and podcasts from the YouTube channel.",
+  },
+  {
     href: "/#sponsors",
     label: "Sponsors",
     description: "Sponsorship for every Rewind newsletter.",
