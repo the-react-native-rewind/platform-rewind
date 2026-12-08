@@ -5,39 +5,29 @@ import { Footer } from "@/components/Footer/Footer";
 import { Page, PageFrame } from "@/components/Page/Page";
 import { Text } from "@/components/Text/Text";
 import { SectionHeading } from "@/components/SectionHeading/SectionHeading";
-import { CassetteDeck } from "@/components/Cassette/CassetteDeck";
-import { Newsletters } from "@/components/sections/Newsletters";
+import { RetroPC } from "@/components/RetroPC/RetroPC";
 
 export const metadata: Metadata = {
-  title: "Lab: cassette deck",
+  title: "Lab: the Rewind PC",
   robots: { index: false, follow: false },
 };
 
-/** Experiment only. Not linked from the nav; the homepage keeps the plain cards. */
+/** Experiment only. Not linked from the nav. */
 export default function CassetteLabPage() {
   return (
     <PageFrame typeScale="base">
       <NavigationBar />
-      <Page.Wide className="flex flex-col gap-16 pb-16 pt-2">
-        <div className="flex flex-col gap-3">
-          <Text variant="meta" as="p" tone="mark" className="uppercase">
-            Lab · experiment
-          </Text>
+      <Page.Wide className="flex flex-col gap-12 pb-16 pt-2">
+        <div className="flex max-w-2xl flex-col gap-3">
           <SectionHeading variant="page" level={1}>
-            The tape deck
+            The Rewind PC
           </SectionHeading>
-          <Text variant="mono" className="max-w-2xl">
-            The newsletters as cassettes, The Platform Rewind as the deck. Load a tape to rewind it and play a clip.
-            Sound stays off until you turn it on.
+          <Text variant="mono">
+            Every interview is a tape on the shelf. Pick one up, drop it in the deck and it rewinds and plays on the
+            screen. Sound stays off until you turn it on.
           </Text>
         </div>
-        <CassetteDeck />
-        <div className="flex flex-col gap-4 border-t border-dashed border-border-strong-light pt-10 dark:border-border-strong-dark">
-          <Text variant="meta" as="p" className="uppercase">
-            For comparison: the current cards
-          </Text>
-          <Newsletters />
-        </div>
+        <RetroPC />
       </Page.Wide>
       <Footer />
     </PageFrame>

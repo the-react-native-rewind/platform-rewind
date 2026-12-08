@@ -28,6 +28,10 @@ export type Video = {
   featured?: boolean;
   demote?: boolean;
   hidden?: boolean;
+  /** Small spine detail (role, company, conference). Only facts from the video's own title or description. */
+  detail?: string;
+  /** One line for the tape front, paraphrased from the video description. */
+  blurb?: string;
 };
 
 export const YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@ThePlatformRewind";
@@ -52,6 +56,8 @@ export const videos: Video[] = [
   },
   {
     videoId: "-1qpRBu2VyQ",
+    detail: "Docker Captain · JSNation Amsterdam 2026",
+    blurb: "When Docker actually helps React Native and frontend devs, from Compose stacks to pinning Node versions.",
     title: "Kristiyan Velkov: Why React Native Devs Should Care About Docker | JSNation Amsterdam 2026",
     guest: "Kristiyan Velkov",
     date: "2026-12-02",
@@ -60,6 +66,8 @@ export const videos: Video[] = [
   },
   {
     videoId: "fCsaaDPuJgE",
+    detail: "Platform Rewind Rant",
+    blurb: "Do developers go to heaven? And what is left when AI can write the code.",
     title: "Do Developers Go to Heaven? | Platform Rewind Rant",
     guest: "Fran Ríos & Luke Farrell",
     date: "2026-11-30",
@@ -68,6 +76,8 @@ export const videos: Video[] = [
   },
   {
     videoId: "UGrQBv93Eto",
+    detail: "Clarify · React Summit 2026",
+    blurb: "From copy-pasting into ChatGPT to running ten parallel Claude Code agents.",
     title: "\"99% of My Code Is Written by AI\" — How Igor Luchenkov Runs 10 Claude Code Agents at Once",
     guest: "Igor Luchenkov",
     date: "2026-07-23",
@@ -76,6 +86,8 @@ export const videos: Video[] = [
   },
   {
     videoId: "wckW-mpL63g",
+    detail: "React Native Storybook maintainer",
+    blurb: "Five years of keeping React Native Storybook in step with core Storybook.",
     title: "Daniel Williams Has Been Quietly Keeping React Native Storybook Alive for 5 Years",
     guest: "Daniel Williams",
     date: "2026-06-25",
@@ -84,6 +96,8 @@ export const videos: Video[] = [
   },
   {
     videoId: "dopqzFiV7rg",
+    detail: "Legend List 3.0",
+    blurb: "Life as a digital nomad, Legend List 3.0 and a swarm of AI agents.",
     title: "Legend List 3.0, Fourteen Years a Nomad, and a Swarm of Agents Doing the Real Work",
     guest: "Jay Meistrich",
     date: "2026-05-31",
