@@ -6,14 +6,16 @@ const isDev = process.env.NODE_ENV !== "production";
  * Content Security Policy. Next.js inlines small bootstrap scripts, and a per-request nonce
  * would make every page dynamic, so script-src keeps 'unsafe-inline'. Everything else is
  * pinned to the hosts the site really uses:
- * - the YouTube IFrame API (www.youtube.com script) and its player frames,
- *   including the privacy-enhanced youtube-nocookie.com host,
+ * - the YouTube IFrame API: only two script paths on www.youtube.com. The loader,
+ *   /iframe_api, exists only there (youtube-nocookie.com/iframe_api is a 404), and it
+ *   pulls www-widgetapi.js from /s/player/<version>/. The players themselves run in
+ *   youtube-nocookie.com frames, whose own scripts are not governed by this policy,
  * - YouTube thumbnails from i.ytimg.com,
  * - the self-hosted reel (media-src 'self').
  */
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://www.youtube.com https://www.youtube-nocookie.com https://s.ytimg.com`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://www.youtube.com/iframe_api https://www.youtube.com/s/player/`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://i.ytimg.com",
   "media-src 'self' blob:",

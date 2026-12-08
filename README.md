@@ -29,6 +29,9 @@ CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, the tests and `n
 
 ## Deploying on Vercel
 
+> [!IMPORTANT]
+> **REQUIRED before going live:** add the Vercel WAF rate-limit rule for `POST /api/subscribe` (8 requests per 10 minutes per IP). Steps are under [Abuse limits](#abuse-limits).
+
 Import this repository as a Next.js project. Production needs the env vars below or the form will refuse the signup instead of claiming it worked. Point the domain `platformrewind.com` at the project once the name is registered.
 
 Sponsorship mail in the sponsors section goes to `sponsors@platformrewind.com`. Change `src/lib/sponsors.ts` if that address should be something else.
@@ -67,25 +70,29 @@ The sibling repositories are private and were not readable from this environment
 Nobody is added to a list just because someone typed their address.
 
 - **MailerLite** (The React Native Rewind): the subscriber is created with status `unconfirmed`, and MailerLite sends its own confirmation email. That email goes out only when double opt-in is switched on in the MailerLite account.
-- **Resend** (The Agentic Rewind, and The React Native Rewind when it uses the Resend segment): signing up sends a confirmation email from `CONFIRM_FROM`. The link is `/api/confirm?token=…`, where the token is an HMAC-SHA256 signature (key `CONFIRM_SECRET`) over the address, the newsletter and an expiry 24 hours out. Nothing is stored before the click. A valid click adds the contact to the segment and redirects to `/confirmed/ok`. An expired or altered token adds nothing and lands on `/confirmed/expired` or `/confirmed/invalid`. Without `CONFIRM_SECRET` and `CONFIRM_FROM`, a Resend list counts as not configured (preview mock in development, a 503 in production). It never falls back to adding the contact directly.
-- A mail scanner that opens links before the reader does would confirm on their behalf. If that shows up, change `/api/confirm` to show a button that sends a POST.
+- **Resend** (The Agentic Rewind, and The React Native Rewind when it uses the Resend segment): signing up sends a confirmation email from `CONFIRM_FROM`. The link opens `/confirmed/pending?token=…`, a page with a **Confirm** button that POSTs the token to `/api/confirm`. A GET to `/api/confirm` never confirms; it only forwards to that page, so mail scanners that open links cannot subscribe anyone. The token is an HMAC-SHA256 signature (key `CONFIRM_SECRET`) over the address, the newsletter and an expiry 24 hours out. Nothing is stored before the click. A valid click adds the contact to the segment and redirects to `/confirmed/ok`. An expired or altered token adds nothing and lands on `/confirmed/expired` or `/confirmed/invalid`. Without `CONFIRM_SECRET` and `CONFIRM_FROM`, a Resend list counts as not configured (preview mock in development, a 503 in production). It never falls back to adding the contact directly.
 - The Strapi fallback has no confirmation step. It is used only when MailerLite and the Resend segment are both unset.
 
 ### Abuse limits
 
 - `/api/subscribe` rejects bodies over 2 KB with a `413`, validates the address, and silently drops signups where the hidden `hp_field` is filled.
 - An in-memory rate limit keyed on `x-real-ip` (then the first `x-forwarded-for` entry) allows 8 requests per 10 minutes per address. Entries expire with the window and the map is capped at 5,000 addresses. It is a best-effort guard only: each serverless instance has its own memory, so it does not hold across instances.
-- **The real limit is a Vercel WAF rate-limit rule, which is not on yet.** To turn it on (available on all plans, Hobby gets one rule):
-  1. Vercel dashboard → this project → **Firewall** → **Configure** → **+ New Rule**.
-  2. Name it `subscribe rate limit`. Add the conditions **Request Path** *Equals* `/api/subscribe` and **Method** *Equals* `POST`.
-  3. Then: **Rate Limit**, **Fixed Window**, key **IP**, window `600s`, limit `8`, action **Too Many Requests (429)**. Start with **Log** if you want to watch it first.
-  4. **Save Rule**, then **Review Changes** and **Publish**.
-  
-  Optionally add a second rule for `/api/confirm` with a higher limit.
+- A per-address cooldown allows one confirmation email per address per list every 10 minutes (Resend and MailerLite). A repeat signup gets the same answer but sends nothing. Also in memory, bounded the same way, and per instance.
+
+> [!IMPORTANT]
+> **REQUIRED before going live: a Vercel WAF rate-limit rule on `POST /api/subscribe`.**
+> The in-memory limits above do not hold across serverless instances. Without the WAF rule, anyone can make the site send confirmation emails to arbitrary addresses, which burns the Resend quota and the sender's reputation. Rate limiting is on every Vercel plan (Hobby gets one rule).
+>
+> 1. Vercel dashboard → this project → **Firewall** → **Configure** → **+ New Rule**.
+> 2. Name: `subscribe rate limit`. If: **Request Path** *Equals* `/api/subscribe` AND **Method** *Equals* `POST`.
+> 3. Then: **Rate Limit** → **Fixed Window**, key **IP**, time window **600s**, request limit **8**, action **Too Many Requests (429)**. (Use **Log** first if you want to watch it before it blocks.)
+> 4. **Save Rule** → **Review Changes** → **Publish**.
+>
+> On Pro, a second rule for `POST /api/confirm` with a looser limit is a sensible extra.
 
 ### Security headers
 
-`next.config.ts` sets a Content Security Policy, HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every route. The policy allows exactly what the site uses: YouTube's IFrame API script and player frames (`youtube.com`, `youtube-nocookie.com`), thumbnails from `i.ytimg.com`, and the self-hosted reel. Add a host there before embedding anything new. `script-src` keeps `'unsafe-inline'` because Next.js inlines its bootstrap scripts and a nonce would make every page dynamic.
+`next.config.ts` sets a Content Security Policy, HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every route. The policy allows exactly what the site uses: two YouTube IFrame API script paths (`www.youtube.com/iframe_api`, which exists only on that host, and the `/s/player/` widget script it loads), player frames on `youtube-nocookie.com` and `youtube.com`, thumbnails from `i.ytimg.com`, and the self-hosted reel. Add a host there before embedding anything new. `script-src` keeps `'unsafe-inline'` because Next.js inlines its bootstrap scripts and a nonce would make every page dynamic.
 
 One address can succeed while another fails. The response is `207` and the animation names both outcomes. The form also ignores a filled honeypot field named `hp_field`.
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/subscribe/route";
-import { GET as confirm } from "@/app/api/confirm/route";
+import { GET as confirmGet, POST as confirmPost } from "@/app/api/confirm/route";
 import { signConfirmToken } from "@/lib/subscribe/confirm";
 import { normalizeEmail } from "@/lib/email";
 
@@ -143,7 +143,35 @@ describe("double opt-in", () => {
     expect(calls[0][0]).toBe("https://api.resend.com/emails");
     const sent = JSON.parse(String(calls[0][1].body));
     expect(sent.to).toEqual(["reader@example.com"]);
-    expect(sent.text).toContain("https://example.test/api/confirm?token=");
+    expect(sent.text).toContain("https://example.test/confirmed/pending?token=");
+    expect(sent.text).not.toContain("/api/confirm");
+  });
+
+  it("cooldown: a second signup for the same address and list within 10 minutes sends nothing", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("RESEND_AGENTIC_SEGMENT_ID", "seg_1");
+    vi.stubEnv("CONFIRM_SECRET", "s".repeat(32));
+    vi.stubEnv("CONFIRM_FROM", "The Agentic Rewind <hello@mail.example>");
+    const fetchSpy = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const first = await post({ ...valid, email: "cooldown@example.com" });
+    const second = await post({ ...valid, email: "cooldown@example.com" });
+    expect(first.status).toBe(200);
+    // same answer, so the response does not reveal the address was just used
+    expect(await second.json()).toEqual(await first.json());
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    // another address is not affected
+    await post({ ...valid, email: "other@example.com" });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("cooldown also covers MailerLite", async () => {
+    vi.stubEnv("MAILERLITE_API_KEY", "ml_test");
+    const fetchSpy = vi.fn(async () => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    await post({ ...valid, email: "ml-cooldown@example.com", newsletters: ["react-native"] });
+    await post({ ...valid, email: "ml-cooldown@example.com", newsletters: ["react-native"] });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it("Resend without CONFIRM_SECRET never falls back to adding the contact", async () => {
@@ -157,10 +185,12 @@ describe("double opt-in", () => {
   });
 });
 
-describe("GET /api/confirm", () => {
+describe("/api/confirm", () => {
   const secret = "c".repeat(32);
-  function click(token: string) {
-    return confirm(new Request(`http://localhost/api/confirm?token=${encodeURIComponent(token)}`));
+  function press(token: string) {
+    const form = new FormData();
+    form.set("token", token);
+    return confirmPost(new Request("http://localhost/api/confirm", { method: "POST", body: form }));
   }
 
   beforeEach(() => {
@@ -169,10 +199,23 @@ describe("GET /api/confirm", () => {
     vi.stubEnv("RESEND_AGENTIC_SEGMENT_ID", "seg_1");
   });
 
-  it("a valid token adds the contact and lands on the confirmed page", async () => {
+  it("GET never confirms: it forwards to the pending page with the Confirm button", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const token = signConfirmToken(secret, "reader@example.com", "agentic");
+    const response = await confirmGet(new Request(`http://localhost/api/confirm?token=${encodeURIComponent(token)}`));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`https://example.test/confirmed/pending?token=${encodeURIComponent(token)}`);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect((await confirmGet(new Request("http://localhost/api/confirm"))).headers.get("location")).toBe(
+      "https://example.test/confirmed/invalid",
+    );
+  });
+
+  it("POST with a valid token adds the contact and lands on the confirmed page", async () => {
     const fetchSpy = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchSpy);
-    const response = await click(signConfirmToken(secret, "reader@example.com", "agentic"));
+    const response = await press(signConfirmToken(secret, "reader@example.com", "agentic"));
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("https://example.test/confirmed/ok");
     const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
@@ -180,23 +223,28 @@ describe("GET /api/confirm", () => {
     expect(JSON.parse(String(init.body))).toMatchObject({ email: "reader@example.com", segments: [{ id: "seg_1" }] });
   });
 
-  it("an expired token adds nothing", async () => {
+  it("POST with an expired token adds nothing", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const old = signConfirmToken(secret, "reader@example.com", "agentic", Date.now() - 48 * 3600 * 1000);
-    const response = await click(old);
-    expect(response.headers.get("location")).toBe("https://example.test/confirmed/expired");
+    expect((await press(old)).headers.get("location")).toBe("https://example.test/confirmed/expired");
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("a forged or missing token adds nothing", async () => {
+  it("POST with a forged or missing token adds nothing", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    expect((await click("garbage")).headers.get("location")).toBe("https://example.test/confirmed/invalid");
-    expect((await click(signConfirmToken("other-secret-other-secret-other!", "x@example.com", "agentic"))).headers.get("location")).toBe(
+    expect((await press("garbage")).headers.get("location")).toBe("https://example.test/confirmed/invalid");
+    expect((await press(signConfirmToken("other-secret-other-secret-other!", "x@example.com", "agentic"))).headers.get("location")).toBe(
       "https://example.test/confirmed/invalid",
     );
-    expect((await confirm(new Request("http://localhost/api/confirm"))).headers.get("location")).toBe("https://example.test/confirmed/invalid");
+    expect((await press("")).headers.get("location")).toBe("https://example.test/confirmed/invalid");
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("POST reports a provider failure on the error page", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"message":"boom"}', { status: 500 })));
+    const response = await press(signConfirmToken(secret, "reader@example.com", "agentic"));
+    expect(response.headers.get("location")).toBe("https://example.test/confirmed/error");
   });
 });

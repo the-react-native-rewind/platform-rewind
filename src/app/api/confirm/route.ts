@@ -9,11 +9,32 @@ function done(status: "ok" | "expired" | "invalid" | "error") {
 }
 
 /**
- * The link in the confirmation email. A valid, unexpired token adds the address to the
- * Resend segment. Nothing is written before this click.
+ * A GET never confirms. Mail scanners open links on their own, so a GET (including links
+ * from older emails) only forwards to the page with the Confirm button.
  */
 export async function GET(request: Request) {
   const token = new URL(request.url).searchParams.get("token") ?? "";
+  if (!token || token.length > 1024) return done("invalid");
+  return Response.redirect(`${siteUrl()}/confirmed/pending?token=${encodeURIComponent(token)}`, 303);
+}
+
+/**
+ * The Confirm button on /confirmed/pending posts the token here. A valid, unexpired token
+ * adds the address to the Resend segment. Nothing is written before this.
+ */
+export async function POST(request: Request) {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > 4096) return done("invalid");
+
+  let token = "";
+  try {
+    const form = await request.formData();
+    const value = form.get("token");
+    token = typeof value === "string" ? value : "";
+  } catch {
+    return done("invalid");
+  }
+
   const secret = process.env.CONFIRM_SECRET?.trim();
   if (!secret || !token) return done("invalid");
 

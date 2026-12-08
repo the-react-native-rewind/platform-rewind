@@ -1,6 +1,7 @@
 import { getNewsletter, type NewsletterId } from "@/lib/newsletters";
 import { signConfirmToken } from "@/lib/subscribe/confirm";
 import { providerRequest, ProviderRequestError, readProviderMessage } from "@/lib/subscribe/http";
+import { createRateLimiter } from "@/lib/subscribe/rateLimit";
 import { siteUrl } from "@/lib/subscribe/site";
 import type { AdapterOutcome } from "@/lib/subscribe/types";
 
@@ -29,6 +30,22 @@ function failure(error: unknown, fallback: string): AdapterOutcome {
  */
 export async function subscribeAgentic(email: string): Promise<AdapterOutcome> {
   return requestResendConfirmation("agentic", email);
+}
+
+/**
+ * One confirmation email per address per list every 10 minutes. Best effort and per
+ * instance, like the IP limiter, but it stops the easy abuse of one request loop
+ * mailing the same inbox over and over. Bounded: entries expire and at most 5,000
+ * addresses are tracked. The Vercel WAF rule in the README is still required.
+ */
+const confirmCooldown = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 1, maxKeys: 5000 });
+
+/** True when this address already got a confirmation for this list recently. */
+function coolingDown(id: NewsletterId, email: string): boolean {
+  if (!confirmCooldown.hit(`${id}:${email}`)) return false;
+  // Answer exactly like a fresh send, so the response does not reveal who signed up.
+  console.info(`[platform-rewind] confirmation cooldown for ${id}`);
+  return true;
 }
 
 function resendList(id: NewsletterId): { apiKey: string; segmentId?: string; audienceId?: string } | null {
@@ -61,9 +78,12 @@ async function requestResendConfirmation(id: NewsletterId, email: string): Promi
     return { configured: false };
   }
 
+  if (coolingDown(id, email)) return { configured: true, ok: true, confirmation: "email" };
+
   const newsletter = getNewsletter(id);
   const token = signConfirmToken(secret, email, id);
-  const link = `${siteUrl()}/api/confirm?token=${encodeURIComponent(token)}`;
+  // A page with a Confirm button, not the API: link scanners that open the link do not confirm.
+  const link = `${siteUrl()}/confirmed/pending?token=${encodeURIComponent(token)}`;
 
   try {
     const sent = await providerRequest("https://api.resend.com/emails", {
@@ -223,6 +243,9 @@ async function createMailerLiteSubscriber(apiKey: string, email: string): Promis
   // "unconfirmed" makes MailerLite send its own double opt-in email (the account's
   // double opt-in setting must be on). MAILERLITE_STATUS can override it.
   const status = process.env.MAILERLITE_STATUS?.trim() || "unconfirmed";
+  if (status === "unconfirmed" && coolingDown("react-native", email)) {
+    return { configured: true, ok: true, confirmation: "email" };
+  }
   const payload: Record<string, unknown> = { email, status };
   if (groupId) {
     payload.groups = [groupId];
