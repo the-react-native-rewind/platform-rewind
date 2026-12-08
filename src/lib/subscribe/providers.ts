@@ -136,6 +136,18 @@ export async function subscribeReactNative(email: string): Promise<AdapterOutcom
     }
   }
 
+  // The Resend account also holds a "The React Native Rewind" segment. When MailerLite
+  // is not configured, a Resend key plus that segment id is enough to take signups.
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const resendSegmentId = process.env.RESEND_REACT_NATIVE_SEGMENT_ID?.trim();
+  if (resendKey && resendSegmentId) {
+    try {
+      return await createResendContact(resendKey, email, resendSegmentId);
+    } catch (error) {
+      return failure(error, "Resend could not add this address.");
+    }
+  }
+
   const strapiUrl = process.env.STRAPI_URL?.trim();
   const strapiToken = process.env.STRAPI_API_TOKEN?.trim();
   if (strapiUrl && strapiToken) {

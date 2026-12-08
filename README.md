@@ -45,11 +45,12 @@ The sibling repositories are private and were not readable from this environment
 | `RESEND_API_KEY` | Yes, for The Agentic Rewind | Resend API key |
 | `RESEND_AGENTIC_SEGMENT_ID` | One of segment or audience | Segment to add the contact to |
 | `RESEND_AGENTIC_AUDIENCE_ID` | One of segment or audience | Legacy audience id, used only when the segment id is empty |
-| `MAILERLITE_API_KEY` | Yes, for The React Native Rewind | MailerLite API token |
+| `RESEND_REACT_NATIVE_SEGMENT_ID` | Alternative for The React Native Rewind | Resend segment id. Used only when `MAILERLITE_API_KEY` is empty, together with `RESEND_API_KEY` |
+| `MAILERLITE_API_KEY` | Yes, for The React Native Rewind (unless the Resend segment above is used) | MailerLite API token |
 | `MAILERLITE_GROUP_ID` | No | MailerLite group id |
 | `MAILERLITE_STATUS` | No | `active`, `unconfirmed`, `unsubscribed`, `bounced`, or `junk` |
-| `STRAPI_URL` | Only if MailerLite is unset | Strapi origin, no trailing path |
-| `STRAPI_API_TOKEN` | Only if MailerLite is unset | Strapi API token |
+| `STRAPI_URL` | Only if MailerLite and the Resend segment are unset | Strapi origin, no trailing path |
+| `STRAPI_API_TOKEN` | Only if MailerLite and the Resend segment are unset | Strapi API token |
 | `STRAPI_SUBSCRIBERS_PATH` | No | Defaults to `/api/subscribers` |
 | `STRAPI_EMAIL_FIELD` | No | Defaults to `email` |
 
