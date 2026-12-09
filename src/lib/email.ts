@@ -6,11 +6,25 @@ export function normalizeEmail(value: unknown): string | null {
   }
 
   const email = value.trim().toLowerCase();
-  if (email.length < 3 || email.length > 254 || !EMAIL_PATTERN.test(email)) {
+  if (email.length < 3 || email.length > 254 || !EMAIL_PATTERN.test(email) || !hasSaneParts(email)) {
     return null;
   }
 
   return email;
+}
+
+function hasSaneParts(email: string): boolean {
+  const [local = "", domain = ""] = email.split("@");
+  return (
+    local.length <= 64 &&
+    !local.startsWith(".") &&
+    !local.endsWith(".") &&
+    !email.includes("..") &&
+    !domain.startsWith(".") &&
+    !domain.startsWith("-") &&
+    !domain.endsWith(".") &&
+    !/[\u0000-\u001f\u007f<>(),;:"\\[\]]/.test(email)
+  );
 }
 
 export function redactEmail(email: string): string {

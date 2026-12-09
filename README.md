@@ -1,10 +1,20 @@
-# Platform Rewind
+# The Platform Rewind
 
-The publication site for [platformrewind.com](https://platformrewind.com). It sits over Franz Ríos's newsletters. Today those are [The Agentic Rewind](https://theagenticrewind.com) and [The React Native Rewind](https://thereactnativerewind.com).
+A small pixel room with a quantum rig, a VCR and a mothership on the other end of the line. It
+signs people up for The React Native Rewind and The Agentic Rewind, then gives them a reason to
+come back. The plan, the lore and the model choice are in [PLAN.md](PLAN.md). The previous site
+(landing, interviews page, cassette lab) is archived on the `archive/platform-rewind-site-v1` branch.
 
-The page is a small Next.js app: a subscribe form, a short introduction, a card for each newsletter, and a sponsors section. Newsletter cards and the signup checkboxes both read from `src/lib/newsletters.ts`. Add an entry there, then add a matching adapter in `src/lib/subscribe/providers.ts`.
+## The game
 
-Logos live in `public/logos/`. The React Native Rewind file is that site's own wordmark. `public/logos/the-agentic-rewind.png` is the approved master (3616×1448, transparent) and is served unchanged. The card scales it with `next/image` width and height plus a max height, so the aspect ratio stays 3616:1448. Do not redraw, recolor, or edit that file.
+- `src/game/`: the canvas engine (`engine.ts`), every sprite drawn in code (`art.ts`, `font.ts`),
+  the room map (`room.ts`), the terminal (`Terminal.tsx`), the panels (`Panels.tsx`) and the
+  localStorage save (`store.ts`).
+- `src/app/api/mothership`: the chat. Streams from Vercel AI Gateway, or from the scripted
+  fallback in `src/lib/mothership/fallback.ts` when no model is configured. Lore and guardrails are
+  in `src/lib/mothership/lore.ts`.
+- `src/app/api/access`: swaps a signed link from TRNR or TAR (`/#rw=<token>`) for a chat access
+  token. Tokens are in `src/lib/rewind/token.ts`.
 
 ## Setup
 
@@ -16,19 +26,23 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-Without provider credentials, development logs the signup and still plays the confirmation animation. The terminal in that animation is labeled as a preview and says nothing was sent.
+Without provider credentials, development logs the signup and the terminal says it was a preview and nothing was sent. Without AI Gateway credentials the Mothership answers from its script.
 
 ```bash
 npm run lint
 npm run typecheck
+npm test
 npm run build
 ```
 
+A CI workflow (`npm ci`, lint, typecheck, tests, `npm audit --omit=dev --audit-level=high`) is ready on a local branch and lands once the GitHub token can push workflow files.
+
 ## Deploying on Vercel
 
-Import this repository as a Next.js project. Production needs the env vars below or the form will refuse the signup instead of claiming it worked. Point the domain `platformrewind.com` at the project once the name is registered.
+> [!IMPORTANT]
+> **REQUIRED before going live:** add the Vercel WAF rate-limit rules for `POST /api/subscribe` (8 requests per 10 minutes per IP) and `POST /api/mothership` (20 per 10 minutes per IP), and an AI Gateway budget. Steps are under [Abuse limits](#abuse-limits).
 
-Sponsorship mail in the sponsors section goes to `sponsors@platformrewind.com`. Change `src/lib/sponsors.ts` if that address should be something else.
+Import this repository as a Next.js project. Production needs the env vars below or the form will refuse the signup instead of claiming it worked. Point the domain `platformrewind.com` at the project once the name is registered.
 
 ## How the existing sites subscribe people
 
@@ -45,14 +59,55 @@ The sibling repositories are private and were not readable from this environment
 | `RESEND_API_KEY` | Yes, for The Agentic Rewind | Resend API key |
 | `RESEND_AGENTIC_SEGMENT_ID` | One of segment or audience | Segment to add the contact to |
 | `RESEND_AGENTIC_AUDIENCE_ID` | One of segment or audience | Legacy audience id, used only when the segment id is empty |
-| `MAILERLITE_API_KEY` | Yes, for The React Native Rewind | MailerLite API token |
+| `RESEND_REACT_NATIVE_SEGMENT_ID` | Alternative for The React Native Rewind | Resend segment id. Used only when `MAILERLITE_API_KEY` is empty, together with `RESEND_API_KEY` |
+| `MAILERLITE_API_KEY` | Yes, for The React Native Rewind (unless the Resend segment above is used) | MailerLite API token |
 | `MAILERLITE_GROUP_ID` | No | MailerLite group id |
-| `MAILERLITE_STATUS` | No | `active`, `unconfirmed`, `unsubscribed`, `bounced`, or `junk` |
-| `STRAPI_URL` | Only if MailerLite is unset | Strapi origin, no trailing path |
-| `STRAPI_API_TOKEN` | Only if MailerLite is unset | Strapi API token |
+| `MAILERLITE_STATUS` | No | Defaults to `unconfirmed`, so MailerLite sends its double opt-in email (turn double opt-in on in the account). Other values: `active`, `unsubscribed`, `bounced`, `junk` |
+| `CONFIRM_SECRET` | Yes, for any Resend list | Secret that signs confirmation links. Generate with `openssl rand -base64 32` |
+| `CONFIRM_FROM` | Yes, for any Resend list | Sender of the confirmation email, e.g. `The Agentic Rewind <hello@theagenticrewind.com>`. Must be on a domain verified in Resend |
+| `SITE_URL` | No | Public origin for the confirmation link. Falls back to Vercel's production or deployment URL, and never to the request's Host header |
+| `REWIND_LINK_SECRET` | Yes, for the chat and the TRNR/TAR links | Shared by all three sites. Signs chat access tokens and verifies `/#rw=` links. At least 16 characters: `openssl rand -base64 32` |
+| `AI_GATEWAY_MODEL` | No | Model id for the Mothership. Defaults to `google/gemini-2.5-flash-lite` |
+| `AI_GATEWAY_API_KEY` | Only off Vercel | AI Gateway key for local runs. On Vercel the project's OIDC token is used and no key is stored |
+| `STRAPI_URL` | Only if MailerLite and the Resend segment are unset | Strapi origin, no trailing path |
+| `STRAPI_API_TOKEN` | Only if MailerLite and the Resend segment are unset | Strapi API token |
 | `STRAPI_SUBSCRIBERS_PATH` | No | Defaults to `/api/subscribers` |
 | `STRAPI_EMAIL_FIELD` | No | Defaults to `email` |
 
-`VERCEL_ENV=production` without the credentials for a chosen newsletter returns an error for that newsletter. If every chosen newsletter is unconfigured, the response is `503` and the page does not play the success animation. In any other environment, a missing provider is logged as `[platform-rewind] mock subscribe` and the animation runs in preview mode.
+`VERCEL_ENV=production` without the credentials for a chosen newsletter returns an error for that newsletter. If every chosen newsletter is unconfigured, the response is `503` and the terminal shows the error. In any other environment, a missing provider is logged as `[platform-rewind] mock subscribe` and the terminal says it was a preview.
 
-One address can succeed while another fails. The response is `207` and the animation names both outcomes. The form also ignores a filled honeypot field named `hp_field`.
+### Double opt-in
+
+Nobody is added to a list just because someone typed their address.
+
+- **MailerLite** (The React Native Rewind): the subscriber is created with status `unconfirmed`, and MailerLite sends its own confirmation email. That email goes out only when double opt-in is switched on in the MailerLite account.
+- **Resend** (The Agentic Rewind, and The React Native Rewind when it uses the Resend segment): signing up sends a confirmation email from `CONFIRM_FROM`. The link opens `/confirmed/pending#token=…`, a page with a **Confirm** button that POSTs the token to `/api/confirm`. The token sits in the URL fragment, which browsers never send to the server, so it stays out of request logs. Older `?token=…` links still work for now; the page reads the token and removes it from the address bar with `history.replaceState`. A GET to `/api/confirm` never confirms; it only forwards to the pending page (moving the token into the fragment), so mail scanners that open links cannot subscribe anyone. Both POST routes read at most 2 KB of body as a stream, whatever Content-Length claims, and answer `403` to requests a browser marks `Sec-Fetch-Site: cross-site`. The token is an HMAC-SHA256 signature (key `CONFIRM_SECRET`) over the address, the newsletter and an expiry 24 hours out. Nothing is stored before the click. A valid click adds the contact to the segment and redirects to `/confirmed/ok`. An expired or altered token adds nothing and lands on `/confirmed/expired` or `/confirmed/invalid`. Without `CONFIRM_SECRET` and `CONFIRM_FROM`, a Resend list counts as not configured (preview mock in development, a 503 in production). It never falls back to adding the contact directly.
+- The Strapi fallback has no confirmation step. It is used only when MailerLite and the Resend segment are both unset.
+
+### Abuse limits
+
+- `/api/subscribe` rejects bodies over 2 KB with a `413`, validates the address, and silently drops signups where the hidden `hp_field` is filled.
+- An in-memory rate limit keyed on `x-real-ip` (then the first `x-forwarded-for` entry) allows 8 requests per 10 minutes per address. Entries expire with the window and the map is capped at 5,000 addresses. It is a best-effort guard only: each serverless instance has its own memory, so it does not hold across instances.
+- `/api/mothership` needs an access token (issued after a signup or a valid TRNR/TAR link), takes at most 8 KB and the last 12 messages of 400 characters, caps replies at 180 tokens, and allows 20 messages per IP per 10 minutes and 60 per session per day (in memory, per instance). Without `REWIND_LINK_SECRET`, production never calls the model and only the script answers. Set an AI Gateway budget for the project as the hard stop.
+- A per-address cooldown allows one confirmation email per address per list every 10 minutes (Resend and MailerLite). A repeat signup gets the same answer but sends nothing. Also in memory, bounded the same way, and per instance.
+
+> [!IMPORTANT]
+> **REQUIRED before going live: a Vercel WAF rate-limit rule on `POST /api/subscribe`.**
+> The in-memory limits above do not hold across serverless instances. Without the WAF rule, anyone can make the site send confirmation emails to arbitrary addresses, which burns the Resend quota and the sender's reputation. Rate limiting is on every Vercel plan (Hobby gets one rule).
+>
+> 1. Vercel dashboard → this project → **Firewall** → **Configure** → **+ New Rule**.
+> 2. Name: `subscribe rate limit`. If: **Request Path** *Equals* `/api/subscribe` AND **Method** *Equals* `POST`.
+> 3. Then: **Rate Limit** → **Fixed Window**, key **IP**, time window **600s**, request limit **8**, action **Too Many Requests (429)**. (Use **Log** first if you want to watch it before it blocks.)
+> 4. **Save Rule** → **Review Changes** → **Publish**.
+>
+> Add the same kind of rule for `POST /api/mothership` (600s, 20 requests). On Pro, a rule for `POST /api/confirm` with a looser limit is a sensible extra.
+
+### Security headers
+
+`next.config.ts` sets a Content Security Policy, HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every route. The policy allows exactly what the game uses: its own scripts, fonts and routes, and player frames on `youtube-nocookie.com` for the tape deck (a plain embed, so no YouTube script runs on this origin). Add a host there before embedding anything new. `script-src` keeps `'unsafe-inline'` because Next.js inlines its bootstrap scripts and a nonce would make every page dynamic.
+
+One address can succeed while another fails. The response is `207` and the terminal names both outcomes. The form also ignores a filled honeypot field named `hp_field`.
+
+## Interviews and podcasts
+
+The VCR in the room plays the episodes in `src/lib/videos.ts`, which come from the public YouTube feed of The Platform Rewind channel (`https://www.youtube.com/feeds/videos.xml?channel_id=UC0zRY459oOhRE6UoHjIwTvQ`). Shorts are left out. Each entry has `videoId`, `title`, `guest`, `date` (YYYY-MM-DD), `show` (`TRNR`, `TAR` or `Platform`) and `kind`. `hidden: true` keeps a private or not-yet-live video off the shelf; delete the flag when it goes public. A tape loads a `youtube-nocookie.com` embed only when someone presses it.

@@ -8,6 +8,8 @@ export type NewsletterResult = {
   ok: boolean;
   mode: SubscribeMode;
   error?: string;
+  /** The address still has to click a confirmation email. */
+  needsConfirmation?: boolean;
 };
 
 export type SubscribeSuccess = {
@@ -27,5 +29,5 @@ export type SubscribeFailure = {
 
 export type AdapterOutcome =
   | { configured: false }
-  | { configured: true; ok: true }
+  | { configured: true; ok: true; confirmation?: "email" }
   | { configured: true; ok: false; error: string };
