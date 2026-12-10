@@ -17,20 +17,39 @@ import {
   drawWindow,
   type Facing,
 } from "@/game/art";
+import { drawChamber, drawHatch, drawSponsorCabinet, drawSponsorLights, drawSponsorStage } from "@/game/art-extra";
 import {
+  CHAMBER_START,
+  HATCH,
   INTRO_FROM,
   INTRO_TO,
-  interactables,
+  maps,
   overlaps,
+  feetBox,
   RIG_SCREEN,
-  ROOM_H,
-  ROOM_W,
-  solids,
   START_IN_ROOM,
-  WALK_BOUNDS,
+  VOID_PAD,
+  WINDOW_RECT,
+  type GameMap,
   type InteractableId,
+  type MapId,
   type Rect,
 } from "@/game/room";
+import {
+  buildEdgeMask,
+  buildScreenFade,
+  buildVoid,
+  drawTear,
+  drawWindowGlitch,
+  nextTear,
+  nextWindowGlitch,
+  spawnDrifter,
+  type Drifter,
+  type Tear,
+  type WindowGlitch,
+} from "@/game/sim";
+import { drawSprite, PROP_SPOTS, type LoadedSprite, type SpriteName } from "@/game/sprites";
+import { sponsorCabinets } from "@/data/sponsors";
 
 export type EngineMode = "intro" | "room" | "frozen";
 
@@ -45,45 +64,69 @@ type View = { cx: number; cy: number; zoom: number };
 
 const SPEED = 74; // native pixels per second
 const ZOOM_MS = 1500;
+const HATCH_MS = 650;
+const DRIFTERS = 90;
 
 function ease(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
+type MapLayers = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; mask: HTMLCanvasElement; void: { canvas: HTMLCanvasElement; origin: { x: number; y: number } } };
+
 export class Engine {
   private ctx: CanvasRenderingContext2D;
-  private off: HTMLCanvasElement;
-  private offCtx: CanvasRenderingContext2D;
+  private layers = new Map<MapId, MapLayers>();
   private frame = 0;
   private last = 0;
   private clock = 0;
+  private frameCount = 0;
   private mode: EngineMode = "frozen";
   private keys = new Set<string>();
   private pad = { dx: 0, dy: 0 };
   private target: { x: number; y: number; then: InteractableId | null } | null = null;
   private near: InteractableId | null = null;
   private zoom: { direction: "in" | "out"; start: number; from: View; to: View } | null = null;
+  private zoomTarget: Rect = RIG_SCREEN;
   private zoomedIn = false;
-  private view: View = { cx: ROOM_W / 2, cy: ROOM_H / 2, zoom: 1 };
+  private view: View = { cx: 192, cy: 112, zoom: 1 };
   private arrived = false;
+  private map: GameMap = maps.room;
+  private drifters: Drifter[] = [];
+  private windowGlitch: WindowGlitch = nextWindowGlitch(0);
+  private tear: Tear | null = null;
+  private fade: { canvas: HTMLCanvasElement; key: string } | null = null;
+  private hatch = { open: 0, opening: false, start: 0 };
   player = { x: START_IN_ROOM.x, y: START_IN_ROOM.y, facing: "up" as Facing, step: 0, moving: false };
   shards: number[] = [];
   linked = false;
+  logRead = false;
   reducedMotion = false;
   promptEl: HTMLElement | null = null;
+  sprites = new Map<SpriteName, LoadedSprite>();
 
   constructor(
     private canvas: HTMLCanvasElement,
     private events: EngineEvents,
   ) {
     const ctx = canvas.getContext("2d");
-    this.off = document.createElement("canvas");
-    this.off.width = ROOM_W;
-    this.off.height = ROOM_H;
-    const offCtx = this.off.getContext("2d");
-    if (!ctx || !offCtx) throw new Error("Canvas 2D is not available");
+    if (!ctx) throw new Error("Canvas 2D is not available");
     this.ctx = ctx;
-    this.offCtx = offCtx;
+  }
+
+  private layersFor(map: GameMap): MapLayers {
+    let layers = this.layers.get(map.id);
+    if (!layers) {
+      const canvas = document.createElement("canvas");
+      canvas.width = map.w;
+      canvas.height = map.h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas 2D is not available");
+      // The moon window is never dissolved: it stays exactly as drawn.
+      const keep = map.id === "room" ? [{ x: WINDOW_RECT.x - 4, y: WINDOW_RECT.y - 4, w: WINDOW_RECT.w + 8, h: WINDOW_RECT.h + 10 }] : [];
+      layers = { canvas, ctx, mask: buildEdgeMask(map.w, map.h, 12, keep), void: buildVoid(map.w, map.h) };
+      this.layers.set(map.id, layers);
+    }
+    return layers;
   }
 
   start() {
@@ -92,13 +135,21 @@ export class Engine {
       const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0);
       this.last = now;
       this.tick(dt, now);
-      this.render(now);
+      this.render();
     };
     this.frame = requestAnimationFrame(loop);
   }
 
   stop() {
     cancelAnimationFrame(this.frame);
+  }
+
+  get mapId(): MapId {
+    return this.map.id;
+  }
+
+  get hatchOpen(): boolean {
+    return this.hatch.open >= 1 || this.hatch.opening;
   }
 
   setMode(mode: EngineMode) {
@@ -108,6 +159,29 @@ export class Engine {
       this.pad = { dx: 0, dy: 0 };
       this.target = null;
     }
+  }
+
+  /** Moves the cadet to another map: down the hatch, or back up the ladder. */
+  setMap(id: MapId) {
+    this.map = maps[id];
+    this.drifters = [];
+    this.near = null;
+    this.events.onNear(null);
+    if (id === "chamber") {
+      this.player = { x: CHAMBER_START.x, y: CHAMBER_START.y, facing: "down", step: 0, moving: false };
+    } else {
+      this.player = { x: HATCH.x + HATCH.w / 2, y: HATCH.y + HATCH.h + 14, facing: "down", step: 0, moving: false };
+    }
+  }
+
+  /** Slides the tilted tile aside. */
+  openHatch() {
+    if (this.hatch.open >= 1 || this.hatch.opening) return;
+    if (this.reducedMotion) {
+      this.hatch = { open: 1, opening: false, start: 0 };
+      return;
+    }
+    this.hatch = { open: 0, opening: true, start: performance.now() };
   }
 
   beginIntro() {
@@ -125,11 +199,14 @@ export class Engine {
   snapIn() {
     this.placeAtRig();
     this.zoom = null;
+    this.zoomTarget = RIG_SCREEN;
     this.zoomedIn = true;
     this.mode = "frozen";
   }
 
-  zoomTo(direction: "in" | "out") {
+  /** Zooms into a rectangle of the room (the rig's screen, the corkboard) or back out of it. */
+  zoomTo(direction: "in" | "out", target?: Rect) {
+    if (direction === "in") this.zoomTarget = target ?? RIG_SCREEN;
     const base = this.baseView();
     const screen = this.screenView();
     if (this.reducedMotion) {
@@ -182,7 +259,7 @@ export class Engine {
     const { ox, oy, zoom } = this.offset(this.view);
     const wx = (cssX * dpr - ox) / zoom;
     const wy = (cssY * dpr - oy) / zoom;
-    const hit = interactables.find((item) => wx >= item.bounds.x && wx <= item.bounds.x + item.bounds.w && wy >= item.bounds.y && wy <= item.bounds.y + item.bounds.h);
+    const hit = this.map.interactables.find((item) => wx >= item.bounds.x && wx <= item.bounds.x + item.bounds.w && wy >= item.bounds.y && wy <= item.bounds.y + item.bounds.h);
     if (hit) {
       if (this.near === hit.id) {
         this.events.onInteract(hit.id);
@@ -196,20 +273,22 @@ export class Engine {
 
   // ------------------------------------------------------------ simulation
 
-  private feet(x: number, y: number): Rect {
-    return { x: x - 5, y: y - 4, w: 10, h: 4 };
-  }
-
   private blocked(x: number, y: number): boolean {
-    const box = this.feet(x, y);
-    const b = WALK_BOUNDS;
+    const box = feetBox(x, y);
+    const b = this.map.walk;
     if (box.x < b.x || box.y < b.y || box.x + box.w > b.x + b.w || box.y + box.h > b.y + b.h) return true;
-    return solids.some((solid) => overlaps(box, solid));
+    return this.map.solids.some((solid) => overlaps(box, solid));
   }
 
   private tick(dt: number, now: number) {
     this.clock += this.reducedMotion ? dt * 0.25 : dt;
     const p = this.player;
+
+    if (this.hatch.opening) {
+      const k = Math.min(1, (now - this.hatch.start) / HATCH_MS);
+      this.hatch.open = ease(k);
+      if (k >= 1) this.hatch = { open: 1, opening: false, start: 0 };
+    }
 
     if (this.mode === "intro") {
       const remaining = p.y - INTRO_TO.y;
@@ -267,7 +346,7 @@ export class Engine {
 
       let best: InteractableId | null = null;
       let bestDist = Infinity;
-      for (const item of interactables) {
+      for (const item of this.map.interactables) {
         const d = Math.hypot(item.anchor.x - p.x, item.anchor.y - p.y);
         if (d < item.radius && d < bestDist) {
           best = item.id;
@@ -306,6 +385,41 @@ export class Engine {
     } else {
       this.view = this.baseView();
     }
+
+    // The simulation: loose pixels drift off the edges; now and then the frame tears.
+    const sec = now / 1000;
+    if (!this.reducedMotion) {
+      this.drifters = this.drifters.filter((d) => sec - d.born < d.life);
+      while (this.drifters.length < DRIFTERS) {
+        const d = spawnDrifter(this.map.w, this.map.h, sec);
+        // Stagger the first batch so they do not all fade together.
+        if (this.drifters.length < DRIFTERS && this.frameCount < 2) d.born -= Math.random() * d.life;
+        this.drifters.push(d);
+      }
+      for (const d of this.drifters) {
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+      }
+      if (!this.tear) this.tear = nextTear(sec, this.canvas.height || 600);
+      if (this.tear && sec > this.tear.start + this.tear.duration) this.tear = nextTear(sec, this.canvas.height || 600);
+      if (sec > this.windowGlitch.start + this.windowGlitch.duration) this.windowGlitch = nextWindowGlitch(sec);
+    } else if (this.drifters.length === 0) {
+      // Still frames: a fixed scatter of loose pixels, no motion.
+      let seed = 1;
+      const random = () => {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647;
+      };
+      for (let i = 0; i < 40; i++) {
+        const d = spawnDrifter(this.map.w, this.map.h, 0, random);
+        d.x += d.vx * 1.5;
+        d.y += d.vy * 1.5;
+        d.vx = 0;
+        d.vy = 0;
+        d.life = Infinity;
+        this.drifters.push(d);
+      }
+    }
   }
 
   // ------------------------------------------------------------ camera
@@ -321,24 +435,38 @@ export class Engine {
     return { w, h, dpr };
   }
 
-  /** The resting camera: the whole room at an integer scale, or follow the cadet on a small screen. */
+  /**
+   * The resting camera: the whole map with a margin of simulation around it, at an integer scale,
+   * or a camera that follows the cadet on a small screen.
+   */
   baseView(): View {
     const { w, h, dpr } = this.deviceSize();
-    const fit = Math.floor(Math.min(w / ROOM_W, h / ROOM_H));
-    if (fit / dpr >= 2) return { zoom: fit, cx: ROOM_W / 2, cy: ROOM_H / 2 };
+    const mw = this.map.w;
+    const mh = this.map.h;
+    const fit = Math.floor(Math.min(w / (mw + VOID_PAD.x * 2), h / (mh + VOID_PAD.y * 2)));
+    if (fit / dpr >= 2) return { zoom: fit, cx: mw / 2, cy: mh / 2 };
+    const tight = Math.floor(Math.min(w / mw, h / mh));
+    if (tight / dpr >= 2 && this.map.id === "chamber") return { zoom: tight, cx: mw / 2, cy: mh / 2 };
     const zoom = Math.max(1, Math.round(3 * dpr));
-    const clamp = (value: number, half: number, size: number) => (size * zoom <= (half * 2) ? size / 2 : Math.min(size - half / zoom, Math.max(half / zoom, value)));
+    // Follow, but let a strip of the void show past the walls.
+    const pad = 20;
+    const clamp = (value: number, half: number, size: number) => {
+      const span = half / zoom;
+      if (size + pad * 2 <= span * 2) return size / 2;
+      return Math.min(size + pad - span, Math.max(span - pad, value));
+    };
     return {
       zoom,
-      cx: clamp(this.player.x, w / 2, ROOM_W),
-      cy: clamp(this.player.y - 10, h / 2, ROOM_H),
+      cx: clamp(this.player.x, w / 2, mw),
+      cy: clamp(this.player.y - 10, h / 2, mh),
     };
   }
 
   private screenView(): View {
     const { w, h } = this.deviceSize();
-    const zoom = Math.max(w / RIG_SCREEN.w, h / RIG_SCREEN.h) * 1.06;
-    return { zoom, cx: RIG_SCREEN.x + RIG_SCREEN.w / 2, cy: RIG_SCREEN.y + RIG_SCREEN.h / 2 };
+    const t = this.zoomTarget;
+    const zoom = Math.max(w / t.w, h / t.h) * 1.06;
+    return { zoom, cx: t.x + t.w / 2, cy: t.y + t.h / 2 };
   }
 
   private offset(view: View) {
@@ -348,51 +476,126 @@ export class Engine {
 
   // ------------------------------------------------------------ drawing
 
-  private render(now: number) {
-    void now;
-    const g = this.offCtx;
-    const t = this.reducedMotion ? Math.floor(this.clock) : this.clock;
+  /** A swapped-in PNG sprite if there is one, else the code-drawn art. */
+  private prop(name: Exclude<SpriteName, "cadet">, t: number, fallback: () => void) {
+    const spot = PROP_SPOTS[name];
+    if (!drawSprite(this.layersFor(this.map).ctx, this.sprites, name, spot.x, spot.y, { t })) fallback();
+  }
+
+  private drawRoom(g: CanvasRenderingContext2D, t: number) {
     const near = this.near;
     drawShell(g);
     drawWindow(g, t);
+    if (!this.reducedMotion) {
+      const sec = performance.now() / 1000;
+      const glitch = this.windowGlitch;
+      if (sec >= glitch.start && sec < glitch.start + glitch.duration) drawWindowGlitch(g, WINDOW_RECT, glitch, sec - glitch.start, this.frameCount);
+    }
     drawCorkboard(g, t);
     drawRug(g);
     drawCables(g);
+    drawHatch(g, t, this.hatch.open, near === "hatch");
 
     const p = this.player;
+    const cabinets = sponsorCabinets;
     const sprites: { y: number; draw: () => void }[] = [
       { y: 74, draw: () => drawRig(g, t, near === "rig" || this.mode !== "room", this.linked) },
-      { y: 74, draw: () => drawTelescope(g, t) },
-      { y: 75, draw: () => drawLamp(g) },
-      { y: 126, draw: () => drawVcrStation(g, t, near === "vcr") },
-      { y: 146, draw: () => drawCat(g, t, near === "cat") },
-      { y: 150, draw: () => drawTarMachine(g, t, near === "tar") },
-      { y: 170, draw: () => drawBeanbag(g) },
-      { y: 196, draw: () => drawTrnrMachine(g, t, near === "trnr") },
-      { y: 196, draw: () => drawCrate(g, t, this.shards) },
-      { y: 208, draw: () => drawPlant(g, t) },
-      { y: p.y, draw: () => drawCadet(g, p.x, p.y, p.facing, p.step, p.moving) },
+      { y: 74, draw: () => this.prop("telescope", t, () => drawTelescope(g, t)) },
+      { y: 75, draw: () => this.prop("lamp", t, () => drawLamp(g)) },
+      { y: 126, draw: () => this.prop("vcr", t, () => drawVcrStation(g, t, near === "vcr")) },
+      { y: 144, draw: () => this.prop("beanbag", t, () => drawBeanbag(g)) },
+      { y: 146, draw: () => this.prop("cat", t, () => drawCat(g, t, near === "cat")) },
+      { y: 150, draw: () => this.prop("tar", t, () => drawTarMachine(g, t, near === "tar")) },
+      {
+        y: 196,
+        draw: () => {
+          drawSponsorStage(g, t);
+          cabinets.forEach((cab, i) => this.prop(cab.id, t, () => drawSponsorCabinet(g, t, cab, i, near === cab.id)));
+          drawSponsorLights(g, t, cabinets);
+        },
+      },
+      { y: 196, draw: () => this.prop("trnr", t, () => drawTrnrMachine(g, t, near === "trnr")) },
+      { y: 196, draw: () => this.prop("crate", t, () => drawCrate(g, t, this.shards)) },
+      { y: 208, draw: () => this.prop("plant", t, () => drawPlant(g, t)) },
+      { y: p.y, draw: () => this.drawPlayer(g) },
     ];
     sprites.sort((a, b) => a.y - b.y);
     for (const sprite of sprites) sprite.draw();
+  }
+
+  private drawPlayer(g: CanvasRenderingContext2D) {
+    const p = this.player;
+    if (!drawSprite(g, this.sprites, "cadet", p.x, p.y, { facing: p.facing, moving: p.moving, step: p.step })) {
+      drawCadet(g, p.x, p.y, p.facing, p.step, p.moving);
+    }
+  }
+
+  private render() {
+    this.frameCount++;
+    const layers = this.layersFor(this.map);
+    const g = layers.ctx;
+    const t = this.reducedMotion ? Math.floor(this.clock) : this.clock;
+    g.globalCompositeOperation = "source-over";
+    g.clearRect(0, 0, this.map.w, this.map.h);
+    if (this.map.id === "room") {
+      this.drawRoom(g, t);
+    } else {
+      drawChamber(g, t, this.near, this.logRead);
+      this.drawPlayer(g);
+    }
+    // The edges of the render dissolve into the void.
+    g.globalCompositeOperation = "destination-out";
+    g.drawImage(layers.mask, 0, 0);
+    g.globalCompositeOperation = "source-over";
 
     const ctx = this.ctx;
-    const { w, h } = this.deviceSize();
+    const { w, h, dpr } = this.deviceSize();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = "#05070a";
+    ctx.fillStyle = "#04060a";
     ctx.fillRect(0, 0, w, h);
     const { ox, oy, zoom } = this.offset(this.view);
     const size = (n: number) => Math.round(n * zoom);
-    ctx.drawImage(this.off, ox, oy, size(ROOM_W), size(ROOM_H));
+
+    // The void first, aligned to the map so its grid continues the room's tiles.
+    const v = layers.void;
+    ctx.drawImage(v.canvas, ox - Math.round(v.origin.x * zoom), oy - Math.round(v.origin.y * zoom), size(v.canvas.width), size(v.canvas.height));
+    ctx.drawImage(layers.canvas, ox, oy, size(this.map.w), size(this.map.h));
+
+    // Loose pixels drifting away from the edges.
+    const sec = performance.now() / 1000;
+    const unit = Math.max(1, Math.round(zoom));
+    for (const d of this.drifters) {
+      const age = this.reducedMotion ? 0.3 : (sec - d.born) / d.life;
+      const alpha = age < 0.15 ? age / 0.15 : 1 - (age - 0.15) / 0.85;
+      if (alpha <= 0) continue;
+      ctx.globalAlpha = Math.min(1, alpha);
+      ctx.fillStyle = d.color;
+      ctx.fillRect(Math.round(ox + Math.floor(d.x) * zoom), Math.round(oy + Math.floor(d.y) * zoom), unit * d.w, unit * d.h);
+    }
+    ctx.globalAlpha = 1;
+
+    // The screen's own borders fade out in dithered steps.
+    if (!this.zoom && !this.zoomedIn) {
+      const cell = Math.max(2, Math.round(2 * dpr));
+      const key = `${w}x${h}x${cell}`;
+      if (!this.fade || this.fade.key !== key) this.fade = { canvas: buildScreenFade(w, h, cell), key };
+      ctx.drawImage(this.fade.canvas, 0, 0);
+    }
+
+    // A rare RGB tear across the frame.
+    if (this.tear && !this.reducedMotion && !this.zoomedIn && sec >= this.tear.start && sec < this.tear.start + this.tear.duration) {
+      drawTear(ctx, this.tear, unit);
+    }
 
     // Float the prompt over the object the cadet is next to.
     if (this.promptEl) {
-      const item = near ? interactables.find((entry) => entry.id === near) : null;
+      const near = this.near;
+      const item = near ? this.map.interactables.find((entry) => entry.id === near) : null;
       if (item && this.mode === "room") {
-        const dpr = w / Math.max(1, this.canvas.clientWidth);
-        const sx = (ox + item.promptAt.x * zoom) / dpr;
-        const sy = (oy + item.promptAt.y * zoom) / dpr;
+        const cssScale = w / Math.max(1, this.canvas.clientWidth);
+        const sx = (ox + item.promptAt.x * zoom) / cssScale;
+        const sy = (oy + item.promptAt.y * zoom) / cssScale;
         this.promptEl.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, 0)`;
       }
     }

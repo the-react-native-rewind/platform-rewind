@@ -13,8 +13,64 @@ come back. The plan, the lore and the model choice are in [PLAN.md](PLAN.md). Th
 - `src/app/api/mothership`: the chat. Streams from Vercel AI Gateway, or from the scripted
   fallback in `src/lib/mothership/fallback.ts` when no model is configured. Lore and guardrails are
   in `src/lib/mothership/lore.ts`.
+- `src/game/sim.ts`: the simulation framing. The room is a render floating in the void: its edges
+  dissolve through a dithered mask, loose pixels drift off it, the odd RGB-split tear crosses the
+  screen and a wireframe grid sits beyond. The moon window glitches every 10 to 30 seconds (a
+  tear, a pixel sort, a frame skip or a "render error"). With reduced motion all of it is static.
+- `src/game/art-extra.ts`: the sponsor stage and cabinets, the tilted floor plank and the hidden
+  chamber under it (`maps.chamber` in `room.ts`, with LOG 000 as its lore item; a bonus, not a shard).
+- `src/game/TapeDeck.tsx`: the tape deck (the v1 cassette deck: shelf, pull-out spines, front slot,
+  HUD). `src/game/Corkboard.tsx`: the full-screen corkboard.
 - `src/app/api/access`: swaps a signed link from TRNR or TAR (`/#rw=<token>`, fragment only) for a
   chat access token. Tokens are in `src/lib/rewind/token.ts`.
+
+## The corkboard and the sponsor cabinets
+
+Both are plain data, so changing them never touches the game code.
+
+- `src/data/board.ts`: events, photos, sticky notes, the pinned centrepiece and partners. An event
+  with `date: null` shows "Date to be pinned", and its `todo` shows as an amber tag on the board.
+  Events split into "Coming up" and "Been there" by today's date. The latest tape is not listed here:
+  the board reads it from `src/lib/videos.ts` (`featuredVideo()`), so a new upload shows up by itself.
+  Photos live in `public/photos/` and must be real. Keep the note that says `4`: it is a telescope digit.
+- `src/data/sponsors.ts`: the two sponsor cabinets (`name`, `marquee`, `logo`, `blurb`, `href`,
+  `cta`, `colour`). While `placeholder: true` the cabinet says "Your logo here" and links to the
+  sponsorship email.
+
+Still to fill in with real data: the dates and links for AI Coding Summit Berlin, JSNation Amsterdam
+2026 and React Summit 2026, a link for React Day Berlin, the partner names and logos, and the two sponsors.
+
+## Drawing your own sprites
+
+Every sprite is drawn in code, so the game works with no image files at all. To use your own art,
+put a PNG sprite sheet in `public/sprites/` and list it in `public/sprites/manifest.json`:
+
+```json
+{
+  "defaults": { "frameWidth": 32, "frameHeight": 32 },
+  "sprites": {
+    "cadet": { "file": "cadet.png", "directions": ["down", "left", "right", "up"], "frames": 4, "idleFrame": 0, "anchor": { "x": 16, "y": 31 } },
+    "cat": { "file": "cat.png", "frames": 2, "fps": 2, "anchor": { "x": 16, "y": 31 } }
+  }
+}
+```
+
+- **Names.** `cadet`, `cat`, `vcr`, `tar`, `trnr`, `sponsor-a`, `sponsor-b`, `plant`, `crate`,
+  `telescope`, `lamp`, `beanbag`. Anything else is ignored.
+- **Characters** (`cadet`): one row per direction, in the order of `directions`, and one column per
+  walk frame. The default is 4 directions × 4 frames of 32×32, so a 128×128 sheet.
+  `public/sprites/templates/cadet-template.png` is an empty grid with the anchor marked in each frame.
+  `idleFrame` is the column shown when standing still.
+- **Props**: one row; `frames` columns loop at `fps`.
+- **Anchor**: the pixel of a frame that sits on the floor, usually the middle of the feet. The default
+  is bottom centre. Each prop's anchor goes on its floor point in `PROP_SPOTS` (`src/game/sprites.ts`).
+- **Size**: a frame can be 4 to 256 px each way. The room is 384×224 native pixels, so a cadet about
+  20 px tall and a cabinet about 40 px tall match the rest of the room.
+- **Fallback**: a missing, malformed or unloadable sheet falls back to the code-drawn sprite. File
+  names must be plain `name.png` inside `public/sprites/`. Only the look changes: collisions and
+  interaction spots stay where they are.
+
+Draw at 1× with no anti-aliasing and a transparent background. The game scales by whole numbers.
 
 ## Setup
 
@@ -113,7 +169,7 @@ Nobody is added to a list just because someone typed their address.
 
 ### Security headers
 
-`next.config.ts` sets a Content Security Policy, HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every route. The policy allows exactly what the game uses: its own scripts, fonts and routes, and player frames on `youtube-nocookie.com` for the tape deck (a plain embed, so no YouTube script runs on this origin). Add a host there before embedding anything new. `script-src` keeps `'unsafe-inline'` because Next.js inlines its bootstrap scripts and a nonce would make every page dynamic.
+`next.config.ts` sets a Content Security Policy, HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every route. The policy allows exactly what the game uses: its own scripts, fonts and routes, and player frames on `youtube-nocookie.com` for the tape deck (an embed, so no YouTube script runs on this origin; the deck buttons talk to it with `postMessage`), and video thumbnails from `i.ytimg.com` for the latest tape on the corkboard. Add a host there before embedding anything new. `script-src` keeps `'unsafe-inline'` because Next.js inlines its bootstrap scripts and a nonce would make every page dynamic.
 
 One address can succeed while another fails. The response is `207` and the terminal names both outcomes. The form also ignores a filled honeypot field named `hp_field`.
 

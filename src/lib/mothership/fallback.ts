@@ -7,6 +7,7 @@ type Rule = { match: RegExp; replies: string[] };
 const rules: Rule[] = [
   { match: /\b(help|code|bug|fix|debug|homework|essay|error|write|explain)\b/i, replies: ["Our instruments do not compile Earth code. We only observe it, with some alarm. Ask us about the box instead."] },
   { match: /\b(who|what) are you\b|\bai\b|\bbot\b|\bmodel\b|\bgpt\b|\bllm\b/i, replies: ["We are the Archivist, the mind of the Mothership. We keep the records. You are in one now."] },
+  { match: /\b(hatch|floor|plank|tile|chamber|secret|under the room|log 000|simulation|glitch|render)/i, replies: ["We ran out of render before we reached the floor. Some planks noticed. One of them still sits a little wrong.", "The edges of your room are where our copy of Earth stops. Mind the gaps. Mind the planks too."] },
   { match: /\bbox|crate|key|shard/i, replies: ["A transmission reached us damaged. Only four words survived: THE BOX IS ON EARTH. Its lock wants six shards. You can find five of them in that room.", "Six shards open the crate. The sixth never travels by wire. The Liaisons carry it."] },
   { match: /\b(tape|vcr|video|interview|watch)/i, replies: ["The VCR on the left holds tapes of human voices. We learn faster from voices. Play one and the tape shard is yours."] },
   { match: /\b(telescope|star|digit|number|coordinate)/i, replies: ["The telescope wants three numbers. Pixel wears one. The plant keeps one in the soil's company. The corkboard pins the last."] },

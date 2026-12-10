@@ -1,0 +1,412 @@
+import { drawText } from "@/game/font";
+import { VOID_PAD, type Rect } from "@/game/room";
+
+/**
+ * The simulation around the room. The room is a chunk of a bigger render that was never finished:
+ * its edges dither away into a wireframe void, loose pixels drift off, and now and then the frame
+ * tears. Everything is drawn at native resolution into small canvases that are built once, so a
+ * frame costs a few drawImage calls and a handful of rectangles.
+ */
+
+type Ctx = CanvasRenderingContext2D;
+
+const BAYER = [
+  [0, 32, 8, 40, 2, 34, 10, 42],
+  [48, 16, 56, 24, 50, 18, 58, 26],
+  [12, 44, 4, 36, 14, 46, 6, 38],
+  [60, 28, 52, 20, 62, 30, 54, 22],
+  [3, 35, 11, 43, 1, 33, 9, 41],
+  [51, 19, 59, 27, 49, 17, 57, 25],
+  [15, 47, 7, 39, 13, 45, 5, 37],
+  [63, 31, 55, 23, 61, 29, 53, 21],
+];
+
+/** 0..1, ordered dither threshold for a pixel. */
+export function bayer(x: number, y: number): number {
+  return ((BAYER[((y % 8) + 8) % 8]?.[((x % 8) + 8) % 8] ?? 0) + 0.5) / 64;
+}
+
+/** A stable hash in 0..1 for a pixel, so holes and stars stay put between frames. */
+export function hash2(x: number, y: number, seed = 0): number {
+  let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/**
+ * Whether the pixel at distance `d` from the map edge has been eaten by the void. A dithered
+ * falloff over `band` pixels, roughened with noise so the edge reads as dissolving, not as a
+ * gradient.
+ */
+export function dissolved(x: number, y: number, d: number, band: number): boolean {
+  if (d >= band) return false;
+  const k = 1 - d / band;
+  const strength = k * k * 0.95;
+  const noise = (hash2(x, y, 7) - 0.5) * 0.45;
+  return bayer(x, y) + noise < strength;
+}
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, w);
+  canvas.height = Math.max(1, h);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D is not available");
+  return [canvas, ctx];
+}
+
+export type KeepRect = { x: number; y: number; w: number; h: number };
+
+/**
+ * The mask of pixels punched out of a map's edge. Built once per map size. Pixels inside a
+ * `keep` rectangle are never punched out (the moon window stays exactly as drawn).
+ */
+export function buildEdgeMask(w: number, h: number, band = 12, keep: KeepRect[] = []): HTMLCanvasElement {
+  const [canvas, ctx] = makeCanvas(w, h);
+  ctx.fillStyle = "#000";
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const d = Math.min(x, y, w - 1 - x, h - 1 - y);
+      if (d >= band) {
+        x = Math.max(x, w - band - 1);
+        continue;
+      }
+      // Corners go first: they are furthest from the render's centre.
+      const corner = Math.min(x, w - 1 - x) + Math.min(y, h - 1 - y);
+      const dd = Math.min(d, corner * 0.7);
+      if (keep.some((k) => x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h)) continue;
+      if (dissolved(x, y, dd, band)) ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  return canvas;
+}
+
+/**
+ * The void around a map: a dim wireframe floor that continues the room's 16 px tile grid and
+ * fades out with distance, a few unrendered wireframe blocks, and dead pixels for stars.
+ * The canvas covers the map plus a wide margin; `origin` is where map (0,0) sits inside it.
+ */
+export function buildVoid(mapW: number, mapH: number): { canvas: HTMLCanvasElement; origin: { x: number; y: number } } {
+  const padX = 520;
+  const padY = 340;
+  const w = mapW + padX * 2;
+  const h = mapH + padY * 2;
+  const [canvas, ctx] = makeCanvas(w, h);
+  ctx.fillStyle = "#04060a";
+  ctx.fillRect(0, 0, w, h);
+  const cx = padX + mapW / 2;
+  const cy = padY + mapH / 2;
+  const reach = Math.max(mapW, mapH) * 0.42 + 40;
+
+  // How visible the grid is at a point: strong next to the map, gone far away.
+  const intensity = (x: number, y: number) => {
+    const dx = Math.max(0, Math.abs(x - cx) - mapW / 2);
+    const dy = Math.max(0, Math.abs(y - cy) - mapH / 2);
+    const d = Math.hypot(dx, dy);
+    return Math.max(0, 1 - d / reach);
+  };
+
+  const plot = (x: number, y: number, color: string, k: number) => {
+    if (bayer(x, y) < k) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  };
+
+  // Grid lines every 16 px, aligned with the map's own tiles.
+  const ox = ((padX % 16) + 16) % 16;
+  const oy = ((padY % 16) + 16) % 16;
+  for (let x = ox; x < w; x += 16) {
+    for (let y = 0; y < h; y++) {
+      const k = intensity(x, y);
+      if (k > 0) plot(x, y, k > 0.7 ? "#0f3a41" : "#0b262c", k * k * 0.8);
+    }
+  }
+  for (let y = oy; y < h; y += 16) {
+    for (let x = 0; x < w; x++) {
+      const k = intensity(x, y);
+      if (k > 0) plot(x, y, k > 0.7 ? "#0f3a41" : "#0b262c", k * k * 0.8);
+    }
+  }
+  // Vertices brighter, like a mesh.
+  for (let x = ox; x < w; x += 16) {
+    for (let y = oy; y < h; y += 16) {
+      const k = intensity(x, y);
+      if (k > 0.25 && hash2(x, y, 3) < k * k) {
+        ctx.fillStyle = "#1a5f63";
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+
+  // Unrendered blocks floating out in the void: wireframe boxes in 3/4 view.
+  const blocks = [
+    { x: -150, y: -70, s: 24 },
+    { x: mapW + 110, y: -40, s: 16 },
+    { x: -96, y: mapH + 50, s: 16 },
+    { x: mapW + 70, y: mapH + 60, s: 32 },
+    { x: mapW / 2 - 30, y: -120, s: 12 },
+    { x: mapW / 2 + 60, y: mapH + 120, s: 20 },
+  ];
+  for (const block of blocks) {
+    const bx = padX + block.x;
+    const by = padY + block.y;
+    const s = block.s;
+    const top = Math.round(s / 2);
+    const k = Math.max(0.3, intensity(bx, by));
+    const line = (x0: number, y0: number, x1: number, y1: number) => {
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let i = 0; i <= steps; i++) {
+        const x = Math.round(x0 + ((x1 - x0) * i) / Math.max(1, steps));
+        const y = Math.round(y0 + ((y1 - y0) * i) / Math.max(1, steps));
+        plot(x, y, "#236f66", k);
+      }
+    };
+    line(bx, by + top, bx + s, by + top);
+    line(bx, by + top + s, bx + s, by + top + s);
+    line(bx, by + top, bx, by + top + s);
+    line(bx + s, by + top, bx + s, by + top + s);
+    line(bx, by + top, bx + top, by);
+    line(bx + s, by + top, bx + s + top, by);
+    line(bx + top, by, bx + s + top, by);
+    line(bx + s + top, by, bx + s + top, by + s);
+    line(bx + s, by + top + s, bx + s + top, by + s);
+  }
+
+  // Dead pixels and far stars.
+  for (let i = 0; i < 900; i++) {
+    const x = Math.floor(hash2(i, 1, 11) * w);
+    const y = Math.floor(hash2(i, 2, 11) * h);
+    const k = hash2(i, 3, 11);
+    ctx.fillStyle = k > 0.97 ? "#ff4fd8" : k > 0.94 ? "#61dafb" : k > 0.6 ? "#1b2a3a" : "#243446";
+    ctx.fillRect(x, y, 1, 1);
+  }
+
+  // A shadow of the missing world right under the map: the render's footprint.
+  ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+  ctx.fillRect(padX + 6, padY + 8, mapW, mapH);
+
+  return { canvas, origin: { x: padX, y: padY } };
+}
+
+/** Dithered fade to the void at the screen's own borders. Built once per screen size. */
+export function buildScreenFade(w: number, h: number, cell: number): HTMLCanvasElement {
+  const [canvas, ctx] = makeCanvas(w, h);
+  const band = Math.max(cell * 10, Math.round(Math.min(w, h) * 0.07));
+  ctx.fillStyle = "#04060a";
+  const cols = Math.ceil(w / cell);
+  const rows = Math.ceil(h / cell);
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const x = col * cell;
+      const y = row * cell;
+      const d = Math.min(x, y, w - x - cell, h - y - cell);
+      if (d >= band) {
+        col = Math.max(col, Math.floor((w - band) / cell) - 1);
+        continue;
+      }
+      const k = 1 - Math.max(0, d) / band;
+      if (bayer(col, row) + (hash2(col, row, 5) - 0.5) * 0.3 < k * k) ctx.fillRect(x, y, cell, cell);
+    }
+  }
+  return canvas;
+}
+
+// ---------------------------------------------------------------- drifting pixels
+
+export type Drifter = { x: number; y: number; vx: number; vy: number; born: number; life: number; color: string; w: number; h: number };
+
+const EDGE_COLOURS = ["#0c1018", "#3d2c24", "#36271f", "#1a2232", "#47352b", "#5dff8a", "#61dafb", "#1f6f73"];
+
+/** A loose pixel breaking off a random point of the map's edge and drifting outward. */
+export function spawnDrifter(mapW: number, mapH: number, now: number, random: () => number = Math.random): Drifter {
+  const side = Math.floor(random() * 4);
+  const along = random();
+  let x = 0;
+  let y = 0;
+  let vx = 0;
+  let vy = 0;
+  const speed = 2 + random() * 5;
+  const drift = (random() - 0.5) * 2;
+  if (side === 0) {
+    x = along * mapW;
+    y = random() * 4;
+    vy = -speed;
+    vx = drift;
+  } else if (side === 1) {
+    x = mapW - random() * 4;
+    y = along * mapH;
+    vx = speed;
+    vy = drift;
+  } else if (side === 2) {
+    x = along * mapW;
+    y = mapH - random() * 4;
+    vy = speed;
+    vx = drift;
+  } else {
+    x = random() * 4;
+    y = along * mapH;
+    vx = -speed;
+    vy = drift;
+  }
+  const color = EDGE_COLOURS[Math.floor(random() * EDGE_COLOURS.length)] ?? "#1a2232";
+  // One in four is a chunk: bigger, slower, longer-lived, like a piece of floor that came loose.
+  const chunk = random() < 0.25;
+  if (chunk) {
+    vx *= 0.45;
+    vy *= 0.45;
+  }
+  return { x, y, vx, vy, born: now, life: chunk ? 6 + random() * 6 : 3 + random() * 5, color, w: chunk ? 2 + Math.floor(random() * 2) : 1, h: chunk ? 2 : 1 };
+}
+
+// ---------------------------------------------------------------- glitches
+
+export type WindowGlitch = { kind: "tear" | "sort" | "skip" | "error"; start: number; duration: number };
+
+const KINDS: WindowGlitch["kind"][] = ["tear", "sort", "skip", "error"];
+
+/** The next window glitch: one of four, 10 to 30 seconds after `now` (seconds). */
+export function nextWindowGlitch(now: number, random: () => number = Math.random): WindowGlitch {
+  return {
+    kind: KINDS[Math.floor(random() * KINDS.length)] ?? "tear",
+    start: now + 10 + random() * 20,
+    duration: 0.28 + random() * 0.45,
+  };
+}
+
+let scratch: [HTMLCanvasElement, Ctx] | null = null;
+let held: [HTMLCanvasElement, Ctx] | null = null;
+let heldFor = -1;
+
+function scratchFor(w: number, h: number): [HTMLCanvasElement, Ctx] {
+  if (!scratch || scratch[0].width !== w || scratch[0].height !== h) scratch = makeCanvas(w, h);
+  return scratch;
+}
+
+/**
+ * Draws a glitch over the window only. `g` is the map canvas with the window already drawn;
+ * `t` is seconds since the glitch started. The Moon and the ship are untouched outside a glitch.
+ */
+export function drawWindowGlitch(g: Ctx, rect: Rect, glitch: WindowGlitch, t: number, frame: number) {
+  const { x, y, w, h } = rect;
+  const [buf, b] = scratchFor(w, h);
+  b.clearRect(0, 0, w, h);
+  b.drawImage(g.canvas, x, y, w, h, 0, 0, w, h);
+
+  if (glitch.kind === "skip") {
+    // A frame skip: the window holds an old frame and jumps a pixel.
+    if (!held || heldFor !== glitch.start) {
+      held = makeCanvas(w, h);
+      held[1].drawImage(buf, 0, 0);
+      heldFor = glitch.start;
+    }
+    g.drawImage(held[0], 0, 0, w, h - 1, x, y + 1, w, h - 1);
+    g.fillStyle = "#0a1026";
+    g.fillRect(x, y, w, 1);
+    return;
+  }
+
+  if (glitch.kind === "tear") {
+    // The Moon tears: horizontal slices slide sideways.
+    for (let row = 0; row < h; row += 2) {
+      const n = hash2(row, frame >> 1, 21);
+      const shift = n > 0.72 ? Math.round((n - 0.72) * 40) * (row % 4 ? 1 : -1) : 0;
+      if (shift) g.drawImage(buf, 0, row, w, 2, x + shift, y + row, w, 2);
+    }
+    g.fillStyle = "rgba(255, 60, 120, 0.35)";
+    g.fillRect(x + 50 + ((frame * 3) % 20), y + 4, 16, 1);
+    return;
+  }
+
+  if (glitch.kind === "sort") {
+    // Pixel sort: bright pixels in the Moon's columns smear downward.
+    const image = b.getImageData(0, 0, w, h);
+    const data = image.data;
+    const reach = Math.min(1, t / 0.25);
+    for (let col = 50; col < Math.min(w, 80); col++) {
+      if (hash2(col, 0, 31) < 0.35) continue;
+      let carry: [number, number, number] | null = null;
+      let run = 0;
+      const limit = Math.floor((6 + hash2(col, 1, 31) * 18) * reach);
+      for (let row = 0; row < h; row++) {
+        const i = (row * w + col) * 4;
+        const lum = (data[i] ?? 0) + (data[i + 1] ?? 0) + (data[i + 2] ?? 0);
+        if (lum > 420) {
+          carry = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
+          run = limit;
+        } else if (carry && run > 0) {
+          data[i] = carry[0];
+          data[i + 1] = carry[1];
+          data[i + 2] = carry[2];
+          run--;
+        }
+      }
+    }
+    g.putImageData(image, x, y);
+    return;
+  }
+
+  // "error": the window fails to render for a moment. Missing-texture checks and a label.
+  if (frame % 3 === 0) return;
+  for (let row = 0; row < h; row += 4) {
+    for (let col = 0; col < w; col += 4) {
+      if (hash2(col, row, frame >> 2) < 0.55) continue;
+      g.fillStyle = ((col + row) / 4) % 2 ? "#ff00d4" : "#0b0b0b";
+      g.fillRect(x + col, y + row, 4, 4);
+    }
+  }
+  g.fillStyle = "#0b0b0b";
+  g.fillRect(x + 8, y + 12, 66, 9);
+  drawText(g, "RENDER ERR", x + 12, y + 14, "#ff4fd8");
+}
+
+/** A full-frame RGB-split tear in device pixels. Rare and short. */
+export type Tear = { start: number; duration: number; bands: { y: number; h: number; shift: number }[] };
+
+export function nextTear(now: number, viewH: number, random: () => number = Math.random): Tear {
+  const count = 1 + Math.floor(random() * 3);
+  return {
+    start: now + 7 + random() * 9,
+    duration: 0.09 + random() * 0.14,
+    bands: Array.from({ length: count }, () => ({
+      y: random() * viewH,
+      h: 2 + random() * 9,
+      shift: (random() < 0.5 ? -1 : 1) * (1 + Math.floor(random() * 4)),
+    })),
+  };
+}
+
+let tint: [HTMLCanvasElement, Ctx] | null = null;
+
+/** Draws one tear: each band slides sideways with a red and a cyan ghost. `unit` is one native pixel in device px. */
+export function drawTear(ctx: Ctx, tear: Tear, unit: number) {
+  const canvas = ctx.canvas;
+  const w = canvas.width;
+  for (const band of tear.bands) {
+    const by = Math.round(band.y);
+    const bh = Math.max(1, Math.round(band.h * unit));
+    if (!tint || tint[0].width !== w || tint[0].height < bh) tint = makeCanvas(w, Math.max(bh, 64));
+    const [buf, t] = tint;
+    const shift = Math.round(band.shift * unit);
+    t.globalCompositeOperation = "source-over";
+    t.clearRect(0, 0, w, buf.height);
+    t.drawImage(canvas, 0, by, w, bh, 0, 0, w, bh);
+    ctx.drawImage(buf, 0, 0, w, bh, shift, by, w, bh);
+    for (const [color, dx] of [["#ff0040", -unit], ["#00e5ff", unit]] as const) {
+      t.globalCompositeOperation = "source-over";
+      t.clearRect(0, 0, w, buf.height);
+      t.drawImage(canvas, 0, by, w, bh, 0, 0, w, bh);
+      t.globalCompositeOperation = "multiply";
+      t.fillStyle = color;
+      t.fillRect(0, 0, w, bh);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.45;
+      ctx.drawImage(buf, 0, 0, w, bh, shift + dx, by, w, bh);
+      ctx.restore();
+    }
+  }
+}
+
+export { VOID_PAD };

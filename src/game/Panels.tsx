@@ -4,7 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { signup } from "@/game/api";
 import { addShard, updateGame, useGame } from "@/game/store";
 import type { InteractableId } from "@/game/room";
-import { SHOW_LABELS, videos, YOUTUBE_CHANNEL_URL, type Video } from "@/lib/videos";
+import { sponsorCabinets } from "@/data/sponsors";
 
 export const SHARDS = [
   { n: 1, name: "Signal", where: "Link with the Mothership at the quantum rig." },
@@ -40,11 +40,11 @@ function Frame({ title, tone, onClose, children, wide }: { title: string; tone: 
 // ---------------------------------------------------------------- small dialogs
 
 const dialogs: Partial<Record<InteractableId, { title: string; lines: string[] }>> = {
-  corkboard: {
-    title: "The corkboard",
+  seam: {
+    title: "The unfinished wall",
     lines: [
-      "The Liaisons' signal log. A photo of two humans at a conference, a star map with one spot circled in red, and a sticky note that says SHIP.",
-      "A note pinned dead centre says 4. Someone underlined it twice.",
+      "Your hand goes through it. Behind the concrete there is only grid, the same green lines that hold up the room above.",
+      "Somebody stopped rendering here. Whoever it was left in a hurry, or ran out of budget.",
     ],
   },
   cat: {
@@ -67,72 +67,6 @@ export function DialogPanel({ id, onClose }: { id: InteractableId; onClose: () =
           {line}
         </p>
       ))}
-    </Frame>
-  );
-}
-
-// ---------------------------------------------------------------- the VCR
-
-const tapes = videos.filter((video) => !video.hidden);
-
-const tapeTone: Record<Video["show"], string> = { TRNR: "trnr", TAR: "tar", Platform: "platform" };
-
-export function VcrPanel({ onClose, onShard }: { onClose: () => void; onShard: (n: number) => void }) {
-  const [playing, setPlaying] = useState<Video | null>(null);
-  const game = useGame();
-
-  const play = (video: Video) => {
-    setPlaying(video);
-    if (!game.shards.includes(2)) {
-      addShard(2);
-      onShard(2);
-    }
-  };
-
-  return (
-    <Frame title="The tape deck" tone="vcr" onClose={onClose} wide>
-      <div className="vcr">
-        <div className="vcr-tv">
-          <div className="vcr-screen">
-            {playing ? (
-              <iframe
-                key={playing.videoId}
-                src={`https://www.youtube-nocookie.com/embed/${playing.videoId}?autoplay=1&rel=0&playsinline=1`}
-                title={playing.title}
-                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                referrerPolicy="strict-origin-when-cross-origin"
-              />
-            ) : (
-              <p className="vcr-idle">Pick a tape. The Mothership learns faster from human voices.</p>
-            )}
-          </div>
-          <p className="vcr-now">{playing ? `Now playing: ${playing.guest}` : "No tape"}</p>
-        </div>
-        <ul className="vcr-tapes" aria-label="Tapes">
-          {tapes.map((video) => (
-            <li key={video.videoId}>
-              <button
-                type="button"
-                className={`tape tape-${tapeTone[video.show]}${playing?.videoId === video.videoId ? " is-playing" : ""}`}
-                onClick={() => play(video)}
-                aria-pressed={playing?.videoId === video.videoId}
-              >
-                <span className="tape-reels" aria-hidden="true">
-                  <span />
-                  <span />
-                </span>
-                <span className="tape-label">
-                  <strong>{video.guest}</strong>
-                  <span>{video.detail ?? SHOW_LABELS[video.show]}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <p className="panel-fine">
-        Real interviews from <a href={YOUTUBE_CHANNEL_URL} target="_blank" rel="noreferrer">The Platform Rewind on YouTube</a>.
-      </p>
     </Frame>
   );
 }
@@ -354,7 +288,77 @@ export function CratePanel({ onClose }: { onClose: () => void }) {
           );
         })}
       </ul>
+      {game.foundLog && <p className="panel-text crate-log">Under the six sockets sits a smaller one, scratched with a 0. It glows: you kept LOG 000.</p>}
       <p className="panel-fine">When all six are in, the crate asks where to send what is inside.</p>
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------- sponsor cabinets
+
+export function SponsorPanel({ id, onClose }: { id: "sponsor-a" | "sponsor-b"; onClose: () => void }) {
+  const cab = sponsorCabinets.find((entry) => entry.id === id);
+  if (!cab) return null;
+  return (
+    <div className="panel-backdrop" onClick={onClose}>
+      <section
+        className="panel panel-sponsor"
+        style={{ ["--sponsor" as string]: cab.colour }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={cab.placeholder ? "Open sponsor cabinet" : cab.name}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="panel-head">
+          <h2>{cab.placeholder ? "Open sponsor slot" : cab.name}</h2>
+          <button type="button" className="panel-close" onClick={onClose} autoFocus>
+            Close <kbd>Esc</kbd>
+          </button>
+        </header>
+        <div className="sponsor-marquee">
+          {cab.logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={cab.logo} alt={cab.name} />
+          ) : (
+            <span>{cab.placeholder ? "Your logo here" : cab.name}</span>
+          )}
+        </div>
+        <p className="panel-text">{cab.blurb}</p>
+        <a className="panel-action sponsor-cta" href={cab.href} target={cab.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
+          {cab.cta}
+        </a>
+        {cab.placeholder && <p className="panel-fine">Placeholder. The cabinet is waiting for a real sponsor.</p>}
+      </section>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- LOG 000
+
+export const LOG_LINES = [
+  "LOG 000. WRITTEN BEFORE THE ROOM WAS FINISHED.",
+  "We built the room as a copy of a real one on Earth, so the Cadet would feel at home. We ran out of render before we reached the floor. If you are reading this, you walked under it.",
+  "The Rewind Key was cut into six shards so no single signal could open the box. Five of them can be found up there. The sixth is carried by hand.",
+  "One more thing. The box is not empty. It is addressed. That is all we may say on this line.",
+];
+
+export function LogPanel({ onClose, onFound }: { onClose: () => void; onFound: () => void }) {
+  const game = useGame();
+  const first = !game.foundLog;
+  return (
+    <Frame title="LOG 000" tone="log" onClose={onClose}>
+      {LOG_LINES.map((line) => (
+        <p key={line} className="panel-text">
+          {line}
+        </p>
+      ))}
+      {first ? (
+        <button type="button" className="panel-action" onClick={onFound}>
+          Keep the log
+        </button>
+      ) : (
+        <p className="panel-fine">Kept. The Archivist does not know you have it. Probably.</p>
+      )}
     </Frame>
   );
 }

@@ -2,34 +2,44 @@
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { redeemLink } from "@/game/api";
+import { Corkboard } from "@/game/Corkboard";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
-import { CratePanel, DialogPanel, MachinePanel, SHARDS, TelescopePanel, VcrPanel } from "@/game/Panels";
-import { interactables, type InteractableId } from "@/game/room";
+import { CratePanel, DialogPanel, LogPanel, MachinePanel, SHARDS, SponsorPanel, TelescopePanel } from "@/game/Panels";
+import { BOARD_RECT, maps, type InteractableId, type MapId } from "@/game/room";
+import { loadSprites } from "@/game/sprites";
 import { addShard, readGame, updateGame, useGame, useReducedMotion } from "@/game/store";
+import { TapeDeck } from "@/game/TapeDeck";
 import { Terminal } from "@/game/Terminal";
 
-type Phase = "boot" | "intro" | "zoom-in" | "terminal" | "zoom-out" | "room";
-type Panel = Exclude<InteractableId, "rig">;
+type Phase = "boot" | "intro" | "zoom-in" | "terminal" | "board" | "zoom-out" | "room";
+type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "sponsor-a" | "sponsor-b" | "log" | "seam";
 
 const SOURCE_NAMES = { trnr: "The React Native Rewind", tar: "The Agentic Rewind" } as const;
+const TRAVEL_MS = 520;
 
 export function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Engine | null>(null);
+  const zoomFor = useRef<"terminal" | "board">("terminal");
   const [phase, setPhase] = useState<Phase>("boot");
+  const [zoomKind, setZoomKind] = useState<"terminal" | "board">("terminal");
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [tape, setTape] = useState<string | null>(null);
   const [near, setNear] = useState<InteractableId | null>(null);
-  const [toast, setToast] = useState<number | null>(null);
+  const [mapId, setMapId] = useState<MapId>("room");
+  const [hatchOpen, setHatchOpen] = useState(false);
+  const [travel, setTravel] = useState(false);
+  const [toast, setToast] = useState<{ kind: "shard"; n: number } | { kind: "log" } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const game = useGame();
   const still = useReducedMotion();
   const linked = Boolean(game.access) || game.signedUp;
 
   const showShard = useCallback((shard: number) => {
-    setToast(shard);
-    window.setTimeout(() => setToast((current) => (current === shard ? null : current)), 2800);
+    setToast({ kind: "shard", n: shard });
+    window.setTimeout(() => setToast((current) => (current?.kind === "shard" && current.n === shard ? null : current)), 2800);
   }, []);
 
   const openTerminal = useCallback(() => {
@@ -37,8 +47,21 @@ export function Game() {
     if (!engine) return;
     engine.setMode("frozen");
     setPanel(null);
+    zoomFor.current = "terminal";
+    setZoomKind("terminal");
     setPhase("zoom-in");
     engine.zoomTo("in");
+  }, []);
+
+  const openBoard = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    engine.setMode("frozen");
+    setPanel(null);
+    zoomFor.current = "board";
+    setZoomKind("board");
+    setPhase("zoom-in");
+    engine.zoomTo("in", BOARD_RECT);
   }, []);
 
   const leaveTerminal = useCallback(() => {
@@ -50,21 +73,82 @@ export function Game() {
     engine.zoomTo("out");
   }, []);
 
+  const leaveBoard = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    setPanel(null);
+    setPhase("zoom-out");
+    engine.zoomTo("out");
+  }, []);
+
+  /** Down the hatch or up the ladder, behind a short fade. */
+  const goTo = useCallback(
+    (id: MapId) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      engine.setMode("frozen");
+      const swap = () => {
+        engine.setMap(id);
+        setMapId(id);
+        engine.setMode("room");
+      };
+      if (still) {
+        swap();
+        return;
+      }
+      setTravel(true);
+      window.setTimeout(swap, TRAVEL_MS / 2);
+      window.setTimeout(() => setTravel(false), TRAVEL_MS);
+    },
+    [still],
+  );
+
   const interact = useCallback(
     (id: InteractableId) => {
+      const engine = engineRef.current;
       if (id === "rig") {
         openTerminal();
         return;
       }
-      engineRef.current?.setMode("frozen");
+      if (id === "corkboard") {
+        openBoard();
+        return;
+      }
+      if (id === "hatch") {
+        if (!engine) return;
+        if (!engine.hatchOpen) {
+          engine.openHatch();
+          setHatchOpen(true);
+        } else {
+          goTo("chamber");
+        }
+        return;
+      }
+      if (id === "ladder") {
+        goTo("room");
+        return;
+      }
+      engine?.setMode("frozen");
       setPanel(id);
     },
-    [openTerminal],
+    [openTerminal, openBoard, goTo],
   );
 
   const closePanel = useCallback(() => {
     setPanel(null);
-    engineRef.current?.setMode("room");
+    setTape(null);
+    if (phase !== "board") engineRef.current?.setMode("room");
+  }, [phase]);
+
+  const keepLog = useCallback(() => {
+    updateGame((state) => ({ ...state, foundLog: true }));
+    setToast({ kind: "log" });
+    window.setTimeout(() => setToast((current) => (current?.kind === "log" ? null : current)), 2800);
+  }, []);
+
+  const playFromBoard = useCallback((videoId: string) => {
+    setTape(videoId);
+    setPanel("vcr");
   }, []);
 
   const skipIntro = useCallback(() => {
@@ -91,7 +175,7 @@ export function Game() {
       },
       onZoomDone: (direction) => {
         if (direction === "in") {
-          setPhase("terminal");
+          setPhase(zoomFor.current === "board" ? "board" : "terminal");
         } else {
           setPhase("room");
           engine.setMode("room");
@@ -104,7 +188,11 @@ export function Game() {
     const state = readGame();
     engine.shards = state.shards;
     engine.linked = Boolean(state.access) || state.signedUp;
+    engine.logRead = state.foundLog;
     engine.start();
+    void loadSprites().then((sprites) => {
+      if (alive) engine.sprites = sprites;
+    });
 
     const link = takeFragmentParam(window.location, window.history, "rw");
     if (link) {
@@ -154,8 +242,9 @@ export function Game() {
     if (!engine) return;
     engine.shards = game.shards;
     engine.linked = linked;
+    engine.logRead = game.foundLog;
     engine.reducedMotion = still;
-  }, [game.shards, linked, still]);
+  }, [game.shards, game.foundLog, linked, still]);
 
   // Keyboard: walking in the room, Esc to close a panel.
   useEffect(() => {
@@ -165,6 +254,7 @@ export function Game() {
       if (panel) {
         if (event.key === "Escape") {
           event.preventDefault();
+          event.stopImmediatePropagation();
           closePanel();
         }
         return;
@@ -176,10 +266,10 @@ export function Game() {
       if (engine.keyDown(event.key)) event.preventDefault();
     };
     const up = (event: KeyboardEvent) => engineRef.current?.keyUp(event.key);
-    window.addEventListener("keydown", down);
+    window.addEventListener("keydown", down, true);
     window.addEventListener("keyup", up);
     return () => {
-      window.removeEventListener("keydown", down);
+      window.removeEventListener("keydown", down, true);
       window.removeEventListener("keyup", up);
     };
   }, [panel, phase, closePanel]);
@@ -196,35 +286,39 @@ export function Game() {
   const onPadUp = () => engineRef.current?.setPad(0, 0);
   const onUse = () => engineRef.current?.interactNear();
 
-  const nearItem = near ? interactables.find((item) => item.id === near) : null;
+  const here = maps[mapId].interactables;
+  const nearItem = near ? here.find((item) => item.id === near) : null;
+  const verb = nearItem?.id === "hatch" && hatchOpen ? "Climb down the hatch" : nearItem?.verb;
   const inRoom = phase === "room" && !panel;
-  const shardName = toast ? SHARDS.find((shard) => shard.n === toast)?.name : null;
+  const shardName = toast?.kind === "shard" ? SHARDS.find((shard) => shard.n === toast.n)?.name : null;
 
   return (
-    <main className={`game phase-${phase}`}>
+    <main className={`game phase-${phase} map-${mapId}`}>
       <h1 className="visually-hidden">The Platform Rewind: a room, a quantum rig and a mothership on the other end</h1>
       <div className="stage">
         <canvas ref={canvasRef} className="stage-canvas" onPointerDown={onCanvasPointer} aria-hidden="true" />
         <div ref={promptRef} className={`prompt${inRoom && nearItem ? " is-on" : ""}`} aria-hidden={!nearItem}>
           {nearItem ? (
             <>
-              <kbd>E</kbd> {nearItem.verb}
+              <kbd>E</kbd> {verb}
             </>
           ) : null}
         </div>
         {(phase === "zoom-in" || phase === "zoom-out") && <div className={`zoom-flash zoom-flash-${phase}`} aria-hidden="true" />}
+        {travel && <div className="travel" aria-hidden="true" />}
       </div>
 
       {(phase === "room" || phase === "zoom-out") && (
         <header className="hud">
-          <p className="hud-brand">The Platform Rewind</p>
-          <p className="hud-shards" aria-label={`${game.shards.length} of 6 shards`}>
+          <p className="hud-brand">The Platform Rewind{mapId === "chamber" ? " · under the floor" : ""}</p>
+          <p className="hud-shards" aria-label={`${game.shards.length} of 6 shards${game.foundLog ? ", and LOG 000" : ""}`}>
             <span className="hud-gems" aria-hidden="true">
               {SHARDS.map((shard) => (
                 <span key={shard.n} className={game.shards.includes(shard.n) ? "is-held" : ""} />
               ))}
             </span>
             {game.shards.length} of 6 shards
+            {game.foundLog && <span className="hud-log">+ LOG 000</span>}
           </p>
         </header>
       )}
@@ -235,18 +329,18 @@ export function Game() {
         </p>
       )}
 
-      {(phase === "intro" || phase === "zoom-in") && (
+      {(phase === "intro" || (phase === "zoom-in" && zoomKind === "terminal" && !game.seenIntro)) && (
         <button type="button" className="skip" onClick={skipIntro}>
           Skip intro
         </button>
       )}
 
       {phase === "room" && (
-        <nav className="room-list" aria-label="Things in the room">
+        <nav className="room-list" aria-label={mapId === "room" ? "Things in the room" : "Things in the chamber"}>
           <p>Jump to</p>
-          {interactables.map((item) => (
+          {here.map((item) => (
             <button key={item.id} type="button" onClick={() => interact(item.id)}>
-              {item.name}
+              {item.id === "hatch" && hatchOpen ? "The open hatch" : item.name}
             </button>
           ))}
         </nav>
@@ -275,16 +369,20 @@ export function Game() {
       )}
 
       {phase === "terminal" && <Terminal key={note ?? "plain"} linked={linked} still={still} note={note} onLeave={leaveTerminal} onShard={showShard} />}
+      {phase === "board" && <Corkboard onLeave={leaveBoard} onPlayTape={playFromBoard} />}
 
-      {panel === "vcr" && <VcrPanel onClose={closePanel} onShard={showShard} />}
+      {panel === "vcr" && <TapeDeck onClose={closePanel} onShard={showShard} startWith={tape} />}
       {(panel === "tar" || panel === "trnr") && <MachinePanel id={panel} onClose={closePanel} onShard={showShard} />}
+      {(panel === "sponsor-a" || panel === "sponsor-b") && <SponsorPanel id={panel} onClose={closePanel} />}
       {panel === "telescope" && <TelescopePanel onClose={closePanel} onShard={showShard} />}
       {panel === "box" && <CratePanel onClose={closePanel} />}
-      {(panel === "corkboard" || panel === "cat" || panel === "plant") && <DialogPanel id={panel} onClose={closePanel} />}
+      {panel === "log" && <LogPanel onClose={closePanel} onFound={keepLog} />}
+      {(panel === "cat" || panel === "plant" || panel === "seam") && <DialogPanel id={panel} onClose={closePanel} />}
 
       {toast && (
         <p className="toast" role="status">
-          <span className="shard-gem" aria-hidden="true" /> Shard {toast} of 6 · {shardName}
+          <span className="shard-gem" aria-hidden="true" />{" "}
+          {toast.kind === "shard" ? `Shard ${toast.n} of 6 · ${shardName}` : "Bonus · LOG 000 kept"}
         </p>
       )}
     </main>

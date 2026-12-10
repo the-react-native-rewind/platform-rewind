@@ -78,17 +78,17 @@ export const C = {
 
 type Ctx = CanvasRenderingContext2D;
 
-function r(ctx: Ctx, x: number, y: number, w: number, h: number, color: string) {
+export function r(ctx: Ctx, x: number, y: number, w: number, h: number, color: string) {
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x), Math.round(y), w, h);
 }
 
-function px(ctx: Ctx, x: number, y: number, color: string) {
+export function px(ctx: Ctx, x: number, y: number, color: string) {
   r(ctx, x, y, 1, 1, color);
 }
 
 /** A fixed pseudo-random sequence, so the stars and the glyphs stay put between frames. */
-function rand(seed: number): number {
+export function rand(seed: number): number {
   const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
@@ -134,23 +134,92 @@ export function drawShell(ctx: Ctx) {
   r(ctx, 174, ROOM_H - 2, 36, 2, "#1a130f");
 }
 
-export function drawRug(ctx: Ctx) {
-  const x = 140;
-  const y = 120;
-  const w = 104;
-  const h = 56;
-  r(ctx, x, y, w, h, C.rugEdge);
-  r(ctx, x + 2, y + 2, w - 4, h - 4, C.rugA);
-  for (let i = 0; i < 5; i++) r(ctx, x + 6 + i * 2, y + 6 + i * 2, w - 12 - i * 4, h - 12 - i * 4, i % 2 ? C.rugA : C.rugB);
-  // A cassette, woven in the middle.
-  r(ctx, x + 38, y + 20, 28, 16, C.rugEdge);
-  r(ctx, x + 40, y + 22, 24, 12, C.rugB);
-  r(ctx, x + 44, y + 26, 4, 4, C.rugEdge);
-  r(ctx, x + 56, y + 26, 4, 4, C.rugEdge);
-  for (let i = 0; i < w; i += 4) {
-    r(ctx, x + i + 1, y - 2, 2, 2, C.rugEdge);
-    r(ctx, x + i + 1, y + h, 2, 2, C.rugEdge);
+/** Where the rug lies. The cat sleeps on its top half; the name is crocheted into the bottom half. */
+export const RUG = { x: 134, y: 114, w: 116, h: 72 };
+
+/**
+ * One crochet stitch per font pixel: a small V of yarn, lit on the left and shaded on the right,
+ * so the lettering reads as worked into the rug rather than printed on it.
+ */
+function stitchText(ctx: Ctx, text: string, x: number, y: number, size: number, yarn: string, yarnHi: string, yarnLo: string) {
+  const glyph = document.createElement("canvas");
+  const w = textWidth(text);
+  glyph.width = w;
+  glyph.height = 5;
+  const gctx = glyph.getContext("2d");
+  if (!gctx) return;
+  drawText(gctx, text, 0, 0, "#fff");
+  const data = gctx.getImageData(0, 0, w, 5).data;
+  for (let gy = 0; gy < 5; gy++) {
+    for (let gx = 0; gx < w; gx++) {
+      if ((data[(gy * w + gx) * 4 + 3] ?? 0) < 128) continue;
+      const sx = x + gx * size;
+      const sy = y + gy * size;
+      r(ctx, sx, sy, size, size, yarn);
+      // The V: a lit left leg, a shaded right leg, a dark eye at the bottom.
+      px(ctx, sx, sy, yarnHi);
+      if (size > 2) px(ctx, sx + 1, sy + 1, yarnHi);
+      px(ctx, sx + size - 1, sy, yarnLo);
+      if (size > 2) px(ctx, sx + size - 2, sy + 1, yarnLo);
+      if ((gx + gy) % 2 === 0) px(ctx, sx + Math.floor(size / 2), sy + size - 1, yarnLo);
+    }
   }
+}
+
+let rugCache: HTMLCanvasElement | null = null;
+
+/** A crocheted rug: rows of yarn, a scalloped border, a woven cassette and THE PLATFORM REWIND. */
+export function drawRug(ctx: Ctx) {
+  const { x, y, w, h } = RUG;
+  if (!rugCache) {
+    const canvas = document.createElement("canvas");
+    canvas.width = w + 4;
+    canvas.height = h + 4;
+    const g = canvas.getContext("2d");
+    if (!g) return;
+    const o = 2;
+    // Base and rows of yarn: every other row a shade darker, with a stitch texture.
+    r(g, o, o, w, h, C.rugEdge);
+    for (let row = 0; row < h - 4; row++) {
+      const yy = o + 2 + row;
+      r(g, o + 2, yy, w - 4, 1, row % 3 === 0 ? C.rugA : C.rugB);
+      for (let k = (row % 2) * 2; k < w - 4; k += 4) px(g, o + 2 + k, yy, row % 3 === 0 ? "#123432" : "#1a423f");
+    }
+    // A cream band around the field.
+    for (let k = 0; k < w - 12; k++) {
+      px(g, o + 6 + k, o + 6, k % 2 ? C.paperLo : C.paper);
+      px(g, o + 6 + k, o + h - 7, k % 2 ? C.paperLo : C.paper);
+    }
+    for (let k = 0; k < h - 12; k++) {
+      px(g, o + 6, o + 6 + k, k % 2 ? C.paperLo : C.paper);
+      px(g, o + w - 7, o + 6 + k, k % 2 ? C.paperLo : C.paper);
+    }
+    // Scalloped edge: little yarn loops all round.
+    for (let k = 0; k < w; k += 4) {
+      r(g, o + k + 1, o - 2, 2, 2, C.rugEdge);
+      r(g, o + k + 1, o + h, 2, 2, C.rugEdge);
+      px(g, o + k + 1, o - 2, C.rugB);
+      px(g, o + k + 2, o + h + 1, C.rugB);
+    }
+    for (let k = 0; k < h; k += 4) {
+      r(g, o - 2, o + k + 1, 2, 2, C.rugEdge);
+      r(g, o + w, o + k + 1, 2, 2, C.rugEdge);
+    }
+    // A cassette, worked into the top half, where Pixel sleeps.
+    r(g, o + 72, o + 12, 26, 15, C.rugEdge);
+    r(g, o + 74, o + 14, 22, 11, "#2a6b64");
+    r(g, o + 78, o + 18, 4, 4, C.rugEdge);
+    r(g, o + 88, o + 18, 4, 4, C.rugEdge);
+    // The name, in crochet stitches.
+    const line1 = "THE PLATFORM";
+    const line2 = "REWIND";
+    const w1 = textWidth(line1) * 2;
+    const w2 = textWidth(line2) * 3;
+    stitchText(g, line1, o + Math.floor((w - w1) / 2), o + 34, 2, "#e9e0c6", "#fffaf0", "#b9ad8e");
+    stitchText(g, line2, o + Math.floor((w - w2) / 2), o + 47, 3, C.hoodie, "#ffb07a", C.hoodieLo);
+    rugCache = canvas;
+  }
+  ctx.drawImage(rugCache, x - 2, y - 2);
 }
 
 /** A cable laid across the floor from the rig to a machine. */
@@ -164,8 +233,8 @@ export function drawCables(ctx: Ctx) {
     }
   };
   path([[250, 72], [250, 96], [356, 96], [356, 128]], "#101521");
-  path([[134, 72], [134, 110], [28, 110], [28, 102]], "#101521");
-  path([[134, 110], [134, 168], [44, 168], [44, 178]], "#101521");
+  path([[134, 72], [134, 108], [72, 108], [72, 102]], "#101521");
+  path([[72, 108], [72, 136], [32, 136], [32, 146]], "#101521");
 }
 
 // ---------------------------------------------------------------- wall pieces
@@ -338,49 +407,134 @@ export function drawLamp(ctx: Ctx) {
   r(ctx, 85, 34, 14, 1, C.brassLo);
 }
 
+/** Spine colours on the shelf, by show: TRNR cyan, TAR lime, The Platform Rewind red. */
+const SPINES: { cap: string; lean: number }[] = [
+  { cap: "#29b6f6", lean: 0 },
+  { cap: "#29b6f6", lean: 0 },
+  { cap: "#e74b3c", lean: 0 },
+  { cap: "#c6ff00", lean: 0 },
+  { cap: "#29b6f6", lean: 0 },
+  { cap: "#29b6f6", lean: 1 },
+];
+
+/**
+ * The tape deck from the old site, in pixels: a cream monitor with a black screen and a lime HUD,
+ * a front-loading deck under it, a Platform Rewind sticker, and a wooden shelf of tape spines.
+ */
 export function drawVcrStation(ctx: Ctx, t: number, near: boolean) {
   const x = 6;
-  // The stand.
-  r(ctx, x, 100, 60, 26, C.woodLo);
-  r(ctx, x, 100, 60, 4, C.woodHi);
-  r(ctx, x + 2, 106, 56, 18, C.wood);
-  r(ctx, x + 2, 106, 56, 1, C.woodHi);
-  // The VCR on the shelf.
-  r(ctx, x + 5, 110, 36, 10, C.metalDark);
-  r(ctx, x + 5, 110, 36, 1, C.metal);
-  r(ctx, x + 9, 113, 16, 3, "#05070a");
-  const clockOn = Math.floor(t * 1.2) % 2 === 0;
-  drawText(ctx, clockOn ? "12:00" : "12 00", x + 26, 112, C.g2);
-  // A tape half in the slot when someone is near.
-  if (near) r(ctx, x + 10, 111, 14, 2, C.lime);
-  // The CRT.
-  r(ctx, x + 6, 74, 36, 27, "#c9c2ad");
-  r(ctx, x + 6, 74, 36, 1, C.white);
-  r(ctx, x + 6, 99, 36, 2, "#8e8774");
-  r(ctx, x + 9, 77, 26, 19, "#1b1f2a");
-  r(ctx, x + 10, 78, 24, 17, near ? C.g4 : "#13324a");
-  for (let i = 0; i < 18; i++) {
-    const on = rand(i * 3 + Math.floor(t * 12)) > 0.5;
-    if (on) px(ctx, x + 10 + Math.floor(rand(i + Math.floor(t * 10)) * 24), 78 + Math.floor(rand(i * 5) * 17), near ? C.g2 : "#3f6f94");
+  // The low cabinet.
+  r(ctx, x, 100, 42, 26, C.woodLo);
+  r(ctx, x, 100, 42, 3, C.woodHi);
+  r(ctx, x + 2, 105, 38, 19, C.wood);
+  r(ctx, x + 2, 105, 38, 1, C.woodHi);
+  r(ctx, x + 19, 108, 4, 1, C.woodLo);
+
+  // The cream monitor.
+  const mx = x + 2;
+  const my = 66;
+  r(ctx, mx, my, 38, 35, "#8f8873");
+  r(ctx, mx + 1, my, 36, 34, "#d9d1bb");
+  r(ctx, mx + 1, my, 36, 1, "#f2ecdc");
+  r(ctx, mx + 3, my + 3, 32, 20, "#b9b29c");
+  // Screen: black, with the lime HUD.
+  const sx = mx + 4;
+  const sy = my + 4;
+  r(ctx, sx, sy, 30, 18, "#030403");
+  const lime = "#c6ff00";
+  const limeLo = "#4d6300";
+  // Status dot, top left; the timecode only shows while a tape plays.
+  px(ctx, sx + 2, sy + 2, near ? lime : limeLo);
+  px(ctx, sx + 3, sy + 2, near ? lime : limeLo);
+  if (near) {
+    drawText(ctx, "0:04", sx + 14, sy + 2, lime);
+    // Playing: two spinning reels and the tape between them.
+    const a = Math.floor(t * 6) % 2;
+    for (const cx of [sx + 9, sx + 20]) {
+      r(ctx, cx - 2, sy + 8, 5, 5, limeLo);
+      r(ctx, cx - 1, sy + 9, 3, 3, "#030403");
+      px(ctx, cx + (a ? 1 : -1), sy + 10, lime);
+      px(ctx, cx, sy + 9 + a * 2, lime);
+    }
+    r(ctx, sx + 12, sy + 12, 6, 1, lime);
+  } else {
+    // A lime ring with a play triangle, like the old deck's idle screen.
+    const ring = limeLo;
+    r(ctx, sx + 12, sy + 4, 6, 1, ring);
+    r(ctx, sx + 12, sy + 13, 6, 1, ring);
+    r(ctx, sx + 10, sy + 6, 1, 6, ring);
+    r(ctx, sx + 19, sy + 6, 1, 6, ring);
+    px(ctx, sx + 11, sy + 5, ring);
+    px(ctx, sx + 18, sy + 5, ring);
+    px(ctx, sx + 11, sy + 12, ring);
+    px(ctx, sx + 18, sy + 12, ring);
+    const blink = Math.floor(t * 1.2) % 2 === 0;
+    const tri = blink ? lime : "#8fb800";
+    r(ctx, sx + 14, sy + 6, 1, 6, tri);
+    r(ctx, sx + 15, sy + 7, 1, 4, tri);
+    r(ctx, sx + 16, sy + 8, 1, 2, tri);
   }
-  if (near) drawText(ctx, "PLAY", x + 15, 84, C.g1);
-  r(ctx, x + 37, 80, 3, 3, "#8e8774");
-  r(ctx, x + 37, 86, 3, 3, "#8e8774");
-  // Rabbit ears.
-  for (let i = 0; i < 8; i++) {
-    px(ctx, x + 20 - i, 73 - i, C.metalHi);
-    px(ctx, x + 26 + i, 73 - i, C.metalHi);
+  // Control bar along the bottom of the screen.
+  r(ctx, sx, sy + 15, 30, 3, "#071006");
+  r(ctx, sx + 2, sy + 16, 26, 1, "#1b2a07");
+  r(ctx, sx + 2, sy + 16, near ? 4 + (Math.floor(t * 2) % 20) : 1, 1, lime);
+  // The deck under the screen: a dark panel with a front-loading slot.
+  r(ctx, mx + 9, my + 25, 20, 8, "#161616");
+  r(ctx, mx + 9, my + 25, 20, 1, "#2c2c2c");
+  r(ctx, mx + 11, my + 27, 16, 1, "#3d3d3d");
+  r(ctx, mx + 11, my + 28, 16, 1, "#050505");
+  r(ctx, mx + 11, my + 30, 9, 2, "#0b1d05");
+  px(ctx, mx + 12, my + 30, lime);
+  for (let k = 0; k < 4; k++) r(ctx, mx + 21 + k * 2, my + 30, 1, 2, "#d9d1bb");
+  if (near) {
+    // A cassette sliding in, flat, into the slot.
+    const inset = Math.floor(t * 4) % 4;
+    r(ctx, mx + 12, my + 24 - (3 - inset), 14, 3, "#1c1712");
+    r(ctx, mx + 13, my + 24 - (3 - inset), 12, 1, C.cream);
+    r(ctx, mx + 13, my + 24 - (3 - inset), 3, 1, "#29b6f6");
   }
-  // A stack of tapes next to the TV.
-  const tapes = [C.cream, C.lime, C.hoodie, C.violet2];
-  tapes.forEach((color, i) => {
-    r(ctx, x + 44, 97 - i * 4, 14, 3, C.ink);
-    r(ctx, x + 45, 97 - i * 4, 12, 2, color);
-    r(ctx, x + 47, 97 - i * 4, 8, 1, C.white);
-  });
+  // Vents and the power light.
+  for (let k = 0; k < 3; k++) r(ctx, mx + 3, my + 26 + k * 2, 4, 1, "#a39c86");
+  px(ctx, mx + 33, my + 29, C.g1);
+  px(ctx, mx + 31, my + 29, near ? C.amber : "#6b4b10");
+  // The sticker on the top corner, a little crooked.
+  r(ctx, mx + 24, my - 3, 13, 6, "#e9dcc0");
+  r(ctx, mx + 25, my - 2, 11, 1, "#6a5a40");
+  r(ctx, mx + 25, my, 11, 2, "#d9483b");
+  px(ctx, mx + 36, my - 3, "#c9b995");
+
+  // The wooden shelf of tapes.
+  const bx = x + 44;
+  const by = 72;
+  r(ctx, bx, by, 20, 54, C.woodLo);
+  r(ctx, bx, by, 20, 3, C.woodHi);
+  r(ctx, bx + 2, by + 3, 16, 49, "#2a1a0e");
+  r(ctx, bx, by + 27, 20, 2, C.wood);
+  r(ctx, bx, by + 52, 20, 2, C.woodHi);
+  const pulled = near ? Math.floor(t * 0.8) % 5 : -1;
+  for (let shelf = 0; shelf < 2; shelf++) {
+    const count = shelf === 0 ? 5 : 3;
+    for (let i = 0; i < count; i++) {
+      const spine = SPINES[(i + shelf * 2) % SPINES.length] ?? { cap: "#29b6f6", lean: 0 };
+      const top = by + 6 + shelf * 25;
+      const lift = shelf === 0 && i === pulled ? 3 : 0;
+      const lean = shelf === 0 && i === 4 ? 1 : 0;
+      const lx = bx + 3 + i * 3;
+      const body = i % 2 ? "#e9e1cc" : C.cream;
+      r(ctx, lx + lean, top - lift, 2, 20, body);
+      r(ctx, lx + lean, top - lift, 2, 3, spine.cap);
+      px(ctx, lx + lean, top - lift + 6, "#6a5a40");
+      px(ctx, lx + lean + 1, top - lift + 9, "#6a5a40");
+      px(ctx, lx + lean, top - lift + 12, "#6a5a40");
+      if (lift) r(ctx, lx - 1, top + 17, 4, 1, "#140c06");
+    }
+  }
+  // The empty slot on the bottom shelf: one tape is out, being watched.
+  r(ctx, bx + 12, by + 31, 4, 20, "#1c120a");
+  r(ctx, bx + 13, by + 50, 2, 1, C.lime);
 }
 
-function cabinet(
+export function cabinet(
   ctx: Ctx,
   x: number,
   y: number,
@@ -468,10 +622,12 @@ export function drawTelescope(ctx: Ctx, t: number) {
 }
 
 export function drawBeanbag(ctx: Ctx) {
-  r(ctx, 98, 154, 26, 16, "#2a1f3d");
-  r(ctx, 100, 150, 22, 8, "#3a2b55");
-  r(ctx, 102, 151, 10, 2, "#4c3a6e");
-  r(ctx, 98, 168, 26, 2, "#1b1428");
+  const x = 274;
+  const y = 124;
+  r(ctx, x, y + 4, 26, 16, "#2a1f3d");
+  r(ctx, x + 2, y, 22, 8, "#3a2b55");
+  r(ctx, x + 4, y + 1, 10, 2, "#4c3a6e");
+  r(ctx, x, y + 18, 26, 2, "#1b1428");
 }
 
 export function drawCrate(ctx: Ctx, t: number, shards: number[]) {

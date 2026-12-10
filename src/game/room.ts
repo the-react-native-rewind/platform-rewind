@@ -3,7 +3,16 @@ export const ROOM_W = 384;
 export const ROOM_H = 224;
 export const FLOOR_TOP = 48;
 
+/** The hidden chamber under the floor: 10 by 7 tiles. */
+export const CHAMBER_W = 160;
+export const CHAMBER_H = 112;
+
+/** How much of the simulation shows around a map when the whole map fits on screen. */
+export const VOID_PAD = { x: 48, y: 40 };
+
 export type Rect = { x: number; y: number; w: number; h: number };
+
+export type MapId = "room" | "chamber";
 
 export type InteractableId =
   | "rig"
@@ -14,7 +23,13 @@ export type InteractableId =
   | "cat"
   | "plant"
   | "telescope"
-  | "box";
+  | "box"
+  | "sponsor-a"
+  | "sponsor-b"
+  | "hatch"
+  | "ladder"
+  | "log"
+  | "seam";
 
 export type Interactable = {
   id: InteractableId;
@@ -32,39 +47,85 @@ export type Interactable = {
 
 export const interactables: Interactable[] = [
   { id: "rig", name: "Quantum rig", verb: "Talk to the Mothership", anchor: { x: 192, y: 82 }, promptAt: { x: 192, y: 4 }, radius: 30, bounds: { x: 128, y: 0, w: 128, h: 74 } },
-  { id: "vcr", name: "VCR and tapes", verb: "Play a tape", anchor: { x: 40, y: 134 }, promptAt: { x: 36, y: 52 }, radius: 26, bounds: { x: 6, y: 66, w: 60, h: 60 } },
+  { id: "vcr", name: "Tape deck and shelf", verb: "Play a tape", anchor: { x: 40, y: 134 }, promptAt: { x: 36, y: 52 }, radius: 26, bounds: { x: 6, y: 60, w: 64, h: 66 } },
   { id: "tar", name: "The Agentic Rewind machine", verb: "Use The Agentic Rewind", anchor: { x: 346, y: 158 }, promptAt: { x: 354, y: 94 }, radius: 24, bounds: { x: 338, y: 98, w: 34, h: 52 } },
-  { id: "trnr", name: "The React Native Rewind machine", verb: "Use The React Native Rewind", anchor: { x: 36, y: 204 }, promptAt: { x: 26, y: 140 }, radius: 24, bounds: { x: 10, y: 144, w: 34, h: 52 } },
+  { id: "trnr", name: "The React Native Rewind machine", verb: "Use The React Native Rewind", anchor: { x: 30, y: 206 }, promptAt: { x: 26, y: 140 }, radius: 22, bounds: { x: 10, y: 144, w: 34, h: 52 } },
   { id: "corkboard", name: "Corkboard", verb: "Read the corkboard", anchor: { x: 52, y: 58 }, promptAt: { x: 52, y: 4 }, radius: 24, bounds: { x: 20, y: 6, w: 64, h: 36 } },
-  { id: "cat", name: "Pixel the cat", verb: "Pet Pixel", anchor: { x: 192, y: 150 }, promptAt: { x: 192, y: 126 }, radius: 22, bounds: { x: 172, y: 128, w: 28, h: 20 } },
+  { id: "cat", name: "Pixel the cat", verb: "Pet Pixel", anchor: { x: 192, y: 150 }, promptAt: { x: 192, y: 118 }, radius: 20, bounds: { x: 172, y: 124, w: 28, h: 20 } },
   { id: "plant", name: "Plant", verb: "Look at the plant", anchor: { x: 338, y: 204 }, promptAt: { x: 360, y: 168 }, radius: 22, bounds: { x: 348, y: 172, w: 24, h: 36 } },
   { id: "telescope", name: "Telescope", verb: "Look through the telescope", anchor: { x: 318, y: 84 }, promptAt: { x: 326, y: 40 }, radius: 22, bounds: { x: 306, y: 40, w: 30, h: 36 } },
-  { id: "box", name: "The sealed crate", verb: "Inspect the crate", anchor: { x: 284, y: 204 }, promptAt: { x: 284, y: 160 }, radius: 24, bounds: { x: 264, y: 160, w: 40, h: 36 } },
+  { id: "box", name: "The sealed crate", verb: "Inspect the crate", anchor: { x: 284, y: 204 }, promptAt: { x: 284, y: 160 }, radius: 22, bounds: { x: 264, y: 160, w: 40, h: 36 } },
+  { id: "sponsor-a", name: "Sponsor cabinet one", verb: "Use the sponsor cabinet", anchor: { x: 70, y: 212 }, promptAt: { x: 70, y: 128 }, radius: 18, bounds: { x: 54, y: 134, w: 32, h: 60 } },
+  { id: "sponsor-b", name: "Sponsor cabinet two", verb: "Use the sponsor cabinet", anchor: { x: 108, y: 212 }, promptAt: { x: 108, y: 128 }, radius: 18, bounds: { x: 92, y: 134, w: 32, h: 60 } },
+  { id: "hatch", name: "A tilted floor tile", verb: "Look at the tilted tile", anchor: { x: 230, y: 206 }, promptAt: { x: 230, y: 176 }, radius: 14, bounds: { x: 220, y: 190, w: 20, h: 12 } },
 ];
 
 /** Solid furniture, as boxes at floor level. The cadet's feet cannot enter them. */
 export const solids: Rect[] = [
   { x: 128, y: 44, w: 128, h: 30 }, // rig console
   { x: 312, y: 62, w: 26, h: 12 }, // telescope legs
-  { x: 6, y: 60, w: 60, h: 66 }, // VCR stand and TV: nobody walks behind it
+  { x: 6, y: 60, w: 64, h: 66 }, // tape deck stand and shelf: nobody walks behind it
   { x: 12, y: 152, w: 30, h: 44 }, // TRNR cabinet
   { x: 340, y: 106, w: 34, h: 44 }, // TAR cabinet
-  { x: 180, y: 140, w: 18, h: 6 }, // cat
+  { x: 180, y: 136, w: 18, h: 6 }, // cat
   { x: 266, y: 180, w: 36, h: 16 }, // crate
   { x: 350, y: 196, w: 20, h: 12 }, // plant
   { x: 86, y: 70, w: 12, h: 6 }, // lamp base
-  { x: 98, y: 156, w: 26, h: 14 }, // beanbag
+  { x: 274, y: 128, w: 26, h: 12 }, // beanbag
+  { x: 48, y: 150, w: 82, h: 56 }, // sponsor stage and its two cabinets
 ];
 
 export const WALK_BOUNDS: Rect = { x: 10, y: 54, w: 364, h: 160 };
 
+/** The hatch under the tilted tile, where the cadet climbs down. */
+export const HATCH: Rect = { x: 222, y: 192, w: 16, h: 8 };
+
 /** The rig's big screen, the target of the zoom. */
 export const RIG_SCREEN: Rect = { x: 138, y: 8, w: 108, h: 30 };
+/** The corkboard, the target of the board zoom. */
+export const BOARD_RECT: Rect = { x: 20, y: 6, w: 64, h: 36 };
+/** The window with the Moon. Only this rectangle glitches. */
+export const WINDOW_RECT: Rect = { x: 280, y: 6, w: 82, h: 32 };
 
 export const START_IN_ROOM = { x: 192, y: 92 };
 export const INTRO_FROM = { x: 192, y: 250 };
 export const INTRO_TO = { x: 192, y: 86 };
 
+// ---------------------------------------------------------------- the chamber
+
+export const chamberInteractables: Interactable[] = [
+  { id: "ladder", name: "Ladder up to the room", verb: "Climb back up", anchor: { x: 80, y: 50 }, promptAt: { x: 80, y: 2 }, radius: 18, bounds: { x: 70, y: 0, w: 20, h: 44 } },
+  { id: "log", name: "An old console", verb: "Read the console", anchor: { x: 128, y: 82 }, promptAt: { x: 132, y: 44 }, radius: 18, bounds: { x: 114, y: 48, w: 34, h: 30 } },
+  { id: "seam", name: "The unfinished wall", verb: "Touch the unfinished wall", anchor: { x: 28, y: 82 }, promptAt: { x: 24, y: 44 }, radius: 18, bounds: { x: 4, y: 40, w: 30, h: 50 } },
+];
+
+export const chamberSolids: Rect[] = [
+  { x: 114, y: 64, w: 36, h: 14 }, // console
+  { x: 70, y: 32, w: 20, h: 8 }, // ladder foot
+];
+
+export const CHAMBER_WALK: Rect = { x: 10, y: 40, w: 140, h: 62 };
+export const CHAMBER_START = { x: 80, y: 56 };
+
+export type GameMap = {
+  id: MapId;
+  w: number;
+  h: number;
+  interactables: Interactable[];
+  solids: Rect[];
+  walk: Rect;
+};
+
+export const maps: Record<MapId, GameMap> = {
+  room: { id: "room", w: ROOM_W, h: ROOM_H, interactables, solids, walk: WALK_BOUNDS },
+  chamber: { id: "chamber", w: CHAMBER_W, h: CHAMBER_H, interactables: chamberInteractables, solids: chamberSolids, walk: CHAMBER_WALK },
+};
+
 export function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** The cadet's feet box, shared by the engine and the layout tests. */
+export function feetBox(x: number, y: number): Rect {
+  return { x: x - 5, y: y - 4, w: 10, h: 4 };
 }

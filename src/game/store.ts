@@ -18,12 +18,14 @@ export type GameState = {
   source: "site" | "trnr" | "tar" | null;
   /** Signed up here. The access token may still be pending the confirmation email. */
   signedUp: boolean;
+  /** Read LOG 000 in the chamber under the floor. A bonus: it does not count as a shard. */
+  foundLog: boolean;
 };
 
 const KEY = "tpr.v1";
 const EVENT = "tpr:state";
 
-const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null, signedUp: false };
+const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false };
 
 let cachedRaw: string | null | undefined;
 let cached: GameState = empty;
@@ -43,6 +45,7 @@ function parse(raw: string | null): GameState {
             .slice(-24)
         : [],
       signedUp: value.signedUp === true,
+      foundLog: value.foundLog === true,
       source: value.source === "trnr" || value.source === "tar" || value.source === "site" ? value.source : null,
     };
   } catch {
