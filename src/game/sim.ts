@@ -329,17 +329,131 @@ export function spawnDrifter(mapW: number, mapH: number, now: number, random: ()
 
 // ---------------------------------------------------------------- glitches
 
-export type WindowGlitch = { kind: "tear" | "sort" | "skip" | "error"; start: number; duration: number };
+export type WindowGlitch = {
+  kind: "alien" | "tear" | "skip" | "error";
+  start: number;
+  duration: number;
+  /** For "alien": the on-windows in ms from the start, [from, to). Everything else is the normal Moon. */
+  flashes?: [number, number][];
+};
 
-const KINDS: WindowGlitch["kind"][] = ["tear", "sort", "skip", "error"];
+const OTHER_KINDS: WindowGlitch["kind"][] = ["tear", "skip", "error"];
 
-/** The next window glitch: one of four, 10 to 30 seconds after `now` (seconds). */
+/**
+ * The Moon flicker: the Moon snaps to green and the alien from The React Native Rewind's UFO logo
+ * shows through it, red eye and all. Two or three hard flashes with tiny gaps, all well under a
+ * second. Values in ms.
+ */
+export const ALIEN_FLICKER = {
+  first: [55, 75],
+  gap: [30, 55],
+  main: [85, 115],
+  last: [50, 70],
+  /** Chance of the third flash. */
+  third: 0.65,
+  /** Share of window glitches that are the alien flicker; the rest are a tear, a frame skip or a render error. */
+  share: 0.7,
+} as const;
+
+const between = (range: readonly [number, number], random: () => number) => Math.round(range[0] + random() * (range[1] - range[0]));
+
+/** Two or three flashes: a short one, the main one (the alien is clearest), and maybe a short last one. */
+export function alienFlashes(random: () => number = Math.random): [number, number][] {
+  const f = ALIEN_FLICKER;
+  const out: [number, number][] = [];
+  let at = 0;
+  for (const [len, last] of [[f.first, false], [f.main, false], [f.last, true]] as const) {
+    if (last && random() >= f.third) break;
+    if (out.length) at += between(f.gap, random);
+    const d = between(len, random);
+    out.push([at, at + d]);
+    at += d;
+  }
+  return out;
+}
+
+/** The next window glitch, 10 to 30 seconds after `now` (seconds). Mostly the alien flicker. */
 export function nextWindowGlitch(now: number, random: () => number = Math.random): WindowGlitch {
+  const start = now + 10 + random() * 20;
+  if (random() < ALIEN_FLICKER.share) {
+    const flashes = alienFlashes(random);
+    return { kind: "alien", start, duration: (flashes[flashes.length - 1]?.[1] ?? 0) / 1000, flashes };
+  }
   return {
-    kind: KINDS[Math.floor(random() * KINDS.length)] ?? "tear",
-    start: now + 10 + random() * 20,
+    kind: OTHER_KINDS[Math.floor(random() * OTHER_KINDS.length)] ?? "tear",
+    start,
     duration: 0.28 + random() * 0.45,
   };
+}
+
+/**
+ * The alien's head from The React Native Rewind's UFO logo (public/ufo-logo.webp on that site),
+ * simplified to 17 x 15: two antenna balls, the round head with its pointed chin, the eye patch and
+ * its strap, and the open eye (R), which glows red here.
+ * # outline, G skin, E patch and strap, R the open eye.
+ */
+const ALIEN = [
+  "##.............##",
+  "#G#...........#G#",
+  "##.#..#####..#.##",
+  "....##GGGGG##....",
+  "...#EEGGGGGGG#...",
+  "..#GGGEEGGGGGG#..",
+  ".#GGGGGGEEEEEGG#.",
+  ".#GRRRGGEEEEEEG#.",
+  ".#GRRRRGEEEEEEG#.",
+  ".#GGRRRGEEEEEGG#.",
+  "..#GGRRGGEEEGG#..",
+  "..#GGGGGGGGGGG#..",
+  "...#GGGGGGGGG#...",
+  "....##GGGGG##....",
+  "......#####......",
+];
+
+/** Which flash is on at `ms`, or -1. */
+export function activeFlash(flashes: [number, number][], ms: number): number {
+  return flashes.findIndex(([from, to]) => ms >= from && ms < to);
+}
+
+function drawAlienFlicker(g: Ctx, rect: Rect, glitch: WindowGlitch, t: number) {
+  const flashes = glitch.flashes ?? [];
+  const i = activeFlash(flashes, t * 1000);
+  if (i < 0) return;
+  const strong = i === 1;
+  const { x, y } = rect;
+  // The Moon goes green: every pale Moon pixel is swapped, the sky and the ship stay as they are.
+  const mx = x + 55;
+  const my = y + 4;
+  const image = g.getImageData(mx, my, 18, 16);
+  const data = image.data;
+  for (let k = 0; k < data.length; k += 4) {
+    const lum = (data[k] ?? 0) + (data[k + 1] ?? 0) + (data[k + 2] ?? 0);
+    if (lum < 450) continue;
+    const lo = lum < 620;
+    data[k] = lo ? 38 : 112;
+    data[k + 1] = lo ? 196 : 255;
+    data[k + 2] = lo ? 96 : 150;
+  }
+  g.putImageData(image, mx, my);
+  // The alien, faint and see-through, centred on the Moon.
+  const ax = x + 56;
+  const ay = y + 5;
+  const ink: Record<string, [string, number]> = {
+    "#": ["#04361c", strong ? 0.8 : 0.5],
+    G: ["#b9ffd2", strong ? 0.4 : 0.22],
+    E: ["#03170b", strong ? 0.85 : 0.55],
+    R: ["#ff2b3d", strong ? 0.95 : 0.7],
+  };
+  ALIEN.forEach((row, ry) => {
+    for (let rx = 0; rx < row.length; rx++) {
+      const cell = ink[row[rx] ?? "."];
+      if (!cell) continue;
+      g.fillStyle = cell[0];
+      g.globalAlpha = cell[1];
+      g.fillRect(ax + rx, ay + ry, 1, 1);
+    }
+  });
+  g.globalAlpha = 1;
 }
 
 let scratch: [HTMLCanvasElement, Ctx] | null = null;
@@ -356,6 +470,10 @@ function scratchFor(w: number, h: number): [HTMLCanvasElement, Ctx] {
  * `t` is seconds since the glitch started. The Moon and the ship are untouched outside a glitch.
  */
 export function drawWindowGlitch(g: Ctx, rect: Rect, glitch: WindowGlitch, t: number, frame: number) {
+  if (glitch.kind === "alien") {
+    drawAlienFlicker(g, rect, glitch, t);
+    return;
+  }
   const { x, y, w, h } = rect;
   const [buf, b] = scratchFor(w, h);
   b.clearRect(0, 0, w, h);
@@ -383,34 +501,6 @@ export function drawWindowGlitch(g: Ctx, rect: Rect, glitch: WindowGlitch, t: nu
     }
     g.fillStyle = "rgba(255, 60, 120, 0.35)";
     g.fillRect(x + 50 + ((frame * 3) % 20), y + 4, 16, 1);
-    return;
-  }
-
-  if (glitch.kind === "sort") {
-    // Pixel sort: bright pixels in the Moon's columns smear downward.
-    const image = b.getImageData(0, 0, w, h);
-    const data = image.data;
-    const reach = Math.min(1, t / 0.25);
-    for (let col = 50; col < Math.min(w, 80); col++) {
-      if (hash2(col, 0, 31) < 0.35) continue;
-      let carry: [number, number, number] | null = null;
-      let run = 0;
-      const limit = Math.floor((6 + hash2(col, 1, 31) * 18) * reach);
-      for (let row = 0; row < h; row++) {
-        const i = (row * w + col) * 4;
-        const lum = (data[i] ?? 0) + (data[i + 1] ?? 0) + (data[i + 2] ?? 0);
-        if (lum > 420) {
-          carry = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
-          run = limit;
-        } else if (carry && run > 0) {
-          data[i] = carry[0];
-          data[i + 1] = carry[1];
-          data[i + 2] = carry[2];
-          run--;
-        }
-      }
-    }
-    g.putImageData(image, x, y);
     return;
   }
 

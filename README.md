@@ -15,21 +15,23 @@ come back. The plan, the lore and the model choice are in [PLAN.md](PLAN.md). Th
   in `src/lib/mothership/lore.ts`.
 - `src/game/sim.ts`: the simulation framing. The room is a render floating in the void: its finished
   border (posts, skirting, a doorway) is always whole; the cyan dissolve starts only outside it. Loose pixels drift off it, the odd RGB-split tear crosses the
-  screen and a wireframe grid sits beyond. The moon window glitches every 10 to 30 seconds (a
-  tear, a pixel sort, a frame skip or a "render error"). With reduced motion all of it is static.
+  screen and a wireframe grid sits beyond. The moon window glitches every 10 to 30 seconds. Mostly
+  (70%) it is the alien flicker: the Moon snaps to green and the alien from The React Native Rewind's
+  UFO logo shows through it, faint, with a red eye, in two or three hard flashes (55-75 ms, then
+  85-115 ms, then 50-70 ms on 65% of runs, with 30-55 ms gaps; 370 ms at most). Otherwise it is a
+  tear, a frame skip or a "render error". `window.__tprMoonGlitch()` runs the flicker now,
+  `__tprMoonGlitch(150)` freezes it 150 ms in for a screenshot, `__tprMoonGlitch(null)` lets it run. With reduced motion all of it is static.
   The room is drawn at the largest whole-number scale that leaves `VOID_PAD` (12 px) of void around
   it, and a few pixels of wall panels, floorboards and a doorway frame are "half rendered" just past
   each edge (`drawEdgeHints`) before they break up into the wireframe grid. Every prop in the room
   does something: cabinets, the beanbag, the floor lamp (switch), the window and the rest open a
   panel or toggle. The bottom hint strip sits in its own 30 px band, clear of the room.
-- `src/game/neon.ts`: the neon signs on the two newsletter cabinets. The glowing outlines are traced
-  from the real logos (The React Native Rewind's badge from its PNG alpha, downsampled; The Agentic
-  Rewind's lime frame with its two bars). The full names are set in the game's own pixel font, so no
-  logo letterform is redrawn.
+- The newsletter cabinets keep their arcade look; the full name sits in a taller marquee on top,
+  one word per line in the game's 3x5 font (`cabinet()` in `art.ts`).
 - The beanbag: "Sit" walks the cadet over and seats them (no dialog; any move stands them up).
-  Standing beside it and holding the direction into it for about 2 s slides it away and reveals a
-  hole in the floor (`drawHole`, an animated palette cycle; static with reduced motion). The d-pad
-  pushes too. The shove is saved in localStorage (`beanbag`, one of four fixed offsets) and the hole
+  Walking into it from any side and holding the direction for about 1.2 s pushes it: it wobbles and
+  gives a pixel at a time, then slides away and reveals a hole in the floor (`drawHole`, an animated
+  palette cycle with a breathing glow and sparks; static with reduced motion). The d-pad pushes too. The shove is saved in localStorage (`beanbag`, one of four fixed offsets) and the hole
   is solid. For now it only has a short look-at text.
 - `src/game/art-extra.ts`: the partner stage and cabinets, the tilted floor plank and the hidden
   chamber under it (`maps.chamber` in `room.ts`, with LOG 000 as its lore item; a bonus, not a shard).

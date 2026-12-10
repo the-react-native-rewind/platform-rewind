@@ -49,6 +49,7 @@ import {
   drawTear,
   drawWindowGlitch,
   nextTear,
+  alienFlashes,
   nextWindowGlitch,
   spawnDrifter,
   type Drifter,
@@ -77,7 +78,10 @@ const SPEED = 74; // native pixels per second
 const ZOOM_MS = 1500;
 const HATCH_MS = 650;
 const DRIFTERS = 90;
-const PUSH_SECONDS = 2;
+/** How long to lean on the beanbag before it gives. */
+const PUSH_SECONDS = 1.2;
+/** How far it creeps (native px) while you lean on it, before the slide. */
+const CREEP_PX = 4;
 const SLIDE_MS = 520;
 const SIT_MS = 320;
 
@@ -109,12 +113,14 @@ export class Engine {
   private map: GameMap = maps.room;
   private drifters: Drifter[] = [];
   private windowGlitch: WindowGlitch = nextWindowGlitch(0);
+  /** Dev hook: freeze the window glitch at this many ms in (for screenshots), or null to run live. */
+  private glitchHold: number | null = null;
   private tear: Tear | null = null;
   private fade: { canvas: HTMLCanvasElement; key: string } | null = null;
   private hatch = { open: 0, opening: false, start: 0 };
   /** The beanbag: sat on, shoved, and finally moved off the hole it was hiding. */
   private bag: BeanbagOffset | null = null;
-  private bagSlide: { to: BeanbagOffset; dir: string; start: number } | null = null;
+  private bagSlide: { to: BeanbagOffset; from: BeanbagOffset; dir: string; start: number } | null = null;
   private push = { t: 0, dir: "" };
   private seat: { state: "off" | "sitting" | "sat"; from: { x: number; y: number }; start: number } = { state: "off", from: { x: 0, y: 0 }, start: 0 };
   player = { x: START_IN_ROOM.x, y: START_IN_ROOM.y, facing: "up" as Facing, step: 0, moving: false };
@@ -268,10 +274,33 @@ export class Engine {
     if (this.bagSlide) {
       const k = Math.min(1, (performance.now() - this.bagSlide.start) / SLIDE_MS);
       const e = ease(k);
-      dx = this.bagSlide.to.dx * e;
-      dy = this.bagSlide.to.dy * e;
+      const { from, to } = this.bagSlide;
+      dx = from.dx + (to.dx - from.dx) * e;
+      dy = from.dy + (to.dy - from.dy) * e;
+    } else if (!this.bag) {
+      const c = this.creep();
+      dx = c.dx;
+      dy = c.dy;
     }
     return { x: BEANBAG_HOME.x + dx, y: BEANBAG_HOME.y + dy };
+  }
+
+  /** While someone leans on it, the beanbag gives a pixel at a time, up to CREEP_PX. */
+  private creep(): BeanbagOffset {
+    const dir = this.push.dir as keyof typeof BEANBAG_PUSH | "";
+    if (!dir || this.reducedMotion) return { dx: 0, dy: 0 };
+    const n = Math.min(CREEP_PX, Math.floor((this.push.t / PUSH_SECONDS) * (CREEP_PX + 1)));
+    const to = BEANBAG_PUSH[dir];
+    return { dx: Math.sign(to.dx) * n, dy: Math.sign(to.dy) * n };
+  }
+
+  /** Dev and test hook: run the Moon flicker now, or freeze it `holdMs` in. */
+  forceMoonGlitch(holdMs?: number | null) {
+    const sec = performance.now() / 1000;
+    // Frozen frames use the middle of every range, so screenshots are repeatable.
+    const flashes = alienFlashes(typeof holdMs === "number" ? () => 0.5 : Math.random);
+    this.windowGlitch = { kind: "alien", start: sec, duration: (flashes[flashes.length - 1]?.[1] ?? 0) / 1000, flashes };
+    this.glitchHold = typeof holdMs === "number" ? holdMs : null;
   }
 
   /** Whether the hole under the beanbag has been revealed. */
@@ -396,7 +425,7 @@ export class Engine {
     p.moving = true;
     p.step += dt * 6;
     if (this.push.t >= PUSH_SECONDS) {
-      this.bagSlide = { to: BEANBAG_PUSH[dir], dir, start: now };
+      this.bagSlide = { to: BEANBAG_PUSH[dir], from: this.creep(), dir, start: now };
     }
   }
 
@@ -554,7 +583,7 @@ export class Engine {
       }
       if (!this.tear) this.tear = nextTear(sec, this.canvas.height || 600);
       if (this.tear && sec > this.tear.start + this.tear.duration) this.tear = nextTear(sec, this.canvas.height || 600);
-      if (sec > this.windowGlitch.start + this.windowGlitch.duration) this.windowGlitch = nextWindowGlitch(sec);
+      if (this.glitchHold === null && sec > this.windowGlitch.start + this.windowGlitch.duration) this.windowGlitch = nextWindowGlitch(sec);
     } else if (this.drifters.length === 0) {
       // Still frames: a fixed scatter of loose pixels, no motion.
       let seed = 1;
@@ -650,7 +679,8 @@ export class Engine {
     if (!this.reducedMotion) {
       const sec = performance.now() / 1000;
       const glitch = this.windowGlitch;
-      if (sec >= glitch.start && sec < glitch.start + glitch.duration) drawWindowGlitch(g, WINDOW_RECT, glitch, sec - glitch.start, this.frameCount);
+      if (this.glitchHold !== null) drawWindowGlitch(g, WINDOW_RECT, glitch, this.glitchHold / 1000, this.frameCount);
+      else if (sec >= glitch.start && sec < glitch.start + glitch.duration) drawWindowGlitch(g, WINDOW_RECT, glitch, sec - glitch.start, this.frameCount);
     }
     drawCorkboard(g, t);
     drawRug(g);
@@ -659,8 +689,10 @@ export class Engine {
 
     const p = this.player;
     const bag = this.bagArt();
-    const shake = !this.reducedMotion && this.push.t > 0.25 && !this.bag ? (Math.floor(this.clock * 24) % 2 ? 1 : -1) : 0;
-    if (this.bag) drawHole(g, t, this.reducedMotion);
+    // Leaning on it: the beanbag wobbles side to side as it gives.
+    const shake = !this.reducedMotion && this.push.t > 0.08 && !this.bag && !this.bagSlide ? (Math.floor(this.clock * 16) % 2 ? 1 : -1) : 0;
+    // The hole shows as soon as the beanbag starts to move off it.
+    if (this.bag || this.bagSlide || (this.push.dir && this.push.t > 0.3)) drawHole(g, t, this.reducedMotion);
     const cabinets = partnerCabinets;
     const sprites: { y: number; draw: () => void }[] = [
       { y: 74, draw: () => drawRig(g, t, near === "rig" || this.mode !== "room", this.linked) },

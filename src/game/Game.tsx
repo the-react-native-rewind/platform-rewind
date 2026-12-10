@@ -194,6 +194,10 @@ export function Game() {
       },
     });
     engineRef.current = engine;
+    // Dev and screenshot hook: window.__tprMoonGlitch() runs the Moon flicker now,
+    // window.__tprMoonGlitch(150) freezes it 150 ms in, window.__tprMoonGlitch(null) runs it live again.
+    const hooks = window as unknown as { __tprMoonGlitch?: (holdMs?: number | null) => void };
+    hooks.__tprMoonGlitch = (holdMs) => engine.forceMoonGlitch(holdMs);
     engine.promptEl = promptRef.current;
     engine.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const state = readGame();
@@ -244,6 +248,7 @@ export function Game() {
       alive = false;
       cancelAnimationFrame(frame);
       engine.stop();
+      delete hooks.__tprMoonGlitch;
       engineRef.current = null;
     };
   }, [interact]);

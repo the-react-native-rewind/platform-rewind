@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, canPlaceBeanbag, feetBox, HATCH, HOLE_ITEM, HOLE_SOLID, maps, overlaps, placeBeanbag, type GameMap } from "./room";
-import { bayer, nextWindowGlitch } from "./sim";
+import { activeFlash, ALIEN_FLICKER, alienFlashes, bayer, nextWindowGlitch } from "./sim";
 
 function free(map: GameMap, x: number, y: number): boolean {
   const feet = feetBox(x, y);
@@ -113,5 +113,47 @@ describe("the beanbag and the hole", () => {
   it("refuses a shove that would leave the floor", () => {
     expect(canPlaceBeanbag({ dx: 400, dy: 0 })).toBe(false);
     expect(canPlaceBeanbag({ dx: 0, dy: -400 })).toBe(false);
+  });
+});
+
+describe("the Moon's alien flicker", () => {
+  // A cheap seeded generator, so the sweep is the same every run.
+  const seeded = (seed: number) => () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  it("flashes two or three times, 50 to 120 ms each, and is over in well under a second", () => {
+    for (let seed = 1; seed < 400; seed++) {
+      const flashes = alienFlashes(seeded(seed));
+      expect(flashes.length).toBeGreaterThanOrEqual(2);
+      expect(flashes.length).toBeLessThanOrEqual(3);
+      let last = -1;
+      for (const [from, to] of flashes) {
+        expect(to - from).toBeGreaterThanOrEqual(50);
+        expect(to - from).toBeLessThanOrEqual(120);
+        expect(from).toBeGreaterThan(last); // a real gap between flashes
+        last = to;
+      }
+      expect(last).toBeLessThan(1000);
+    }
+    // The worst case allowed by the ranges is still under a second.
+    const f = ALIEN_FLICKER;
+    expect(f.first[1] + f.gap[1] + f.main[1] + f.gap[1] + f.last[1]).toBeLessThan(1000);
+  });
+
+  it("schedules the flicker with a duration that matches its last flash", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 200; seed++) {
+      const g = nextWindowGlitch(0, seeded(seed));
+      expect(g.duration).toBeLessThan(1);
+      if (g.kind !== "alien") continue;
+      seen++;
+      const end = g.flashes?.[g.flashes.length - 1]?.[1] ?? 0;
+      expect(g.duration * 1000).toBe(end);
+      expect(activeFlash(g.flashes ?? [], end)).toBe(-1);
+      expect(activeFlash(g.flashes ?? [], g.flashes?.[1]?.[0] ?? 0)).toBe(1);
+    }
+    expect(seen).toBeGreaterThan(100);
   });
 });

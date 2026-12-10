@@ -1,5 +1,4 @@
 import { drawText, textWidth } from "@/game/font";
-import { drawTarNeon, drawTrnrNeon } from "@/game/neon";
 import { FLOOR_TOP, ROOM_H, ROOM_W } from "@/game/room";
 
 /**
@@ -625,16 +624,29 @@ export function cabinet(
   screen: string,
   marquee: string,
   marqueeInk: string,
-  label: string,
+  label: string | string[],
 ) {
+  // A one-word label fits the small marquee; a full name gets a taller marquee, one word per line,
+  // and the cabinet's head grows upward to hold it. Nothing pokes past the cabinet.
+  const lines = typeof label === "string" ? [label] : label;
+  const tall = lines.length > 1;
+  const mh = tall ? lines.length * 6 + 3 : 8;
+  const lift = mh - 8;
   // Back and sides.
-  r(ctx, x, y, 30, 50, C.ink);
-  r(ctx, x + 1, y + 1, 28, 48, body);
-  r(ctx, x + 1, y + 1, 3, 48, bodyLo);
-  r(ctx, x + 26, y + 1, 3, 48, bodyLo);
+  r(ctx, x, y - lift, 30, 50 + lift, C.ink);
+  r(ctx, x + 1, y + 1 - lift, 28, 48 + lift, body);
+  r(ctx, x + 1, y + 1 - lift, 3, 48 + lift, bodyLo);
+  r(ctx, x + 26, y + 1 - lift, 3, 48 + lift, bodyLo);
+  if (tall) {
+    // The head that carries the name is a touch wider than the body, like a real cabinet's topper.
+    r(ctx, x - 2, y - lift, 34, mh + 5, C.ink);
+    r(ctx, x - 1, y + 1 - lift, 32, mh + 3, bodyLo);
+  }
   // Marquee.
-  r(ctx, x + 3, y + 3, 24, 8, marquee);
-  drawText(ctx, label, x + 15 - Math.floor(textWidth(label) / 2), y + 5, marqueeInk);
+  const mx = tall ? x : x + 3;
+  const mw = tall ? 30 : 24;
+  r(ctx, mx, y + 3 - lift, mw, mh, marquee);
+  lines.forEach((line, i) => drawText(ctx, line, x + 15 - Math.floor(textWidth(line) / 2), y + 5 - lift + i * 6, marqueeInk));
   // Screen recess.
   r(ctx, x + 4, y + 13, 22, 16, C.ink);
   r(ctx, x + 5, y + 14, 20, 14, screen);
@@ -655,7 +667,7 @@ export function cabinet(
 export function drawTarMachine(ctx: Ctx, t: number, near: boolean) {
   const x = 340;
   const y = 100;
-  cabinet(ctx, x, y, "#1d2410", "#11160a", "#070a03", C.lime, C.ink, "TAR");
+  cabinet(ctx, x, y, "#1d2410", "#11160a", "#070a03", C.lime, C.ink, ["THE", "AGENTIC", "REWIND"]);
   // A small agent face that looks at you when you are near.
   const look = near ? 1 : Math.round(Math.sin(t * 0.8));
   r(ctx, x + 9, y + 16, 12, 9, C.limeLo);
@@ -664,13 +676,12 @@ export function drawTarMachine(ctx: Ctx, t: number, near: boolean) {
   r(ctx, x + 16 + look, y + 19, 2, 2, C.lime);
   if (Math.floor(t * 2) % 2 === 0) r(ctx, x + 13, y + 22, 4, 1, C.lime);
   r(ctx, x + 14, y + 14, 2, 2, C.lime);
-  drawTarNeon(ctx, x, y, t, near);
 }
 
 export function drawTrnrMachine(ctx: Ctx, t: number, near: boolean) {
   const x = 12;
   const y = 146;
-  cabinet(ctx, x, y, C.violet2, C.violet, C.violet, C.cream, C.violet, "RN");
+  cabinet(ctx, x, y, C.violet2, C.violet, C.violet, C.cream, C.violet, ["THE", "REACT", "NATIVE", "REWIND"]);
   // An atom: a nucleus and three orbiting electrons.
   const cx = x + 15;
   const cy = y + 21;
@@ -686,7 +697,6 @@ export function drawTrnrMachine(ctx: Ctx, t: number, near: boolean) {
     const a = (k / 16) * Math.PI * 2;
     px(ctx, Math.round(cx + Math.cos(a) * 7), Math.round(cy + Math.sin(a) * 4), "#5a3fa0");
   }
-  drawTrnrNeon(ctx, x, y, t, near);
 }
 
 export function drawTelescope(ctx: Ctx, t: number) {

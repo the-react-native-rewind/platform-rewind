@@ -219,14 +219,17 @@ export function drawHole(ctx: Ctx, t: number, still: boolean) {
   const { x, y, w, h } = HOLE_RECT;
   const cx = x + w / 2;
   const cy = y + h / 2;
-  const phase = still ? 0 : Math.floor(t * 5);
-  // Light on the floor around it, tinted by the colour at the rim.
+  const phase = still ? 0 : Math.floor(t * 8);
+  // Light on the floor around it, tinted by the colour at the rim, breathing in steps.
   const rim = MAGIC[phase % MAGIC.length] ?? "#ff3fb4";
+  const breath = still ? 0 : (Math.floor(t * 4) % 3) * 0.04;
   ctx.fillStyle = rim;
-  ctx.globalAlpha = 0.08;
+  ctx.globalAlpha = 0.14 + breath;
   ctx.fillRect(x - 5, y - 3, w + 10, h + 6);
-  ctx.globalAlpha = 0.07;
+  ctx.globalAlpha = 0.1 + breath;
   ctx.fillRect(x - 9, y - 1, w + 18, h + 2);
+  ctx.globalAlpha = 0.06 + breath / 2;
+  ctx.fillRect(x - 13, y + 1, w + 26, h - 2);
   ctx.globalAlpha = 1;
   // Broken floor edge, then the dark lip.
   r(ctx, x - 1, y, w + 2, h, "#120c09");
@@ -252,10 +255,10 @@ export function drawHole(ctx: Ctx, t: number, still: boolean) {
   px(ctx, Math.round(cx) + 1, Math.round(cy), MAGIC[(phase + 3) % MAGIC.length] ?? "#fff");
   // Sparks drifting up out of it.
   if (!still) {
-    for (let i = 0; i < 6; i++) {
-      const life = (t * 0.7 + i * 0.37) % 1;
-      const sx = Math.round(cx + Math.sin(i * 2.3 + Math.floor(t * 0.7 + i * 0.37)) * (w / 2 - 3));
-      const sy = Math.round(cy - life * 14);
+    for (let i = 0; i < 10; i++) {
+      const life = (t * 0.9 + i * 0.29) % 1;
+      const sx = Math.round(cx + Math.sin(i * 2.3 + Math.floor(t * 0.9 + i * 0.29)) * (w / 2 - 3));
+      const sy = Math.round(cy - life * 20);
       ctx.globalAlpha = 1 - life;
       px(ctx, sx, sy, MAGIC[(i + phase) % MAGIC.length] ?? "#fff");
     }

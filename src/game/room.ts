@@ -68,7 +68,7 @@ export const BEANBAG_SOLID: Rect = { x: 274, y: 128, w: 26, h: 12 };
 export const BEANBAG_ITEM: Interactable = {
   id: "beanbag",
   name: "The purple beanbag",
-  verb: "Sit on the beanbag",
+  verb: "Sit, or hold to push",
   anchor: { x: 287, y: 152 },
   promptAt: { x: 287, y: 112 },
   radius: 24,
@@ -88,8 +88,8 @@ export const HOLE_ITEM: Interactable = {
 export const interactables: Interactable[] = [
   { id: "rig", name: "Quantum rig", verb: "Talk to the Mothership", anchor: { x: 192, y: 82 }, promptAt: { x: 192, y: 4 }, radius: 30, bounds: { x: 128, y: 0, w: 128, h: 74 } },
   { id: "vcr", name: "Tape deck and shelf", verb: "Play a tape", anchor: { x: 40, y: 134 }, promptAt: { x: 36, y: 52 }, radius: 26, bounds: { x: 6, y: 60, w: 64, h: 66 } },
-  { id: "tar", name: "The Agentic Rewind machine", verb: "Use The Agentic Rewind", anchor: { x: 346, y: 158 }, promptAt: { x: 354, y: 66 }, radius: 24, bounds: { x: 334, y: 72, w: 42, h: 78 } },
-  { id: "trnr", name: "The React Native Rewind machine", verb: "Use The React Native Rewind", anchor: { x: 30, y: 206 }, promptAt: { x: 26, y: 118 }, radius: 22, bounds: { x: 8, y: 124, w: 38, h: 72 } },
+  { id: "tar", name: "The Agentic Rewind machine", verb: "Use The Agentic Rewind", anchor: { x: 346, y: 158 }, promptAt: { x: 354, y: 80 }, radius: 24, bounds: { x: 338, y: 86, w: 34, h: 64 } },
+  { id: "trnr", name: "The React Native Rewind machine", verb: "Use The React Native Rewind", anchor: { x: 30, y: 206 }, promptAt: { x: 26, y: 120 }, radius: 22, bounds: { x: 10, y: 126, w: 34, h: 70 } },
   { id: "corkboard", name: "Corkboard", verb: "Read the corkboard", anchor: { x: 52, y: 58 }, promptAt: { x: 52, y: 4 }, radius: 24, bounds: { x: 20, y: 6, w: 64, h: 36 } },
   { id: "cat", name: "Pixel the cat", verb: "Pet Pixel", anchor: { x: 192, y: 150 }, promptAt: { x: 192, y: 118 }, radius: 20, bounds: { x: 172, y: 124, w: 28, h: 20 } },
   { id: "plant", name: "Plant", verb: "Look at the plant", anchor: { x: 338, y: 204 }, promptAt: { x: 360, y: 168 }, radius: 22, bounds: { x: 348, y: 172, w: 24, h: 36 } },
@@ -108,8 +108,8 @@ export const solids: Rect[] = [
   { x: 128, y: 44, w: 128, h: 30 }, // rig console
   { x: 312, y: 62, w: 26, h: 12 }, // telescope legs
   { x: 6, y: 60, w: 64, h: 66 }, // tape deck stand and shelf: nobody walks behind it
-  { x: 12, y: 128, w: 30, h: 68 }, // TRNR cabinet and its neon sign
-  { x: 336, y: 76, w: 40, h: 74 }, // TAR cabinet and its neon sign
+  { x: 12, y: 140, w: 30, h: 56 }, // TRNR cabinet, its name marquee on top
+  { x: 340, y: 96, w: 34, h: 54 }, // TAR cabinet, its name marquee on top
   { x: 180, y: 136, w: 18, h: 6 }, // cat
   { x: 266, y: 180, w: 36, h: 16 }, // crate
   { x: 350, y: 196, w: 20, h: 12 }, // plant
