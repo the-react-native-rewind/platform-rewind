@@ -118,7 +118,14 @@ Import this repository as a Next.js project. Production needs the env vars below
 ## Release coordination
 
 > [!IMPORTANT]
-> This branch must ship together with the TAR and TRNR link patches: TAR `2416bde` and TRNR `38d14ca`, both on their local `feat/platform-rewind-link` branches. They sign `#rw=` links with `HMAC-SHA256(REWIND_LINK_SECRET, "rw:link")` as the key, instead of the raw secret. Links signed by an older version fail verification after this merge, so deploy all three together. The patches stay inert until `REWIND_LINK_SECRET` is set on those projects.
+> This branch must ship together with the TAR and TRNR link patches: TAR `2416bde` and TRNR `38d14ca`, both on their local `feat/platform-rewind-link` branches. They sign `#rw=` links with `HMAC-SHA256(REWIND_LINK_SECRET, "rw:link")` as the key, instead of the raw secret. Links signed by an older version fail verification after this merge, so deploy all three together. The patches stay inert until `PLATFORM_REWIND_LINK_SECRET` (same value as this site's `REWIND_LINK_SECRET`) is set on those projects.
+
+## Safe release order
+
+1. Franz adds the Vercel WAF rate-limit rule for `POST /api/subscribe` (plus `POST /api/mothership`). See [Abuse limits](#abuse-limits).
+2. Merge with both `REWIND_LINK_SECRET` and `REWIND_ACCESS_SECRET` unset, so the chat stays scripted. Setting `REWIND_ACCESS_SECRET` on its own turns the model on.
+3. Set the AI Gateway budget cap.
+4. Set the secrets on all three sites (`PLATFORM_REWIND_LINK_SECRET` on TRNR and TAR, with the same value as this site's `REWIND_LINK_SECRET`) and deploy, shipping the TAR `2416bde` and TRNR `38d14ca` patches together.
 
 ## How the existing sites subscribe people
 
