@@ -1,4 +1,5 @@
 import { drawText, textWidth } from "@/game/font";
+import { drawTarNeon, drawTrnrNeon } from "@/game/neon";
 import { FLOOR_TOP, ROOM_H, ROOM_W } from "@/game/room";
 
 /**
@@ -122,15 +123,38 @@ export function drawShell(ctx: Ctx) {
   r(ctx, 0, 42, ROOM_W, 6, C.trim);
   r(ctx, 0, 42, ROOM_W, 1, C.metalLo);
 
-  // Side walls and the front edge, with the doorway in the middle.
-  r(ctx, 0, FLOOR_TOP, 6, ROOM_H - FLOOR_TOP, C.trim);
-  r(ctx, ROOM_W - 6, FLOOR_TOP, 6, ROOM_H - FLOOR_TOP, C.trim);
-  r(ctx, 6, FLOOR_TOP, 1, ROOM_H - FLOOR_TOP, C.wallDark);
-  r(ctx, ROOM_W - 7, FLOOR_TOP, 1, ROOM_H - FLOOR_TOP, C.wallDark);
-  r(ctx, 0, ROOM_H - 6, 172, 6, C.trim);
-  r(ctx, 212, ROOM_H - 6, ROOM_W - 212, 6, C.trim);
-  r(ctx, 172, ROOM_H - 6, 40, 6, C.floorSeam);
-  r(ctx, 174, ROOM_H - 2, 36, 2, "#1a130f");
+  // Side walls and the front edge, with the doorway in the middle. The border is a finished frame
+  // on all four sides: wall posts at the sides, a skirting board along the front, a crisp outline.
+  r(ctx, 0, 0, 6, ROOM_H, C.trim);
+  r(ctx, ROOM_W - 6, 0, 6, ROOM_H, C.trim);
+  r(ctx, 6, 0, 1, ROOM_H, C.wallDark);
+  r(ctx, ROOM_W - 7, 0, 1, ROOM_H, C.wallDark);
+  r(ctx, 1, 0, 1, ROOM_H, C.metalLo);
+  r(ctx, ROOM_W - 6, 0, 1, ROOM_H, C.metalLo);
+  // Front skirting: 7 px board with a lit top edge, a groove and a shadow line.
+  const DOOR_L = 172;
+  const DOOR_R = 212;
+  for (const [x0, x1] of [[0, DOOR_L], [DOOR_R, ROOM_W]] as const) {
+    r(ctx, x0, ROOM_H - 7, x1 - x0, 7, C.trim);
+    r(ctx, x0, ROOM_H - 7, x1 - x0, 1, C.metalHi);
+    r(ctx, x0, ROOM_H - 6, x1 - x0, 1, C.metalLo);
+    r(ctx, x0, ROOM_H - 3, x1 - x0, 1, C.wallDark);
+  }
+  // The doorway: a threshold with a mat, framed by two posts.
+  r(ctx, DOOR_L, ROOM_H - 7, DOOR_R - DOOR_L, 7, C.floorSeam);
+  r(ctx, DOOR_L + 3, ROOM_H - 6, DOOR_R - DOOR_L - 6, 4, "#2b3f3c");
+  for (let k = DOOR_L + 3; k < DOOR_R - 3; k += 2) px(ctx, k, ROOM_H - 5, "#3a5652");
+  r(ctx, DOOR_L - 2, ROOM_H - 9, 3, 9, C.metal);
+  r(ctx, DOOR_R - 1, ROOM_H - 9, 3, 9, C.metal);
+  r(ctx, DOOR_L - 2, ROOM_H - 9, 3, 1, C.metalHi);
+  r(ctx, DOOR_R - 1, ROOM_H - 9, 3, 1, C.metalHi);
+  // Wall posts meet the skirting with a bolt in each corner.
+  for (const [bx, by] of [[3, 3], [ROOM_W - 4, 3], [3, ROOM_H - 4], [ROOM_W - 4, ROOM_H - 4]] as const) px(ctx, bx, by, C.metalHi);
+  // Crisp outline all the way round.
+  r(ctx, 0, 0, ROOM_W, 1, C.ink);
+  r(ctx, 0, ROOM_H - 1, ROOM_W, 1, C.ink);
+  r(ctx, 0, 0, 1, ROOM_H, C.ink);
+  r(ctx, ROOM_W - 1, 0, 1, ROOM_H, C.ink);
 }
 
 /** Where the rug lies. The cat sleeps on its top half; the name is crocheted into the bottom half. */
@@ -184,14 +208,42 @@ export function drawRug(ctx: Ctx) {
       r(g, o + 2, yy, w - 4, 1, row % 3 === 0 ? C.rugA : C.rugB);
       for (let k = (row % 2) * 2; k < w - 4; k += 4) px(g, o + 2 + k, yy, row % 3 === 0 ? "#123432" : "#1a423f");
     }
-    // A cream band around the field.
-    for (let k = 0; k < w - 12; k++) {
-      px(g, o + 6 + k, o + 6, k % 2 ? C.paperLo : C.paper);
-      px(g, o + 6 + k, o + h - 7, k % 2 ? C.paperLo : C.paper);
+    // A cream band around the field, worked by hand: every stitch sits a pixel up or down from its
+    // neighbour, with the odd knot and dropped stitch, so the line wobbles like real crochet.
+    const wob = (k: number, side: number) => Math.round(Math.sin(k * 0.37 + side * 1.7) * 0.8 + (rand(k * 7 + side * 131) - 0.5) * 1.5);
+    const stitch = (sx: number, sy: number, k: number, horizontal: boolean) => {
+      const lit = k % 3 === 0 ? "#fffaf0" : k % 2 ? C.paper : C.paperLo;
+      const shade = k % 3 === 2 ? "#b9ad8e" : C.paperLo;
+      if (horizontal) {
+        px(g, sx, sy, lit);
+        px(g, sx, sy + 1, shade);
+      } else {
+        px(g, sx, sy, lit);
+        px(g, sx + 1, sy, shade);
+      }
+    };
+    for (let k = 2; k < w - 14; k++) {
+      if (rand(k * 3 + 1) > 0.97) continue; // a dropped stitch
+      const knot = rand(k * 5 + 2) > 0.955 ? -1 : 0;
+      stitch(o + 6 + k, o + 6 + wob(k, 0) + knot, k, true);
+      stitch(o + 6 + k, o + h - 8 + wob(k, 1), k + 1, true);
     }
-    for (let k = 0; k < h - 12; k++) {
-      px(g, o + 6, o + 6 + k, k % 2 ? C.paperLo : C.paper);
-      px(g, o + w - 7, o + 6 + k, k % 2 ? C.paperLo : C.paper);
+    for (let k = 2; k < h - 14; k++) {
+      if (rand(k * 3 + 9) > 0.97) continue;
+      const knot = rand(k * 5 + 4) > 0.955 ? -1 : 0;
+      stitch(o + 6 + wob(k, 2) + knot, o + 6 + k, k, false);
+      stitch(o + w - 8 + wob(k, 3), o + 6 + k, k + 1, false);
+    }
+    // Rounded corners, each a little different.
+    for (const [cx, cy, sx, sy, n] of [
+      [o + 6, o + 6, 1, 1, 0],
+      [o + w - 7, o + 6, -1, 1, 1],
+      [o + 6, o + h - 7, 1, -1, 2],
+      [o + w - 7, o + h - 7, -1, -1, 3],
+    ] as const) {
+      px(g, cx + sx, cy + sy * (1 + (n % 2)), C.paper);
+      px(g, cx + sx * 2, cy + sy, C.paperLo);
+      px(g, cx, cy + sy * 2, "#fffaf0");
     }
     // Scalloped edge: little yarn loops all round.
     for (let k = 0; k < w; k += 4) {
@@ -204,11 +256,43 @@ export function drawRug(ctx: Ctx) {
       r(g, o - 2, o + k + 1, 2, 2, C.rugEdge);
       r(g, o + w, o + k + 1, 2, 2, C.rugEdge);
     }
-    // A cassette, worked into the top half, where Pixel sleeps.
-    r(g, o + 72, o + 12, 26, 15, C.rugEdge);
-    r(g, o + 74, o + 14, 22, 11, "#2a6b64");
-    r(g, o + 78, o + 18, 4, 4, C.rugEdge);
-    r(g, o + 88, o + 18, 4, 4, C.rugEdge);
+    // A small alien, crocheted in the rug's own yarns so it sits in the weave and does not steal the show.
+    const ALIEN = [
+      "...o........o...",
+      "....#......#....",
+      "....#......#....",
+      "...##########...",
+      "..############..",
+      ".##############.",
+      ".##eee####eee##.",
+      ".###eee##eee###.",
+      "..############..",
+      "...##########...",
+      "....###mm###....",
+      ".....######.....",
+    ];
+    const ax = o + 77;
+    const ay = o + 10;
+    ALIEN.forEach((row, yy) => {
+      for (let xx = 0; xx < row.length; xx++) {
+        const ch = row[xx];
+        if (ch === ".") continue;
+        // Outline pass first: a one-pixel shadow of the yarn so the head lifts a little off the weave.
+        px(g, ax + xx + 1, ay + yy + 1, C.rugEdge);
+      }
+    });
+    ALIEN.forEach((row, yy) => {
+      for (let xx = 0; xx < row.length; xx++) {
+        const ch = row[xx];
+        if (ch === ".") continue;
+        const col = ch === "e" ? C.rugEdge : ch === "m" ? "#2a5c56" : ch === "o" ? "#7fb3a7" : (xx + yy) % 2 ? "#3e7f76" : yy % 3 === 0 ? "#4a8d83" : "#37716a";
+        px(g, ax + xx, ay + yy, col);
+      }
+    });
+    // A little highlight on the dome, like a loop catching the light.
+    px(g, ax + 5, ay + 4, "#6aa89c");
+    px(g, ax + 6, ay + 4, "#6aa89c");
+
     // The name, in crochet stitches.
     const line1 = "THE PLATFORM";
     const line2 = "REWIND";
@@ -580,6 +664,7 @@ export function drawTarMachine(ctx: Ctx, t: number, near: boolean) {
   r(ctx, x + 16 + look, y + 19, 2, 2, C.lime);
   if (Math.floor(t * 2) % 2 === 0) r(ctx, x + 13, y + 22, 4, 1, C.lime);
   r(ctx, x + 14, y + 14, 2, 2, C.lime);
+  drawTarNeon(ctx, x, y, t, near);
 }
 
 export function drawTrnrMachine(ctx: Ctx, t: number, near: boolean) {
@@ -601,6 +686,7 @@ export function drawTrnrMachine(ctx: Ctx, t: number, near: boolean) {
     const a = (k / 16) * Math.PI * 2;
     px(ctx, Math.round(cx + Math.cos(a) * 7), Math.round(cy + Math.sin(a) * 4), "#5a3fa0");
   }
+  drawTrnrNeon(ctx, x, y, t, near);
 }
 
 export function drawTelescope(ctx: Ctx, t: number) {
@@ -619,13 +705,36 @@ export function drawTelescope(ctx: Ctx, t: number) {
   px(ctx, x + 20, y + 7, glint ? C.white : C.brass);
 }
 
-export function drawBeanbag(ctx: Ctx) {
-  const x = 274;
-  const y = 124;
+/** The purple beanbag. (x, y) is the top-left of its 26 x 20 artwork. */
+export function drawBeanbag(ctx: Ctx, x = 274, y = 124) {
   r(ctx, x, y + 4, 26, 16, "#2a1f3d");
   r(ctx, x + 2, y, 22, 8, "#3a2b55");
   r(ctx, x + 4, y + 1, 10, 2, "#4c3a6e");
   r(ctx, x, y + 18, 26, 2, "#1b1428");
+}
+
+/** The beanbag's front lip, drawn over a seated cadet so the cadet sits in it, not on it. */
+export function drawBeanbagFront(ctx: Ctx, x = 274, y = 124) {
+  r(ctx, x, y + 13, 26, 7, "#2a1f3d");
+  r(ctx, x + 2, y + 13, 22, 1, "#4c3a6e");
+  r(ctx, x, y + 18, 26, 2, "#1b1428");
+  px(ctx, x + 6, y + 15, "#3a2b55");
+  px(ctx, x + 19, y + 16, "#3a2b55");
+}
+
+/** The cadet sitting: knees up, hands on them, a little lower than standing. (fx, fy) is the seat. */
+export function drawCadetSeated(ctx: Ctx, fx: number, fy: number) {
+  const x = Math.round(fx);
+  const y = Math.round(fy) + 2;
+  drawCadet(ctx, x, y, "down", 0, false);
+  // Knees, drawn in front of the torso, and hands resting on them.
+  for (const kx of [x - 5, x + 1]) {
+    r(ctx, kx - 1, y - 8, 6, 5, C.ink);
+    r(ctx, kx, y - 7, 4, 3, C.pants);
+    px(ctx, kx, y - 7, "#3d4768");
+  }
+  r(ctx, x - 6, y - 8, 2, 2, C.skin);
+  r(ctx, x + 4, y - 8, 2, 2, C.skin);
 }
 
 export function drawCrate(ctx: Ctx, t: number, shards: number[]) {

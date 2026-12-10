@@ -47,11 +47,11 @@ const dialogs: Partial<Record<InteractableId, { title: string; lines: string[] }
       "Somebody stopped rendering here. Whoever it was left in a hurry, or ran out of budget.",
     ],
   },
-  beanbag: {
-    title: "The beanbag",
+  hole: {
+    title: "A hole in the floor",
     lines: [
-      "Purple, a little flat, and the only thing in the room that sags when you sit on it. The render could not manage that, so somebody drew the dent by hand.",
-      "Sunk down here, you can feel the floor through the cushion. One board near the middle of the room knocks back wrong.",
+      "Colours you have no name for turn slowly down there, one ring after another. Sparks come up and go out before they reach your hands.",
+      "Whatever is under here has not been rendered yet. It looks like it is waiting for something.",
     ],
   },
   window: {

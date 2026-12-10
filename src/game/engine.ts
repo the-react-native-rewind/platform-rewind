@@ -1,7 +1,9 @@
 import {
   drawBeanbag,
+  drawBeanbagFront,
   drawCables,
   drawCadet,
+  drawCadetSeated,
   drawCat,
   drawCorkboard,
   drawCrate,
@@ -17,8 +19,12 @@ import {
   drawWindow,
   type Facing,
 } from "@/game/art";
-import { drawChamber, drawHatch, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
+import { drawChamber, drawHatch, drawHole, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
 import {
+  BEANBAG_HOME,
+  BEANBAG_PUSH,
+  BEANBAG_SOLID,
+  canPlaceBeanbag,
   CHAMBER_START,
   HATCH,
   INTRO_FROM,
@@ -26,6 +32,8 @@ import {
   maps,
   overlaps,
   feetBox,
+  placeBeanbag,
+  type BeanbagOffset,
   RIG_SCREEN,
   START_IN_ROOM,
   VOID_PAD,
@@ -36,7 +44,6 @@ import {
   type Rect,
 } from "@/game/room";
 import {
-  buildEdgeMask,
   buildScreenFade,
   buildVoid,
   drawTear,
@@ -58,6 +65,10 @@ export type EngineEvents = {
   onInteract(id: InteractableId): void;
   onIntroArrive(): void;
   onZoomDone(direction: "in" | "out"): void;
+  /** The cadet sat down or stood up. */
+  onSeat?(seated: boolean): void;
+  /** The beanbag was pushed aside, for good. */
+  onBeanbagPushed?(offset: BeanbagOffset): void;
 };
 
 type View = { cx: number; cy: number; zoom: number };
@@ -66,12 +77,15 @@ const SPEED = 74; // native pixels per second
 const ZOOM_MS = 1500;
 const HATCH_MS = 650;
 const DRIFTERS = 90;
+const PUSH_SECONDS = 2;
+const SLIDE_MS = 520;
+const SIT_MS = 320;
 
 function ease(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-type MapLayers = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; mask: HTMLCanvasElement; void: { canvas: HTMLCanvasElement; origin: { x: number; y: number } } };
+type MapLayers = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; void: { canvas: HTMLCanvasElement; origin: { x: number; y: number } } };
 
 export class Engine {
   private ctx: CanvasRenderingContext2D;
@@ -98,6 +112,11 @@ export class Engine {
   private tear: Tear | null = null;
   private fade: { canvas: HTMLCanvasElement; key: string } | null = null;
   private hatch = { open: 0, opening: false, start: 0 };
+  /** The beanbag: sat on, shoved, and finally moved off the hole it was hiding. */
+  private bag: BeanbagOffset | null = null;
+  private bagSlide: { to: BeanbagOffset; dir: string; start: number } | null = null;
+  private push = { t: 0, dir: "" };
+  private seat: { state: "off" | "sitting" | "sat"; from: { x: number; y: number }; start: number } = { state: "off", from: { x: 0, y: 0 }, start: 0 };
   player = { x: START_IN_ROOM.x, y: START_IN_ROOM.y, facing: "up" as Facing, step: 0, moving: false };
   shards: number[] = [];
   linked = false;
@@ -123,9 +142,7 @@ export class Engine {
       canvas.height = map.h;
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Canvas 2D is not available");
-      // The moon window is never dissolved: it stays exactly as drawn.
-      const keep = map.id === "room" ? [{ x: WINDOW_RECT.x - 4, y: WINDOW_RECT.y - 4, w: WINDOW_RECT.w + 8, h: WINDOW_RECT.h + 10 }] : [];
-      layers = { canvas, ctx, mask: buildEdgeMask(map.w, map.h, 12, keep), void: buildVoid(map.w, map.h, map.id) };
+      layers = { canvas, ctx, void: buildVoid(map.w, map.h, map.id) };
       this.layers.set(map.id, layers);
     }
     return layers;
@@ -188,6 +205,78 @@ export class Engine {
       return;
     }
     this.hatch = { open: 0, opening: true, start: performance.now() };
+  }
+
+  /** Restores a saved beanbag position (the hole stays revealed). */
+  restoreBeanbag(offset: BeanbagOffset | null) {
+    this.bag = offset;
+    placeBeanbag(offset);
+  }
+
+  get seated(): boolean {
+    return this.seat.state !== "off";
+  }
+
+  /** Walks onto the beanbag and sits, or stands up again if already sitting. */
+  toggleSeat() {
+    if (this.seat.state !== "off") {
+      this.standUp();
+      return;
+    }
+    if (this.bagSlide) return;
+    this.target = null;
+    this.keys.clear();
+    this.seat = { state: "sitting", from: { x: this.player.x, y: this.player.y }, start: performance.now() };
+    this.player.moving = false;
+    this.player.facing = "down";
+    if (this.reducedMotion) this.finishSit();
+  }
+
+  private seatSpot(): { x: number; y: number } {
+    const o = this.bagArt();
+    return { x: o.x + 13, y: o.y + 16 };
+  }
+
+  private finishSit() {
+    const spot = this.seatSpot();
+    this.player.x = spot.x;
+    this.player.y = spot.y;
+    this.seat = { ...this.seat, state: "sat" };
+    this.events.onSeat?.(true);
+  }
+
+  private standUp() {
+    if (this.seat.state === "off") return;
+    const was = this.seat.state;
+    const spot = this.standSpot();
+    this.player.x = spot.x;
+    this.player.y = spot.y;
+    this.seat = { state: "off", from: { x: 0, y: 0 }, start: 0 };
+    this.player.moving = false;
+    if (was === "sat") this.events.onSeat?.(false);
+  }
+
+  private standSpot(): { x: number; y: number } {
+    const item = this.map.interactables.find((entry) => entry.id === "beanbag");
+    return item ? { x: item.anchor.x, y: item.anchor.y } : { x: this.player.x, y: this.player.y + 12 };
+  }
+
+  /** Top-left of the beanbag's artwork right now: home, pushed, or part-way through a slide. */
+  private bagArt(): { x: number; y: number } {
+    let dx = this.bag?.dx ?? 0;
+    let dy = this.bag?.dy ?? 0;
+    if (this.bagSlide) {
+      const k = Math.min(1, (performance.now() - this.bagSlide.start) / SLIDE_MS);
+      const e = ease(k);
+      dx = this.bagSlide.to.dx * e;
+      dy = this.bagSlide.to.dy * e;
+    }
+    return { x: BEANBAG_HOME.x + dx, y: BEANBAG_HOME.y + dy };
+  }
+
+  /** Whether the hole under the beanbag has been revealed. */
+  get holeOpen(): boolean {
+    return this.bag !== null;
   }
 
   beginIntro() {
@@ -286,9 +375,43 @@ export class Engine {
     return this.map.solids.some((solid) => overlaps(box, solid));
   }
 
+  /** Holding a direction into the beanbag for a couple of seconds shoves it aside. */
+  private updatePush(dt: number, now: number, keyDx: number, keyDy: number) {
+    const p = this.player;
+    let dir: "left" | "right" | "up" | "down" | "" = "";
+    if (this.map.id === "room" && !this.bag && !this.bagSlide && this.seat.state === "off" && (keyDx || keyDy)) {
+      const horizontal = Math.abs(keyDx) >= Math.abs(keyDy);
+      const d = horizontal ? (keyDx < 0 ? "left" : "right") : keyDy < 0 ? "up" : "down";
+      const probe = feetBox(p.x + (horizontal ? Math.sign(keyDx) * 2 : 0), p.y + (horizontal ? 0 : Math.sign(keyDy) * 2));
+      if (overlaps(probe, BEANBAG_SOLID) && !overlaps(feetBox(p.x, p.y), BEANBAG_SOLID) && canPlaceBeanbag(BEANBAG_PUSH[d])) dir = d;
+    }
+    if (!dir) {
+      this.push.t = Math.max(0, this.push.t - dt * 1.5);
+      if (this.push.t === 0) this.push.dir = "";
+      return;
+    }
+    if (this.push.dir !== dir) this.push = { t: 0, dir };
+    this.push.t += dt;
+    p.facing = dir;
+    p.moving = true;
+    p.step += dt * 6;
+    if (this.push.t >= PUSH_SECONDS) {
+      this.bagSlide = { to: BEANBAG_PUSH[dir], dir, start: now };
+    }
+  }
+
   private tick(dt: number, now: number) {
     this.clock += this.reducedMotion ? dt * 0.25 : dt;
     const p = this.player;
+
+    if (this.bagSlide && (now - this.bagSlide.start >= SLIDE_MS || this.reducedMotion)) {
+      const to = this.bagSlide.to;
+      placeBeanbag(to);
+      this.bag = to;
+      this.bagSlide = null;
+      this.push = { t: 0, dir: "" };
+      this.events.onBeanbagPushed?.(to);
+    }
 
     if (this.hatch.opening) {
       const k = Math.min(1, (now - this.hatch.start) / HATCH_MS);
@@ -317,8 +440,29 @@ export class Engine {
       if (this.keys.has("arrowdown") || this.keys.has("s")) dy += 1;
       dx += this.pad.dx;
       dy += this.pad.dy;
+      const keyDx = dx;
+      const keyDy = dy;
 
-      if (!dx && !dy && this.target) {
+      if (this.seat.state !== "off") {
+        if (this.seat.state === "sitting") {
+          const k = Math.min(1, (now - this.seat.start) / SIT_MS);
+          const spot = this.seatSpot();
+          const e = ease(k);
+          p.x = this.seat.from.x + (spot.x - this.seat.from.x) * e;
+          p.y = this.seat.from.y + (spot.y - this.seat.from.y) * e - Math.sin(k * Math.PI) * 4;
+          p.moving = k < 1;
+          p.step += dt * 8;
+          if (k >= 1) this.finishSit();
+        }
+        // Any move (a key, the d-pad, or a tap somewhere else) stands the cadet up.
+        if (dx || dy || this.target) this.standUp();
+        else {
+          dx = 0;
+          dy = 0;
+        }
+      }
+
+      if (!dx && !dy && this.target && this.seat.state === "off") {
         const tx = this.target.x - p.x;
         const ty = this.target.y - p.y;
         const dist = Math.hypot(tx, ty);
@@ -346,9 +490,11 @@ export class Engine {
         p.moving = moved > 0.01;
         p.step += dt * 9;
         if (!p.moving && this.target && !this.target.then) this.target = null;
-      } else {
+      } else if (this.seat.state === "off") {
         p.moving = false;
       }
+
+      this.updatePush(dt, now, keyDx, keyDy);
 
       let best: InteractableId | null = null;
       let bestDist = Infinity;
@@ -449,11 +595,14 @@ export class Engine {
     const { w, h, dpr } = this.deviceSize();
     const mw = this.map.w;
     const mh = this.map.h;
-    let fit = Math.floor(Math.min(w / (mw + VOID_PAD.x * 2), h / (mh + VOID_PAD.y * 2)));
+    // The title strip and the controls hint live in the top and bottom 30 CSS px: the room must not reach them.
+    const strip = Math.round(30 * dpr);
+    const fitH = (hh: number) => Math.max(1, h - strip * 2) / hh;
+    let fit = Math.floor(Math.min(w / (mw + VOID_PAD.x * 2), fitH(mh)));
     if (this.map.id === "chamber") {
       // The little chamber should not be drawn far chunkier than the room above it.
       const room = maps.room;
-      const roomFit = Math.floor(Math.min(w / (room.w + VOID_PAD.x * 2), h / (room.h + VOID_PAD.y * 2)));
+      const roomFit = Math.floor(Math.min(w / (room.w + VOID_PAD.x * 2), fitH(room.h)));
       fit = Math.min(fit, roomFit + 1);
     }
     if (fit / dpr >= 2) return { zoom: fit, cx: mw / 2, cy: mh / 2 };
@@ -489,9 +638,9 @@ export class Engine {
   // ------------------------------------------------------------ drawing
 
   /** A swapped-in PNG sprite if there is one, else the code-drawn art. */
-  private prop(name: Exclude<SpriteName, "cadet">, t: number, fallback: () => void) {
+  private prop(name: Exclude<SpriteName, "cadet">, t: number, fallback: () => void, dx = 0, dy = 0) {
     const spot = PROP_SPOTS[name];
-    if (!drawSprite(this.layersFor(this.map).ctx, this.sprites, name, spot.x, spot.y, { t })) fallback();
+    if (!drawSprite(this.layersFor(this.map).ctx, this.sprites, name, spot.x + dx, spot.y + dy, { t })) fallback();
   }
 
   private drawRoom(g: CanvasRenderingContext2D, t: number) {
@@ -509,13 +658,17 @@ export class Engine {
     drawHatch(g, t, this.hatch.open, near === "hatch");
 
     const p = this.player;
+    const bag = this.bagArt();
+    const shake = !this.reducedMotion && this.push.t > 0.25 && !this.bag ? (Math.floor(this.clock * 24) % 2 ? 1 : -1) : 0;
+    if (this.bag) drawHole(g, t, this.reducedMotion);
     const cabinets = partnerCabinets;
     const sprites: { y: number; draw: () => void }[] = [
       { y: 74, draw: () => drawRig(g, t, near === "rig" || this.mode !== "room", this.linked) },
       { y: 74, draw: () => this.prop("telescope", t, () => drawTelescope(g, t)) },
       { y: 75, draw: () => this.prop("lamp", t, () => drawLamp(g)) },
       { y: 126, draw: () => this.prop("vcr", t, () => drawVcrStation(g, t, near === "vcr")) },
-      { y: 144, draw: () => this.prop("beanbag", t, () => drawBeanbag(g)) },
+      { y: bag.y + 20, draw: () => this.prop("beanbag", t, () => drawBeanbag(g, bag.x + shake, bag.y), bag.x - BEANBAG_HOME.x + shake, bag.y - BEANBAG_HOME.y) },
+      ...(this.seat.state === "sat" ? [{ y: bag.y + 22, draw: () => drawBeanbagFront(g, bag.x + shake, bag.y) }] : []),
       { y: 146, draw: () => this.prop("cat", t, () => drawCat(g, t, near === "cat")) },
       { y: 150, draw: () => this.prop("tar", t, () => drawTarMachine(g, t, near === "tar")) },
       {
@@ -529,7 +682,7 @@ export class Engine {
       { y: 196, draw: () => this.prop("trnr", t, () => drawTrnrMachine(g, t, near === "trnr")) },
       { y: 196, draw: () => this.prop("crate", t, () => drawCrate(g, t, this.shards)) },
       { y: 208, draw: () => this.prop("plant", t, () => drawPlant(g, t)) },
-      { y: p.y, draw: () => this.drawPlayer(g) },
+      { y: this.seat.state === "sat" ? bag.y + 21 : p.y, draw: () => this.drawPlayer(g) },
     ];
     sprites.sort((a, b) => a.y - b.y);
     for (const sprite of sprites) sprite.draw();
@@ -541,8 +694,11 @@ export class Engine {
 
   private drawPlayer(g: CanvasRenderingContext2D) {
     const p = this.player;
-    if (!drawSprite(g, this.sprites, "cadet", p.x, p.y, { facing: p.facing, moving: p.moving, step: p.step })) {
-      drawCadet(g, p.x, p.y, p.facing, p.step, p.moving);
+    const sat = this.seat.state === "sat";
+    const lower = sat ? 2 : 0;
+    if (!drawSprite(g, this.sprites, "cadet", p.x, p.y + lower, { facing: sat ? "down" : p.facing, moving: p.moving, step: p.step })) {
+      if (sat) drawCadetSeated(g, p.x, p.y);
+      else drawCadet(g, p.x, p.y, p.facing, p.step, p.moving);
     }
   }
 
@@ -559,10 +715,6 @@ export class Engine {
       drawChamber(g, t, this.near, this.logRead);
       this.drawPlayer(g);
     }
-    // The edges of the render dissolve into the void.
-    g.globalCompositeOperation = "destination-out";
-    g.drawImage(layers.mask, 0, 0);
-    g.globalCompositeOperation = "source-over";
 
     const ctx = this.ctx;
     const { w, h, dpr } = this.deviceSize();

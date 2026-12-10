@@ -13,15 +13,24 @@ come back. The plan, the lore and the model choice are in [PLAN.md](PLAN.md). Th
 - `src/app/api/mothership`: the chat. Streams from Vercel AI Gateway, or from the scripted
   fallback in `src/lib/mothership/fallback.ts` when no model is configured. Lore and guardrails are
   in `src/lib/mothership/lore.ts`.
-- `src/game/sim.ts`: the simulation framing. The room is a render floating in the void: its edges
-  dissolve through a dithered mask, loose pixels drift off it, the odd RGB-split tear crosses the
+- `src/game/sim.ts`: the simulation framing. The room is a render floating in the void: its finished
+  border (posts, skirting, a doorway) is always whole; the cyan dissolve starts only outside it. Loose pixels drift off it, the odd RGB-split tear crosses the
   screen and a wireframe grid sits beyond. The moon window glitches every 10 to 30 seconds (a
   tear, a pixel sort, a frame skip or a "render error"). With reduced motion all of it is static.
   The room is drawn at the largest whole-number scale that leaves `VOID_PAD` (12 px) of void around
   it, and a few pixels of wall panels, floorboards and a doorway frame are "half rendered" just past
   each edge (`drawEdgeHints`) before they break up into the wireframe grid. Every prop in the room
   does something: cabinets, the beanbag, the floor lamp (switch), the window and the rest open a
-  panel or toggle.
+  panel or toggle. The bottom hint strip sits in its own 30 px band, clear of the room.
+- `src/game/neon.ts`: the neon signs on the two newsletter cabinets. The glowing outlines are traced
+  from the real logos (The React Native Rewind's badge from its PNG alpha, downsampled; The Agentic
+  Rewind's lime frame with its two bars). The full names are set in the game's own pixel font, so no
+  logo letterform is redrawn.
+- The beanbag: "Sit" walks the cadet over and seats them (no dialog; any move stands them up).
+  Standing beside it and holding the direction into it for about 2 s slides it away and reveals a
+  hole in the floor (`drawHole`, an animated palette cycle; static with reduced motion). The d-pad
+  pushes too. The shove is saved in localStorage (`beanbag`, one of four fixed offsets) and the hole
+  is solid. For now it only has a short look-at text.
 - `src/game/art-extra.ts`: the partner stage and cabinets, the tilted floor plank and the hidden
   chamber under it (`maps.chamber` in `room.ts`, with LOG 000 as its lore item; a bonus, not a shard).
 - `src/game/TapeDeck.tsx`: the tape deck (the v1 cassette deck: shelf, pull-out spines, front slot,

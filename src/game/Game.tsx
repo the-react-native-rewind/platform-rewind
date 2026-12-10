@@ -13,7 +13,7 @@ import { TapeDeck } from "@/game/TapeDeck";
 import { Terminal } from "@/game/Terminal";
 
 type Phase = "boot" | "intro" | "zoom-in" | "terminal" | "board" | "zoom-out" | "room";
-type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "beanbag" | "window" | "partner-a" | "partner-b" | "log" | "seam";
+type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "hole" | "window" | "partner-a" | "partner-b" | "log" | "seam";
 
 const SOURCE_NAMES = { trnr: "The React Native Rewind", tar: "The Agentic Rewind" } as const;
 const TRAVEL_MS = 520;
@@ -28,6 +28,7 @@ export function Game() {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [tape, setTape] = useState<string | null>(null);
   const [near, setNear] = useState<InteractableId | null>(null);
+  const [seated, setSeated] = useState(false);
   const [mapId, setMapId] = useState<MapId>("room");
   const [hatchOpen, setHatchOpen] = useState(false);
   const [travel, setTravel] = useState(false);
@@ -124,6 +125,10 @@ export function Game() {
         }
         return;
       }
+      if (id === "beanbag") {
+        engine?.toggleSeat();
+        return;
+      }
       if (id === "lamp") {
         engine?.toggleLamp();
         return;
@@ -177,6 +182,8 @@ export function Game() {
           engine.zoomTo("in");
         }, 380);
       },
+      onSeat: (seated) => setSeated(seated),
+      onBeanbagPushed: (offset) => updateGame((current) => ({ ...current, beanbag: offset })),
       onZoomDone: (direction) => {
         if (direction === "in") {
           setPhase(zoomFor.current === "board" ? "board" : "terminal");
@@ -193,6 +200,7 @@ export function Game() {
     engine.shards = state.shards;
     engine.linked = Boolean(state.access) || state.signedUp;
     engine.logRead = state.foundLog;
+    engine.restoreBeanbag(state.beanbag);
     engine.start();
     void loadSprites().then((sprites) => {
       if (alive) engine.sprites = sprites;
@@ -284,15 +292,19 @@ export function Game() {
   };
 
   const onPadDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    event.currentTarget.setPointerCapture(event.pointerId);
     engineRef.current?.setPad(Number(event.currentTarget.dataset.dx), Number(event.currentTarget.dataset.dy));
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // a pointer that is already gone cannot be captured; the pad still works
+    }
   };
   const onPadUp = () => engineRef.current?.setPad(0, 0);
   const onUse = () => engineRef.current?.interactNear();
 
   const here = maps[mapId].interactables;
   const nearItem = near ? here.find((item) => item.id === near) : null;
-  const verb = nearItem?.id === "hatch" && hatchOpen ? "Climb down the hatch" : nearItem?.verb;
+  const verb = nearItem?.id === "hatch" && hatchOpen ? "Climb down the hatch" : nearItem?.id === "beanbag" && seated ? "Stand up" : nearItem?.verb;
   const inRoom = phase === "room" && !panel;
   const shardName = toast?.kind === "shard" ? SHARDS.find((shard) => shard.n === toast.n)?.name : null;
 
@@ -381,7 +393,7 @@ export function Game() {
       {panel === "telescope" && <TelescopePanel onClose={closePanel} onShard={showShard} />}
       {panel === "box" && <CratePanel onClose={closePanel} />}
       {panel === "log" && <LogPanel onClose={closePanel} onFound={keepLog} />}
-      {(panel === "cat" || panel === "plant" || panel === "seam" || panel === "beanbag" || panel === "window") && <DialogPanel id={panel} onClose={closePanel} />}
+      {(panel === "cat" || panel === "plant" || panel === "seam" || panel === "hole" || panel === "window") && <DialogPanel id={panel} onClose={closePanel} />}
 
       {toast && (
         <p className="toast" role="status">

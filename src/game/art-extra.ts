@@ -1,6 +1,6 @@
 import { C, cabinet, px, r, rand } from "@/game/art";
 import { drawText, textWidth } from "@/game/font";
-import { CHAMBER_H, CHAMBER_W, HATCH } from "@/game/room";
+import { CHAMBER_H, CHAMBER_W, HATCH, HOLE_RECT } from "@/game/room";
 import { bayer } from "@/game/sim";
 import { shade, type PartnerCabinet } from "@/data/partnerCabinets";
 
@@ -202,4 +202,63 @@ export function drawChamber(ctx: Ctx, t: number, near: string | null, read: bool
   px(ctx, cx + 31, cy + 20, near === "log" ? C.amber : C.g2);
   // A scratched 0 on the floor, where a seventh socket would go.
   drawText(ctx, "0", 60, 92, "#2a2f40");
+}
+
+// ---------------------------------------------------------------- the hole under the beanbag
+
+
+/** Colours that are in no palette of the room. They cycle through the rings of the hole. */
+const MAGIC = ["#ff3fb4", "#a33cff", "#3c6bff", "#18d8ff", "#2dffb0", "#c6ff3a", "#ffd23c", "#ff7a3c"];
+
+/**
+ * A hole in the floor, glowing with shifting colours: stepped rings whose palette index rolls with
+ * time, a few sparks rising out of it and a faint coloured light on the boards around. With reduced
+ * motion the colours hold still.
+ */
+export function drawHole(ctx: Ctx, t: number, still: boolean) {
+  const { x, y, w, h } = HOLE_RECT;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const phase = still ? 0 : Math.floor(t * 5);
+  // Light on the floor around it, tinted by the colour at the rim.
+  const rim = MAGIC[phase % MAGIC.length] ?? "#ff3fb4";
+  ctx.fillStyle = rim;
+  ctx.globalAlpha = 0.08;
+  ctx.fillRect(x - 5, y - 3, w + 10, h + 6);
+  ctx.globalAlpha = 0.07;
+  ctx.fillRect(x - 9, y - 1, w + 18, h + 2);
+  ctx.globalAlpha = 1;
+  // Broken floor edge, then the dark lip.
+  r(ctx, x - 1, y, w + 2, h, "#120c09");
+  r(ctx, x, y - 1, w, 1, "#120c09");
+  r(ctx, x, y + h, w, 1, "#120c09");
+  px(ctx, x - 1, y + 2, "#47352b");
+  px(ctx, x + w, y + h - 3, "#47352b");
+  // Rings: an ellipse drawn as stepped rows, outside in.
+  const rows = h;
+  for (let ry = 0; ry < rows; ry++) {
+    const dy = (ry + 0.5 - rows / 2) / (rows / 2);
+    const half = Math.sqrt(Math.max(0, 1 - dy * dy)) * (w / 2);
+    for (let rx = -Math.floor(half); rx < Math.ceil(half); rx++) {
+      const d = Math.hypot(rx / (w / 2), dy);
+      const ring = Math.floor(d * 5);
+      const wobble = still ? 0 : Math.floor(Math.sin(t * 2 + rx * 0.4 + ry * 0.5) * 0.8 + 0.8);
+      const colour = d > 0.82 ? "#1d1233" : MAGIC[(ring + phase + wobble) % MAGIC.length];
+      px(ctx, Math.round(cx + rx), y + ry, colour ?? "#ff3fb4");
+    }
+  }
+  // Bright core.
+  px(ctx, Math.round(cx), Math.round(cy), "#ffffff");
+  px(ctx, Math.round(cx) + 1, Math.round(cy), MAGIC[(phase + 3) % MAGIC.length] ?? "#fff");
+  // Sparks drifting up out of it.
+  if (!still) {
+    for (let i = 0; i < 6; i++) {
+      const life = (t * 0.7 + i * 0.37) % 1;
+      const sx = Math.round(cx + Math.sin(i * 2.3 + Math.floor(t * 0.7 + i * 0.37)) * (w / 2 - 3));
+      const sy = Math.round(cy - life * 14);
+      ctx.globalAlpha = 1 - life;
+      px(ctx, sx, sy, MAGIC[(i + phase) % MAGIC.length] ?? "#fff");
+    }
+    ctx.globalAlpha = 1;
+  }
 }

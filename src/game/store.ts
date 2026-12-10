@@ -20,15 +20,31 @@ export type GameState = {
   signedUp: boolean;
   /** Read LOG 000 in the chamber under the floor. A bonus: it does not count as a shard. */
   foundLog: boolean;
+  /** Where the beanbag was shoved to (revealing the hole), or null if it still sits at home. */
+  beanbag: { dx: number; dy: number } | null;
 };
 
 const KEY = "tpr.v1";
 const EVENT = "tpr:state";
 
-const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false };
+const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false, beanbag: null };
 
 let cachedRaw: string | null | undefined;
 let cached: GameState = empty;
+
+/** Only the four real shoves are accepted, so a hand-edited save cannot put the beanbag somewhere odd. */
+const SHOVES = [
+  { dx: -28, dy: 0 },
+  { dx: 28, dy: 0 },
+  { dx: 0, dy: -24 },
+  { dx: 0, dy: 24 },
+];
+
+function parseBeanbag(value: unknown): GameState["beanbag"] {
+  if (!value || typeof value !== "object") return null;
+  const { dx, dy } = value as { dx?: unknown; dy?: unknown };
+  return SHOVES.find((shove) => shove.dx === dx && shove.dy === dy) ?? null;
+}
 
 function parse(raw: string | null): GameState {
   if (!raw) return empty;
@@ -46,6 +62,7 @@ function parse(raw: string | null): GameState {
         : [],
       signedUp: value.signedUp === true,
       foundLog: value.foundLog === true,
+      beanbag: parseBeanbag(value.beanbag),
       source: value.source === "trnr" || value.source === "tar" || value.source === "site" ? value.source : null,
     };
   } catch {

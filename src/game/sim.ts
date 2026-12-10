@@ -34,19 +34,6 @@ export function hash2(x: number, y: number, seed = 0): number {
   return (h >>> 0) / 4294967296;
 }
 
-/**
- * Whether the pixel at distance `d` from the map edge has been eaten by the void. A dithered
- * falloff over `band` pixels, roughened with noise so the edge reads as dissolving, not as a
- * gradient.
- */
-export function dissolved(x: number, y: number, d: number, band: number): boolean {
-  if (d >= band) return false;
-  const k = 1 - d / band;
-  const strength = k * k * 0.95;
-  const noise = (hash2(x, y, 7) - 0.5) * 0.45;
-  return bayer(x, y) + noise < strength;
-}
-
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, w);
@@ -54,32 +41,6 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D is not available");
   return [canvas, ctx];
-}
-
-export type KeepRect = { x: number; y: number; w: number; h: number };
-
-/**
- * The mask of pixels punched out of a map's edge. Built once per map size. Pixels inside a
- * `keep` rectangle are never punched out (the moon window stays exactly as drawn).
- */
-export function buildEdgeMask(w: number, h: number, band = 12, keep: KeepRect[] = []): HTMLCanvasElement {
-  const [canvas, ctx] = makeCanvas(w, h);
-  ctx.fillStyle = "#000";
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const d = Math.min(x, y, w - 1 - x, h - 1 - y);
-      if (d >= band) {
-        x = Math.max(x, w - band - 1);
-        continue;
-      }
-      // Corners go first: they are furthest from the render's centre.
-      const corner = Math.min(x, w - 1 - x) + Math.min(y, h - 1 - y);
-      const dd = Math.min(d, corner * 0.7);
-      if (keep.some((k) => x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h)) continue;
-      if (dissolved(x, y, dd, band)) ctx.fillRect(x, y, 1, 1);
-    }
-  }
-  return canvas;
 }
 
 /**
@@ -204,11 +165,11 @@ const HINTS: Record<"room" | "chamber", HintPalette> = {
  * floorboards at the sides and below, and one doorway frame in the top wall. Each stub is solid
  * where it meets the map, then breaks up in a dither and ends in a thin cyan wireframe line, so
  * it reads as "the next room is being generated" and then turns into the grid.
- * They are also drawn a little under the map's own edge, where the edge mask punches holes.
+ * The map's own edge is a finished wall or skirting board, so nothing is drawn under it.
  */
 function drawEdgeHints(ctx: CanvasRenderingContext2D, padX: number, padY: number, mapW: number, mapH: number, kind: "room" | "chamber") {
   const pal = HINTS[kind];
-  const IN = 9; // how far under the map the hints continue
+  const IN = 0; // the room's own border is finished: hints only start outside it
   const put = (mx: number, my: number, color: string) => {
     ctx.fillStyle = color;
     ctx.fillRect(padX + mx, padY + my, 1, 1);
@@ -264,6 +225,20 @@ function drawEdgeHints(ctx: CanvasRenderingContext2D, padX: number, padY: number
           draw(mx, my, Math.max(0, out), reach, color, 33 + side);
         }
       }
+    }
+  }
+  // A thin dithered cyan fringe hugging the finished border: where the room stops and the render begins.
+  const fringe = (mx: number, my: number, d: number) => {
+    if (bayer(mx, my) + (hash2(mx, my, 50) - 0.5) * 0.3 < (1 - d / 4) * 0.7) put(mx, my, d < 2 ? "#2f9a9c" : "#1d6f78");
+  };
+  for (let d = 1; d <= 3; d++) {
+    for (let mx = 0; mx < mapW; mx++) {
+      fringe(mx, -d, d);
+      fringe(mx, mapH - 1 + d, d);
+    }
+    for (let my = 0; my < mapH; my++) {
+      fringe(-d, my, d);
+      fringe(mapW - 1 + d, my, d);
     }
   }
   // A doorway frame in the top wall, half rendered: two posts and a lintel, then nothing.

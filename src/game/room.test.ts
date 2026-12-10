@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { feetBox, HATCH, maps, overlaps, type GameMap } from "./room";
+import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, canPlaceBeanbag, feetBox, HATCH, HOLE_ITEM, HOLE_SOLID, maps, overlaps, placeBeanbag, type GameMap } from "./room";
 import { bayer, nextWindowGlitch } from "./sim";
 
 function free(map: GameMap, x: number, y: number): boolean {
@@ -68,4 +68,50 @@ describe.each(Object.values(maps))("$id interactables", (map) => {
 it("gives the beanbag, the lamp and the window something to do", () => {
   const ids = maps.room.interactables.map((item) => item.id);
   expect(ids).toEqual(expect.arrayContaining(["beanbag", "lamp", "window", "partner-a", "partner-b"]));
+});
+
+describe("the beanbag and the hole", () => {
+  const shoves = Object.entries(BEANBAG_PUSH);
+  const reachable = (item: { anchor: { x: number; y: number }; radius: number }) => {
+    for (let dy = -item.radius; dy <= item.radius; dy++) {
+      for (let dx = -item.radius; dx <= item.radius; dx++) {
+        if (dx * dx + dy * dy <= (item.radius - 1) ** 2 && free(maps.room, item.anchor.x + dx, item.anchor.y + dy)) return true;
+      }
+    }
+    return false;
+  };
+
+  it("starts at home with no hole", () => {
+    placeBeanbag(null);
+    expect(maps.room.solids).not.toContain(HOLE_SOLID);
+    expect(maps.room.interactables).not.toContain(HOLE_ITEM);
+  });
+
+  it.each(shoves)("can be shoved %s, leaving a solid hole you can still look at", (_name, offset) => {
+    expect(canPlaceBeanbag(offset)).toBe(true);
+    placeBeanbag(offset);
+    expect(maps.room.solids).toContain(HOLE_SOLID);
+    expect(maps.room.interactables).toContain(HOLE_ITEM);
+    expect(overlaps(BEANBAG_SOLID, HOLE_SOLID)).toBe(false);
+    expect(reachable(BEANBAG_ITEM)).toBe(true);
+    expect(reachable(HOLE_ITEM)).toBe(true);
+    // nothing else was pushed into
+    expect(maps.room.solids.filter((solid) => solid !== BEANBAG_SOLID && solid !== HOLE_SOLID).some((solid) => overlaps(BEANBAG_SOLID, solid))).toBe(false);
+    placeBeanbag(null);
+  });
+
+  it("puts everything back when reset, however often it was shoved", () => {
+    placeBeanbag(BEANBAG_PUSH.left);
+    placeBeanbag(BEANBAG_PUSH.up);
+    placeBeanbag(null);
+    expect(maps.room.solids.filter((solid) => solid === HOLE_SOLID)).toHaveLength(0);
+    expect(maps.room.interactables.filter((item) => item === HOLE_ITEM)).toHaveLength(0);
+    expect(BEANBAG_SOLID.x).toBe(274);
+    expect(BEANBAG_SOLID.y).toBe(128);
+  });
+
+  it("refuses a shove that would leave the floor", () => {
+    expect(canPlaceBeanbag({ dx: 400, dy: 0 })).toBe(false);
+    expect(canPlaceBeanbag({ dx: 0, dy: -400 })).toBe(false);
+  });
 });
