@@ -44,6 +44,11 @@ A CI workflow (`npm ci`, lint, typecheck, tests, `npm audit --omit=dev --audit-l
 
 Import this repository as a Next.js project. Production needs the env vars below or the form will refuse the signup instead of claiming it worked. Point the domain `platformrewind.com` at the project once the name is registered.
 
+## Release coordination
+
+> [!IMPORTANT]
+> This branch must ship together with the TAR and TRNR link patches: TAR `2416bde` and TRNR `38d14ca`, both on their local `feat/platform-rewind-link` branches. They sign `#rw=` links with `HMAC-SHA256(REWIND_LINK_SECRET, "rw:link")` as the key, instead of the raw secret. Links signed by an older version fail verification after this merge, so deploy all three together. The patches stay inert until `REWIND_LINK_SECRET` is set on those projects.
+
 ## How the existing sites subscribe people
 
 The sibling repositories are private and were not readable from this environment. This is what the live sites show.
@@ -91,7 +96,8 @@ Nobody is added to a list just because someone typed their address.
 - `/api/subscribe` rejects bodies over 2 KB with a `413`, validates the address, and silently drops signups where the hidden `hp_field` is filled.
 - An in-memory rate limit keyed on `x-real-ip` (then the first `x-forwarded-for` entry) allows 8 requests per 10 minutes per address. Entries expire with the window and the map is capped at 5,000 addresses. It is a best-effort guard only: each serverless instance has its own memory, so it does not hold across instances.
 - **The AI Gateway budget is the real cost cap for the chat.** Set one on the project before going live (PLAN.md suggests $25 a month). The other limits on `/api/mothership` only slow a single client down; none of them caps spend on its own: 20 messages per IP per 10 minutes, 60 per access token per day, and a per-instance daily ceiling on model calls (`MOTHERSHIP_DAILY_MODEL_CAP`, default 2,000). All three live in memory, so each serverless instance has its own. The route also takes at most 8 KB and the last 12 messages of 400 characters, and caps replies at 180 tokens.
-- The model is only called with a signed access token. A signup that is still waiting on its confirmation email gets no token (cooldown repeats included), and the scripted Mothership answers it. The token is minted when the confirmation link is used: `/api/confirm` redirects to `/confirmed/ok#access=…`, and that page stores it for the game. MailerLite sends its own confirmation for The React Native Rewind, so those readers get a token through the signed TRNR link instead. Without `REWIND_LINK_SECRET` (or `REWIND_ACCESS_SECRET`), production never calls the model.
+- The model is only called with a signed access token. A signup that is still waiting on its confirmation email gets no token (cooldown repeats included), and the scripted Mothership answers it. The token is minted when the confirmation link is used: `/api/confirm` redirects to `/confirmed/ok#access=…`, and that page stores it for the game. MailerLite sends its own confirmation for The React Native Rewind, so those readers get a token through the signed TRNR link instead. `/confirmed/ok` only keeps `#access=` when `document.referrer` is empty or same-origin. Without `REWIND_LINK_SECRET` (or `REWIND_ACCESS_SECRET`), production never calls the model.
+- **TRNR signups made on this site go to MailerLite**, which confirms them itself and never calls `/api/confirm`. Those readers unlock the chat only through a `#rw=` link from The React Native Rewind site; until then the scripted Mothership answers them.
 - A per-address cooldown allows one confirmation email per address per list every 10 minutes (Resend and MailerLite). A repeat signup gets the same answer but sends nothing. Also in memory, bounded the same way, and per instance.
 
 > [!IMPORTANT]

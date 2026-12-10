@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { listsInToken, takeFragmentParam } from "@/game/link";
+import { listsInToken, referrerAllowed, takeFragmentParam } from "@/game/link";
 
 function fakeUrl(hash: string, search = "") {
   const replaceState = vi.fn();
@@ -34,5 +34,21 @@ describe("the #rw= client flow", () => {
     const body = Buffer.from(JSON.stringify({ k: "access", l: ["agentic"] })).toString("base64url");
     expect(listsInToken(`${body}.sig`)).toEqual(["agentic"]);
     expect(listsInToken("junk")).toEqual([]);
+  });
+});
+
+describe("#access= referrer check", () => {
+  const origin = "https://platformrewind.com";
+  it("accepts an empty referrer (the confirm page sends none)", () => {
+    expect(referrerAllowed("", origin)).toBe(true);
+  });
+  it("accepts a same-origin referrer", () => {
+    expect(referrerAllowed("https://platformrewind.com/confirmed/pending", origin)).toBe(true);
+  });
+  it("rejects another site and look-alike origins", () => {
+    expect(referrerAllowed("https://evil.example/", origin)).toBe(false);
+    expect(referrerAllowed("https://platformrewind.com.evil.example/", origin)).toBe(false);
+    expect(referrerAllowed("http://platformrewind.com/", origin)).toBe(false);
+    expect(referrerAllowed("not a url", origin)).toBe(false);
   });
 });

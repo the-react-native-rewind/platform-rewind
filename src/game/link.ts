@@ -26,3 +26,17 @@ export function listsInToken(token: string): string[] {
     return [];
   }
 }
+
+/**
+ * True when the page was opened with no referrer or from this same origin. /confirmed/ok is
+ * reached from the confirm form (whose page sends no referrer), so a token arriving from another
+ * site's link is someone else's and is ignored.
+ */
+export function referrerAllowed(referrer: string, origin: string): boolean {
+  if (!referrer) return true;
+  try {
+    return new URL(referrer).origin === origin;
+  } catch {
+    return false;
+  }
+}
