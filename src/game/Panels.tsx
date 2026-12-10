@@ -191,6 +191,7 @@ function MiniSignup({ list, name }: { list: string; name: string }) {
       access: game.access ?? result.access,
       lists: Array.from(new Set([...game.lists, ...result.lists])),
       source: game.source ?? "site",
+      signedUp: true,
     }));
     setState({ kind: "done", text: result.lines.join(" ") });
   }

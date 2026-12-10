@@ -13,8 +13,8 @@ come back. The plan, the lore and the model choice are in [PLAN.md](PLAN.md). Th
 - `src/app/api/mothership`: the chat. Streams from Vercel AI Gateway, or from the scripted
   fallback in `src/lib/mothership/fallback.ts` when no model is configured. Lore and guardrails are
   in `src/lib/mothership/lore.ts`.
-- `src/app/api/access`: swaps a signed link from TRNR or TAR (`/#rw=<token>`) for a chat access
-  token. Tokens are in `src/lib/rewind/token.ts`.
+- `src/app/api/access`: swaps a signed link from TRNR or TAR (`/#rw=<token>`, fragment only) for a
+  chat access token. Tokens are in `src/lib/rewind/token.ts`.
 
 ## Setup
 
@@ -66,7 +66,9 @@ The sibling repositories are private and were not readable from this environment
 | `CONFIRM_SECRET` | Yes, for any Resend list | Secret that signs confirmation links. Generate with `openssl rand -base64 32` |
 | `CONFIRM_FROM` | Yes, for any Resend list | Sender of the confirmation email, e.g. `The Agentic Rewind <hello@theagenticrewind.com>`. Must be on a domain verified in Resend |
 | `SITE_URL` | No | Public origin for the confirmation link. Falls back to Vercel's production or deployment URL, and never to the request's Host header |
-| `REWIND_LINK_SECRET` | Yes, for the chat and the TRNR/TAR links | Shared by all three sites. Signs chat access tokens and verifies `/#rw=` links. At least 16 characters: `openssl rand -base64 32` |
+| `REWIND_LINK_SECRET` | Yes, for the chat and the TRNR/TAR links | Shared by all three sites. Each token kind gets its own key, HMAC-SHA256(secret, `"rw:" + kind`), so the `link` key the sister sites use cannot sign access tokens. At least 16 characters: `openssl rand -base64 32` |
+| `REWIND_ACCESS_SECRET` | No, recommended | Held only by this site. When set, access tokens are signed with a key derived from it instead of the shared secret |
+| `MOTHERSHIP_DAILY_MODEL_CAP` | No | Model calls per instance per UTC day before the script takes over. Defaults to 2,000 |
 | `AI_GATEWAY_MODEL` | No | Model id for the Mothership. Defaults to `google/gemini-2.5-flash-lite` |
 | `AI_GATEWAY_API_KEY` | Only off Vercel | AI Gateway key for local runs. On Vercel the project's OIDC token is used and no key is stored |
 | `STRAPI_URL` | Only if MailerLite and the Resend segment are unset | Strapi origin, no trailing path |
@@ -88,7 +90,8 @@ Nobody is added to a list just because someone typed their address.
 
 - `/api/subscribe` rejects bodies over 2 KB with a `413`, validates the address, and silently drops signups where the hidden `hp_field` is filled.
 - An in-memory rate limit keyed on `x-real-ip` (then the first `x-forwarded-for` entry) allows 8 requests per 10 minutes per address. Entries expire with the window and the map is capped at 5,000 addresses. It is a best-effort guard only: each serverless instance has its own memory, so it does not hold across instances.
-- `/api/mothership` needs an access token (issued after a signup or a valid TRNR/TAR link), takes at most 8 KB and the last 12 messages of 400 characters, caps replies at 180 tokens, and allows 20 messages per IP per 10 minutes and 60 per session per day (in memory, per instance). Without `REWIND_LINK_SECRET`, production never calls the model and only the script answers. Set an AI Gateway budget for the project as the hard stop.
+- **The AI Gateway budget is the real cost cap for the chat.** Set one on the project before going live (PLAN.md suggests $25 a month). The other limits on `/api/mothership` only slow a single client down; none of them caps spend on its own: 20 messages per IP per 10 minutes, 60 per access token per day, and a per-instance daily ceiling on model calls (`MOTHERSHIP_DAILY_MODEL_CAP`, default 2,000). All three live in memory, so each serverless instance has its own. The route also takes at most 8 KB and the last 12 messages of 400 characters, and caps replies at 180 tokens.
+- The model is only called with a signed access token. A signup that is still waiting on its confirmation email gets no token (cooldown repeats included), and the scripted Mothership answers it. The token is minted when the confirmation link is used: `/api/confirm` redirects to `/confirmed/ok#access=…`, and that page stores it for the game. MailerLite sends its own confirmation for The React Native Rewind, so those readers get a token through the signed TRNR link instead. Without `REWIND_LINK_SECRET` (or `REWIND_ACCESS_SECRET`), production never calls the model.
 - A per-address cooldown allows one confirmation email per address per list every 10 minutes (Resend and MailerLite). A repeat signup gets the same answer but sends nothing. Also in memory, bounded the same way, and per instance.
 
 > [!IMPORTANT]

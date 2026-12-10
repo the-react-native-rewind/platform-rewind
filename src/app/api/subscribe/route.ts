@@ -2,7 +2,7 @@ import { normalizeEmail } from "@/lib/email";
 import { clientKey, createRateLimiter } from "@/lib/subscribe/rateLimit";
 import { isCrossSite, readCappedBody } from "@/lib/http/request";
 import { getNewsletter, newsletters } from "@/lib/newsletters";
-import { decoyAccess, issueAccess } from "@/lib/rewind/access";
+import { issueAccess } from "@/lib/rewind/access";
 import { listNames, parseNewsletterSelection, subscribeToSelected } from "@/lib/subscribe/subscribe";
 
 // Best effort only, per serverless instance. The WAF rule in the README is the real limit.
@@ -49,7 +49,8 @@ export async function POST(request: Request) {
       preview: false,
       lines: ["Almost in.", `Check your inbox and confirm ${listNames(names)}.`],
       results: [],
-      access: decoyAccess(),
+      access: null,
+      pending: true,
     });
   }
 
@@ -67,7 +68,12 @@ export async function POST(request: Request) {
   if (!outcome.body.ok) {
     return Response.json(outcome.body, { status: outcome.status });
   }
-  // The signup went through (or is waiting on its confirmation email): open the line to the Mothership.
-  const lists = outcome.body.results.filter((result) => result.ok).map((result) => result.id);
-  return Response.json({ ...outcome.body, access: issueAccess("site", lists) }, { status: outcome.status });
+  // An access token only for a signup that needs no confirmation (a preview, or a list that adds
+  // people directly). A pending signup, including a cooldown repeat, gets no token and no session:
+  // the token is minted when the confirmation link is used (/api/confirm), and until then the
+  // Mothership answers from its script.
+  const succeeded = outcome.body.results.filter((result) => result.ok);
+  const pending = succeeded.length === 0 || succeeded.some((result) => result.needsConfirmation);
+  const access = pending ? null : issueAccess("site", succeeded.map((result) => result.id));
+  return Response.json({ ...outcome.body, access, pending }, { status: outcome.status });
 }

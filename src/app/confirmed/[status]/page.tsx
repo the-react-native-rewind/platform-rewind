@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TerminalPage } from "@/components/TerminalPage";
+import { StoreAccess } from "../StoreAccess";
 
 const copy = {
   ok: {
     heading: "You're confirmed.",
-    body: "Signal locked. Your address is on the list and the next issue will land in your inbox.",
+    body: "Signal locked. Your address is on the list, the next issue will land in your inbox, and the Mothership will talk to you properly now.",
   },
   expired: {
     heading: "That link expired.",
@@ -40,6 +41,7 @@ export default async function ConfirmedPage({ params }: { params: Promise<{ stat
   return (
     <TerminalPage title={heading}>
       <p>{body}</p>
+      {status === "ok" ? <StoreAccess /> : null}
     </TerminalPage>
   );
 }

@@ -22,6 +22,29 @@ export function cleanHistory(input: unknown): ChatMessage[] | null {
 
 export const DEFAULT_MODEL = "google/gemini-2.5-flash-lite";
 
-export function gatewayConfigured(): boolean {
-  return Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL === "1");
+/** AI Gateway credentials: an API key, or a Vercel OIDC token (env, or the header Vercel adds at runtime). */
+export function gatewayConfigured(request?: Request): boolean {
+  return Boolean(
+    process.env.AI_GATEWAY_API_KEY?.trim() ||
+      process.env.VERCEL_OIDC_TOKEN?.trim() ||
+      request?.headers.get("x-vercel-oidc-token")?.trim(),
+  );
+}
+
+/** Per instance, per UTC day. Over it, the script answers. The AI Gateway budget is the real cap. */
+export function createDailyCounter(max: number) {
+  let day = "";
+  let count = 0;
+  return {
+    take(now: number = Date.now()): boolean {
+      const today = new Date(now).toISOString().slice(0, 10);
+      if (today !== day) {
+        day = today;
+        count = 0;
+      }
+      if (count >= max) return false;
+      count += 1;
+      return true;
+    },
+  };
 }

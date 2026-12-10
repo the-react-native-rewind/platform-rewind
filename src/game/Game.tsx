@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { redeemLink } from "@/game/api";
+import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
 import { CratePanel, DialogPanel, MachinePanel, SHARDS, TelescopePanel, VcrPanel } from "@/game/Panels";
 import { interactables, type InteractableId } from "@/game/room";
@@ -12,19 +13,6 @@ type Phase = "boot" | "intro" | "zoom-in" | "terminal" | "zoom-out" | "room";
 type Panel = Exclude<InteractableId, "rig">;
 
 const SOURCE_NAMES = { trnr: "The React Native Rewind", tar: "The Agentic Rewind" } as const;
-
-/** Reads `#rw=<token>` (or a legacy `?rw=`), then removes it from the address bar. */
-function takeLinkToken(): string | null {
-  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  const query = new URLSearchParams(window.location.search);
-  const token = hash.get("rw") ?? query.get("rw");
-  if (token) {
-    query.delete("rw");
-    const search = query.toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${search ? `?${search}` : ""}`);
-  }
-  return token;
-}
 
 export function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -37,7 +25,7 @@ export function Game() {
   const [note, setNote] = useState<string | null>(null);
   const game = useGame();
   const still = useReducedMotion();
-  const linked = Boolean(game.access);
+  const linked = Boolean(game.access) || game.signedUp;
 
   const showShard = useCallback((shard: number) => {
     setToast(shard);
@@ -115,10 +103,10 @@ export function Game() {
     engine.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const state = readGame();
     engine.shards = state.shards;
-    engine.linked = Boolean(state.access);
+    engine.linked = Boolean(state.access) || state.signedUp;
     engine.start();
 
-    const link = takeLinkToken();
+    const link = takeFragmentParam(window.location, window.history, "rw");
     if (link) {
       void redeemLink(link).then((result) => {
         if (!alive) return;

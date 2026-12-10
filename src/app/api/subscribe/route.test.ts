@@ -3,6 +3,7 @@ import { POST } from "@/app/api/subscribe/route";
 import { GET as confirmGet, POST as confirmPost } from "@/app/api/confirm/route";
 import { signConfirmToken } from "@/lib/subscribe/confirm";
 import { normalizeEmail } from "@/lib/email";
+import { checkAccess, UNSIGNED_ACCESS } from "@/lib/rewind/access";
 
 let ipCounter = 0;
 function post(body: unknown, headers: Record<string, string> = {}) {
@@ -64,8 +65,10 @@ describe("POST /api/subscribe", () => {
     const response = await post(valid);
     const body = await response.json();
     expect(response.status).toBe(200);
-    expect(body).toMatchObject({ ok: true, preview: true, mode: "mock" });
+    expect(body).toMatchObject({ ok: true, preview: true, mode: "mock", pending: false });
     expect(body.lines[0]).toMatch(/Preview only/);
+    // A preview needs no confirmation, so the chat opens (unsigned, never a model in production).
+    expect(body.access).toBe(UNSIGNED_ACCESS);
   });
 
   it("refuses to claim success in production without keys", async () => {
@@ -94,7 +97,7 @@ describe("POST /api/subscribe", () => {
     vi.stubEnv("RESEND_AGENTIC_SEGMENT_ID", "seg");
     const response = await post({ ...valid, hp_field: "http://spam.example" });
     expect(response.status).toBe(200);
-    expect((await response.json()).ok).toBe(true);
+    expect(await response.json()).toMatchObject({ ok: true, access: null, pending: true });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -172,6 +175,8 @@ describe("double opt-in", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const response = await post(valid);
     expect(response.status).toBe(200);
+    // Pending confirmation: no access token and no session until the link is used.
+    expect(await response.clone().json()).toMatchObject({ access: null, pending: true });
     const calls = fetchSpy.mock.calls as unknown as [string, RequestInit][];
     expect(calls).toHaveLength(1);
     expect(calls[0][0]).toBe("https://api.resend.com/emails");
@@ -193,7 +198,10 @@ describe("double opt-in", () => {
     const second = await post({ ...valid, email: "cooldown@example.com" });
     expect(first.status).toBe(200);
     // same answer, so the response does not reveal the address was just used
-    expect(await second.json()).toEqual(await first.json());
+    const firstBody = await first.json();
+    expect(await second.json()).toEqual(firstBody);
+    // a cooldown repeat mints nothing either
+    expect(firstBody.access).toBeNull();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     // another address is not affected
     await post({ ...valid, email: "other@example.com" });
@@ -254,10 +262,20 @@ describe("/api/confirm", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const response = await press(signConfirmToken(secret, "reader@example.com", "agentic"));
     expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("https://example.test/confirmed/ok");
+    const location = response.headers.get("location") ?? "";
+    expect(location.startsWith("https://example.test/confirmed/ok#access=")).toBe(true);
     const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.resend.com/contacts");
     expect(JSON.parse(String(init.body))).toMatchObject({ email: "reader@example.com", segments: [{ id: "seg_1" }] });
+  });
+
+  it("POST mints a signed access token in the fragment once the link is used", async () => {
+    vi.stubEnv("REWIND_LINK_SECRET", "a-long-shared-rewind-link-secret");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const response = await press(signConfirmToken(secret, "reader@example.com", "agentic"));
+    const access = decodeURIComponent((response.headers.get("location") ?? "").split("#access=")[1] ?? "");
+    expect(checkAccess(access)).toMatchObject({ ok: true, signed: true });
+    expect(access).not.toContain("reader");
   });
 
   it("POST with an expired token adds nothing", async () => {
@@ -286,7 +304,7 @@ describe("/api/confirm", () => {
     expect((await press(token, { "sec-fetch-site": "cross-site" })).status).toBe(403);
     expect(fetchSpy).not.toHaveBeenCalled();
     const ok = await press(token, { "sec-fetch-site": "same-origin" });
-    expect(ok.headers.get("location")).toBe("https://example.test/confirmed/ok");
+    expect(ok.headers.get("location")?.startsWith("https://example.test/confirmed/ok#access=")).toBe(true);
   });
 
   it("POST stops reading past 2 KB even without content-length", async () => {

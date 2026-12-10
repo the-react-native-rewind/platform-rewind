@@ -119,9 +119,9 @@ prices on 9 Dec 2026, per million tokens.
 
 **Recommendation:** `google/gemini-2.5-flash-lite` through Vercel AI Gateway. It is the cheapest
 model that holds a voice well, it is fast to first token, and it is not a reasoning model, so it
-does not burn hidden tokens. Switch by setting `AI_GATEWAY_MODEL`; nothing else changes. With the
-caps below a bad month is bounded: 20 messages per IP per 10 minutes and 60 per session per day.
-Set an AI Gateway budget on the project (for example $25 a month) as the hard stop.
+does not burn hidden tokens. Switch by setting `AI_GATEWAY_MODEL`; nothing else changes. The
+AI Gateway budget on the project (for example $25 a month) is the real cost cap. The in-memory
+limits in the route only slow a single client down, per serverless instance.
 
 **Auth:** on Vercel the route uses the project's OIDC token automatically (`ai` package, plain
 `provider/model` strings), so no key is stored. Locally or off Vercel, set `AI_GATEWAY_API_KEY`.
@@ -136,10 +136,12 @@ fallback (`src/lib/mothership/fallback.ts`), so the game never breaks.
   homework or anything off-topic (the Mothership politely declines in character), never claims to
   be a language model, never invents dates, prizes or facts about Franz, Luke or the newsletters,
   never asks for personal data.
-- Guardrails in the route: a signed access token is required (issued on signup or by a valid
-  cross-site link); 20 messages per IP per 10 minutes; 60 messages per session per day; the last 12
+- Guardrails in the route: the model is only called with a signed access token, minted when a
+  signup is confirmed (`/api/confirm` redirects to `/confirmed/ok#access=…`) or by a valid
+  cross-site link; a pending signup gets scripted replies. Per-instance, best-effort limits: 20
+  messages per IP per 10 minutes, 60 per token per day, a daily ceiling on model calls. The last 12
   messages only, each cut to 400 characters; body capped at 8 KB; cross-site requests rejected;
-  output capped at 180 tokens.
+  output capped at 180 tokens. None of these replaces the AI Gateway budget.
 
 ### Fine-tuning later
 
@@ -156,7 +158,8 @@ would let anyone skip the signup, so the link carries a signed token in the same
 confirmation token.
 
 ```
-token  = base64url(claims) "." base64url(HMAC-SHA256(REWIND_LINK_SECRET, base64url(claims)))
+key    = HMAC-SHA256(REWIND_LINK_SECRET, "rw:link")
+token  = base64url(claims) "." base64url(HMAC-SHA256(key, base64url(claims)))
 claims = { k: "link", s: "trnr" | "tar", l: ["react-native"] | ["agentic"], x: <expiry ms>, i: <random id> }
 url    = https://platformrewind.com/#rw=<token>
 ```
@@ -166,7 +169,10 @@ url    = https://platformrewind.com/#rw=<token>
 - The page reads the fragment, removes it with `history.replaceState`, and posts it to
   `/api/access`. The server checks the signature and expiry (7 days) and returns an access token
   for the chat. The client stores it in `localStorage`.
-- `REWIND_LINK_SECRET` is one shared secret set on all three Vercel projects.
+- `REWIND_LINK_SECRET` is one shared secret set on all three Vercel projects. Each token kind
+  derives its own key from it (`"rw:link"`, `"rw:access"`), so the sister sites can only mint
+  links. Access tokens can use `REWIND_ACCESS_SECRET`, which only this site holds.
+- Only the fragment is read. A `?rw=` query is ignored, so a token never lands in request logs.
 
 ### Changes TRNR and TAR need (patches on local branches only, not pushed)
 

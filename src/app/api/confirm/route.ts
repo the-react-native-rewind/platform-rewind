@@ -3,6 +3,7 @@ import { confirmResendContact } from "@/lib/subscribe/providers";
 import { siteUrl } from "@/lib/subscribe/site";
 import { redactEmail } from "@/lib/email";
 import { isCrossSite, readCappedBody } from "@/lib/http/request";
+import { issueAccess } from "@/lib/rewind/access";
 
 function done(status: "ok" | "expired" | "invalid" | "error") {
   // The origin comes from configuration, not from the Host header.
@@ -45,5 +46,8 @@ export async function POST(request: Request) {
   }
 
   console.info(`[platform-rewind] confirmed ${redactEmail(checked.email)} for ${checked.newsletter}`);
-  return done("ok");
+  // Confirmed: this is where the chat's access token is minted. It rides in the #fragment, so it
+  // never reaches a server log, and /confirmed/ok stores it for the game.
+  const access = issueAccess("site", [checked.newsletter]);
+  return Response.redirect(`${siteUrl()}/confirmed/ok#access=${encodeURIComponent(access)}`, 303);
 }

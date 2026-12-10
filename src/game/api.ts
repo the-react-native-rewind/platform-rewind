@@ -3,7 +3,7 @@
 import type { ChatLine } from "@/game/store";
 
 export type SignupResult =
-  | { ok: true; lines: string[]; access: string | null; lists: string[]; preview: boolean }
+  | { ok: true; lines: string[]; access: string | null; pending: boolean; lists: string[]; preview: boolean }
   | { ok: false; error: string };
 
 export async function signup(email: string, lists: string[], honeypot: string): Promise<SignupResult> {
@@ -22,6 +22,7 @@ export async function signup(email: string, lists: string[], honeypot: string): 
       ok: true,
       lines: Array.isArray(body.lines) ? (body.lines as string[]) : [],
       access: typeof body.access === "string" ? body.access : null,
+      pending: body.pending === true,
       lists: results.filter((result) => result.ok).map((result) => result.id),
       preview: body.preview === true,
     };
@@ -56,7 +57,7 @@ export async function redeemLink(link: string): Promise<LinkResult> {
 
 /** Streams the Mothership's reply. Calls onText with the whole reply so far. */
 export async function talk(
-  access: string,
+  access: string | null,
   messages: ChatLine[],
   onText: (text: string) => void,
   signal: AbortSignal,

@@ -1,14 +1,15 @@
 import { streamText } from "ai";
 import { isCrossSite, readCappedBody } from "@/lib/http/request";
-import { CHAT_BODY_BYTES, cleanHistory, DEFAULT_MODEL, gatewayConfigured } from "@/lib/mothership/chat";
+import { CHAT_BODY_BYTES, cleanHistory, createDailyCounter, DEFAULT_MODEL, gatewayConfigured } from "@/lib/mothership/chat";
 import { scriptedReply } from "@/lib/mothership/fallback";
 import { SYSTEM_PROMPT } from "@/lib/mothership/lore";
 import { checkAccess } from "@/lib/rewind/access";
 import { clientKey, createRateLimiter } from "@/lib/subscribe/rateLimit";
 
-// Best effort per instance. The AI Gateway budget is the hard stop (see PLAN.md).
+// Best effort, per instance: these slow one client down. The AI Gateway budget is the real cost cap.
 const perIp = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 20, maxKeys: 5000 });
 const perSession = createRateLimiter({ windowMs: 24 * 60 * 60 * 1000, max: 60, maxKeys: 5000 });
+const modelCallsToday = createDailyCounter(Number(process.env.MOTHERSHIP_DAILY_MODEL_CAP) || 2000);
 
 const encoder = new TextEncoder();
 
@@ -56,22 +57,23 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "Send a JSON body." }, { status: 400 });
   }
 
-  const access = checkAccess(body.access);
-  if (!access.ok) {
-    return Response.json({ ok: false, error: "The line is locked. Tune in first." }, { status: 401 });
-  }
-  if (perSession.hit(access.session)) {
-    return Response.json({ ok: false, error: "The Mothership is resting. Come back tomorrow." }, { status: 429 });
-  }
-
   const messages = cleanHistory(body.messages);
   if (!messages) {
     return Response.json({ ok: false, error: "Send the conversation as messages." }, { status: 400 });
   }
   const last = messages[messages.length - 1]?.content ?? "";
 
-  // No model without a signed session in production: an unsigned preview token is for local use.
-  const modelAllowed = gatewayConfigured() && (access.signed || process.env.VERCEL_ENV !== "production");
+  // No valid access token (a signup still waiting on its confirmation, a forged or unsigned token
+  // in production): the scripted Mothership answers, and no model is called.
+  const access = checkAccess(body.access);
+  if (access.ok && perSession.hit(access.session)) {
+    return Response.json({ ok: false, error: "The Mothership is resting. Come back tomorrow." }, { status: 429 });
+  }
+  const modelAllowed =
+    access.ok &&
+    gatewayConfigured(request) &&
+    (access.signed || process.env.VERCEL_ENV !== "production") &&
+    modelCallsToday.take();
   if (!modelAllowed) {
     return textResponse(scripted(scriptedReply(last)), "script");
   }

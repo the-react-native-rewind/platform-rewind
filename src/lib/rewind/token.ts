@@ -28,13 +28,41 @@ export const ACCESS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const sources = new Set<string>(["trnr", "tar", "site"]);
 
-function mac(secret: string, body: string): Buffer {
-  return createHmac("sha256", secret).update(body).digest();
+function mac(key: Buffer | string, body: string): Buffer {
+  return createHmac("sha256", key).update(body).digest();
 }
 
+/**
+ * One key per token kind, so a key that can sign links can never sign access tokens:
+ * key(kind) = HMAC-SHA256(secret, "rw:" + kind). The sister sites derive the "link" key the same
+ * way. Access tokens use REWIND_ACCESS_SECRET when it is set (only this site holds it), and
+ * otherwise the key derived for "access".
+ */
+export function deriveKey(secret: string, kind: TokenKind): Buffer {
+  return createHmac("sha256", secret).update(`rw:${kind}`).digest();
+}
+
+function longEnough(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length >= 16 ? trimmed : null;
+}
+
+/** The shared secret. Without it, links are off and access tokens are unsigned previews. */
 export function linkSecret(): string | null {
-  const secret = process.env.REWIND_LINK_SECRET?.trim();
-  return secret && secret.length >= 16 ? secret : null;
+  return longEnough(process.env.REWIND_LINK_SECRET);
+}
+
+/** What signs access tokens: the shared secret, or this site's own REWIND_ACCESS_SECRET alone. */
+export function accessSecret(): string | null {
+  return linkSecret() ?? longEnough(process.env.REWIND_ACCESS_SECRET);
+}
+
+export function keyFor(secret: string, kind: TokenKind): Buffer {
+  if (kind === "access") {
+    const own = longEnough(process.env.REWIND_ACCESS_SECRET);
+    if (own) return deriveKey(own, "access");
+  }
+  return deriveKey(secret, kind);
 }
 
 export function signRewindToken(
@@ -47,7 +75,7 @@ export function signRewindToken(
 ): string {
   const claims: RewindClaims = { k: kind, s: source, l: lists, x: now + ttlMs, i: randomBytes(9).toString("base64url") };
   const body = Buffer.from(JSON.stringify(claims)).toString("base64url");
-  return `${body}.${mac(secret, body).toString("base64url")}`;
+  return `${body}.${mac(keyFor(secret, kind), body).toString("base64url")}`;
 }
 
 export type RewindCheck = { ok: true; claims: RewindClaims } | { ok: false; reason: "invalid" | "expired" };
@@ -62,7 +90,7 @@ export function verifyRewindToken(
   const [body, signature, extra] = token.split(".");
   if (!body || !signature || extra !== undefined) return { ok: false, reason: "invalid" };
 
-  const expected = mac(secret, body);
+  const expected = mac(keyFor(secret, kind), body);
   const given = Buffer.from(signature, "base64url");
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     return { ok: false, reason: "invalid" };

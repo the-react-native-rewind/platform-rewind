@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { signup, talk } from "@/game/api";
 import { GlyphRain } from "@/game/GlyphRain";
 import { addShard, readGame, updateGame, type ChatLine } from "@/game/store";
-import { WELCOME, WELCOME_BACK, WELCOME_LINKED } from "@/lib/mothership/lore";
+import { WELCOME, WELCOME_BACK, WELCOME_LINKED } from "@/lib/mothership/welcome";
 
 type Kind = "system" | "ship" | "cadet" | "status" | "error";
 type Entry = { id: number; kind: Kind; text: string; shown: number; live?: boolean };
@@ -113,13 +113,25 @@ export function Terminal({
       setStage("signup");
       return;
     }
-    updateGame((state) => ({ ...state, access: result.access, lists: result.lists, source: state.source ?? "site" }));
+    updateGame((state) => ({
+      ...state,
+      access: result.access ?? state.access,
+      lists: Array.from(new Set([...state.lists, ...result.lists])),
+      source: state.source ?? "site",
+      signedUp: true,
+    }));
     addShard(1);
     onShard(1);
     push(
       ...result.lines.map((line) => entry("status", line, still)),
       entry("system", "LINE OPEN . . . SHARD 1 OF 6: SIGNAL", still),
-      entry("ship", "Good. Now we can talk, Cadet. Ask us about the box, the tapes or the two signals. Press Escape when you want to look around the room.", still),
+      entry(
+        "ship",
+        result.pending && !readGame().access
+          ? "Good. Confirm the email and the line opens fully. Until then we answer from the archive. Ask about the box, or press Escape to look around the room."
+          : "Good. Now we can talk, Cadet. Ask us about the box, the tapes or the two signals. Press Escape when you want to look around the room.",
+        still,
+      ),
     );
     setStage("chat");
   }
@@ -128,7 +140,7 @@ export function Terminal({
     event.preventDefault();
     const text = draft.trim().slice(0, 400);
     const access = readGame().access;
-    if (!text || busy || !access) return;
+    if (!text || busy) return;
     setDraft("");
     setBusy(true);
     const history: ChatLine[] = [...readGame().chat, { role: "user", content: text }];

@@ -16,12 +16,14 @@ export type GameState = {
   seenIntro: boolean;
   chat: ChatLine[];
   source: "site" | "trnr" | "tar" | null;
+  /** Signed up here. The access token may still be pending the confirmation email. */
+  signedUp: boolean;
 };
 
 const KEY = "tpr.v1";
 const EVENT = "tpr:state";
 
-const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null };
+const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null, signedUp: false };
 
 let cachedRaw: string | null | undefined;
 let cached: GameState = empty;
@@ -40,6 +42,7 @@ function parse(raw: string | null): GameState {
             .filter((line): line is ChatLine => !!line && (line.role === "user" || line.role === "assistant") && typeof line.content === "string")
             .slice(-24)
         : [],
+      signedUp: value.signedUp === true,
       source: value.source === "trnr" || value.source === "tar" || value.source === "site" ? value.source : null,
     };
   } catch {
