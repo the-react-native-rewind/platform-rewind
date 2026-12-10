@@ -53,7 +53,7 @@ export type BoardPartner = {
   placeholder?: boolean;
 };
 
-export const SPONSOR_MAILTO = "mailto:sponsors@platformrewind.com?subject=Sponsoring%20The%20Platform%20Rewind";
+export const PARTNER_MAILTO = "mailto:sponsors@platformrewind.com?subject=Partnering%20with%20The%20Platform%20Rewind";
 
 export const boardEvents: BoardEvent[] = [
   {
@@ -143,9 +143,9 @@ export const centrepiece: Centrepiece = {
 
 /** Real partners go here with a logo in public/partners/. Until then, open slots. */
 export const boardPartners: BoardPartner[] = [
-  { id: "partner-1", name: "Partner slot", logo: null, placeholder: true, href: SPONSOR_MAILTO },
-  { id: "partner-2", name: "Partner slot", logo: null, placeholder: true, href: SPONSOR_MAILTO },
-  { id: "partner-3", name: "Partner slot", logo: null, placeholder: true, href: SPONSOR_MAILTO },
+  { id: "partner-1", name: "Partner slot", logo: null, placeholder: true, href: PARTNER_MAILTO },
+  { id: "partner-2", name: "Partner slot", logo: null, placeholder: true, href: PARTNER_MAILTO },
+  { id: "partner-3", name: "Partner slot", logo: null, placeholder: true, href: PARTNER_MAILTO },
 ];
 
 /** Splits events into what is ahead and what is behind, relative to `today` (YYYY-MM-DD). */

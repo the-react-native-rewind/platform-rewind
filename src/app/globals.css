@@ -1137,7 +1137,7 @@ kbd {
 
 .deck-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 28px;
   align-items: end;
 }
@@ -1400,9 +1400,8 @@ kbd {
 
 .cassette-guest {
   font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.05;
+  text-align: right;
 }
 
 .cassette-window {
@@ -1484,14 +1483,122 @@ kbd {
   opacity: 0.45;
 }
 
-.shelf-hint {
-  margin: 0 0 8px;
+.shelf {
+  --spine-h: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* The holding spot above the shelf: a tape taken off the shelf waits here. */
+.hand {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hand-label {
+  margin: 0;
   text-align: center;
   font-family: var(--pixel);
   font-size: 11px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #6a5a40;
+}
+
+.hand.has-tape .hand-label {
+  color: #1c1917;
+}
+
+.hand-slot {
+  display: grid;
+  place-items: center;
+  min-height: 128px;
+  padding: 12px;
+  border: 3px dashed #8f8873;
+  border-radius: 6px;
+  background: rgba(60, 40, 10, 0.06);
+}
+
+.hand.has-tape .hand-slot {
+  border-style: solid;
+  border-color: #1c1917;
+  background: #d9cfb4;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.12); /* taste-skill-ignore: a worn tray under the tape */
+}
+
+.hand-empty {
+  max-width: 200px;
+  text-align: center;
+  font-family: var(--marker);
+  font-size: 15px;
+  line-height: 1.1;
+  color: #8a7a5e;
+}
+
+.hand-tape {
+  display: block;
+  width: min(100%, 230px);
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: take 260ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.hand-tape:active {
+  cursor: grabbing;
+}
+
+.hand-tape:focus-visible {
+  outline: 3px solid #1c1917;
+  outline-offset: 4px;
+}
+
+.hand-tape.is-dragging {
+  opacity: 0.3;
+}
+
+@keyframes take {
+  from { transform: translateY(120px) scale(0.7); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.hand-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.1;
+  color: #3a3028;
+}
+
+.hand-back {
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: #1c1917;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cassette-ghost {
+  position: fixed;
+  z-index: 200;
+  width: 210px;
+  transform: translate(-50%, -50%) rotate(-3deg);
+  pointer-events: none;
+  filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.4));
+}
+
+.deck.is-ready:not(.is-over) {
+  outline: 2px dashed rgba(198, 255, 0, 0.55);
+  outline-offset: 3px;
 }
 
 .shelf-box {
@@ -1516,11 +1623,11 @@ kbd {
 .shelf-row {
   list-style: none;
   margin: 0;
-  padding: 22px 0 0;
+  padding: 24px 0 0;
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  min-height: 250px;
+  min-height: calc(var(--spine-h) + 30px);
 }
 
 .spine-slot {
@@ -1537,14 +1644,15 @@ kbd {
   flex-direction: column;
   align-items: center;
   width: 100%;
-  height: 220px;
+  height: var(--spine-h);
   padding: 0 0 8px;
   background: #f6efdf;
   color: #1c1917;
   border: 0;
   border-right: 3px solid #cfc4a8;
+  overflow: hidden;
   transition: transform 180ms ease-out;
-  cursor: grab;
+  cursor: pointer;
 }
 
 .spine-tar {
@@ -1578,26 +1686,36 @@ kbd {
   text-align: center;
 }
 
-.spine-name {
-  margin-top: 10px;
+/* Name and detail stand side by side, both reading upward; either wraps into a second column rather than being cut off. */
+.spine-body {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  justify-content: center;
+  gap: 5px;
+  min-height: 0;
+  width: 100%;
+  padding-top: 8px;
+}
+
+.spine-name,
+.spine-detail {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
+  max-height: calc(var(--spine-h) - 34px);
+  text-align: start;
+}
+
+.spine-name {
   font-family: var(--marker);
   font-size: 15px;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.05;
 }
 
 .spine-detail {
-  margin-top: 6px;
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
   font-family: var(--term);
-  font-size: 13px;
-  line-height: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  max-height: 90px;
+  font-size: 12px;
+  line-height: 1.05;
   color: #6a5a40;
 }
 
@@ -1611,45 +1729,48 @@ kbd {
 
 @media (max-width: 860px) {
   .deck-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
   }
 
-  .shelf-row {
-    min-height: 210px;
-  }
-
-  .spine {
-    height: 186px;
+  .shelf {
+    --spine-h: 240px;
   }
 }
 
 @media (max-width: 719px) {
   .deck-panel {
-    padding: 18px 12px;
+    padding: 14px 10px 16px;
+    font-size: 18px;
+  }
+
+  .deck-head {
+    margin-bottom: 12px;
   }
 
   .pc {
-    padding: 10px 10px 14px;
+    padding: 10px 8px 14px;
   }
 
   .pc-sticker {
-    right: 14px;
+    right: 10px;
+    top: -14px;
   }
 
   .crt-small {
     display: none;
   }
 
-  .spine {
-    overflow: hidden;
+  .hand-slot {
+    min-height: 110px;
   }
 
   .spine-name {
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .spine-detail {
-    display: none;
+    font-size: 11px;
   }
 }
 
@@ -2145,34 +2266,34 @@ kbd {
   }
 }
 
-/* ---------------------------------------------------------------- sponsors and the log */
+/* ---------------------------------------------------------------- partners and the log */
 
-.panel-sponsor {
+.panel-partner {
   --panel-bg: #0f0d16;
   --panel-ink: var(--cream);
-  --panel-edge: var(--sponsor);
-  --panel-accent: var(--sponsor);
+  --panel-edge: var(--partner);
+  --panel-accent: var(--partner);
 }
 
-.sponsor-marquee {
+.partner-marquee {
   display: grid;
   place-items: center;
   min-height: 120px;
   margin-bottom: 16px;
   background: #05040a;
-  outline: 3px dashed var(--sponsor);
+  outline: 3px dashed var(--partner);
   outline-offset: -8px;
   font-family: var(--pixel);
   font-size: 20px;
-  color: var(--sponsor);
+  color: var(--partner);
 }
 
-.sponsor-marquee img {
+.partner-marquee img {
   max-width: 80%;
   max-height: 90px;
 }
 
-.sponsor-cta {
+.partner-cta {
   display: inline-block;
   text-decoration: none;
 }

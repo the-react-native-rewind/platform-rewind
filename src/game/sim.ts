@@ -87,7 +87,7 @@ export function buildEdgeMask(w: number, h: number, band = 12, keep: KeepRect[] 
  * fades out with distance, a few unrendered wireframe blocks, and dead pixels for stars.
  * The canvas covers the map plus a wide margin; `origin` is where map (0,0) sits inside it.
  */
-export function buildVoid(mapW: number, mapH: number): { canvas: HTMLCanvasElement; origin: { x: number; y: number } } {
+export function buildVoid(mapW: number, mapH: number, kind: "room" | "chamber" = "room"): { canvas: HTMLCanvasElement; origin: { x: number; y: number } } {
   const padX = 520;
   const padY = 340;
   const w = mapW + padX * 2;
@@ -187,7 +187,99 @@ export function buildVoid(mapW: number, mapH: number): { canvas: HTMLCanvasEleme
   ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
   ctx.fillRect(padX + 6, padY + 8, mapW, mapH);
 
+  drawEdgeHints(ctx, padX, padY, mapW, mapH, kind);
+
   return { canvas, origin: { x: padX, y: padY } };
+}
+
+type HintPalette = { wallA: string; wallB: string; wallSeam: string; floorA: string; floorB: string; floorSeam: string; edge: string; wallEnd: number };
+
+const HINTS: Record<"room" | "chamber", HintPalette> = {
+  room: { wallA: "#1c2538", wallB: "#161d2d", wallSeam: "#0e1320", floorA: "#47352b", floorB: "#3d2c24", floorSeam: "#251a15", edge: "#2f9a9c", wallEnd: 48 },
+  chamber: { wallA: "#2a303b", wallB: "#222731", wallSeam: "#14171d", floorA: "#2b303a", floorB: "#242832", floorSeam: "#14171d", edge: "#2f9a9c", wallEnd: 40 },
+};
+
+/**
+ * A few pixels of the rest of the building, just past each edge of the map: wall panels above,
+ * floorboards at the sides and below, and one doorway frame in the top wall. Each stub is solid
+ * where it meets the map, then breaks up in a dither and ends in a thin cyan wireframe line, so
+ * it reads as "the next room is being generated" and then turns into the grid.
+ * They are also drawn a little under the map's own edge, where the edge mask punches holes.
+ */
+function drawEdgeHints(ctx: CanvasRenderingContext2D, padX: number, padY: number, mapW: number, mapH: number, kind: "room" | "chamber") {
+  const pal = HINTS[kind];
+  const IN = 9; // how far under the map the hints continue
+  const put = (mx: number, my: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(padX + mx, padY + my, 1, 1);
+  };
+  // A stub is solid up to `reach` px outside, dithered out over the last third of it.
+  const draw = (mx: number, my: number, outward: number, reach: number, color: string, seed: number) => {
+    if (outward >= reach) return;
+    const dither = reach * 0.66;
+    const k = outward <= dither ? 1 : 1 - (outward - dither) / (reach - dither);
+    if (outward > dither && bayer(mx, my) + (hash2(mx, my, seed) - 0.5) * 0.25 >= k) return;
+    put(mx, my, color);
+    if (outward >= reach - 2 && hash2(mx, my, seed + 1) < 0.55) put(mx, my, pal.edge);
+  };
+  const wall = (mx: number, my: number) => {
+    const seam = (mx + 8) % 24 === 0;
+    return seam ? pal.wallSeam : (Math.floor(mx / 24) + (my < 3 ? 1 : 0)) % 2 === 0 ? pal.wallA : pal.wallB;
+  };
+  const board = (mx: number, my: number, vertical: boolean) => {
+    const a = vertical ? my : mx;
+    const b = vertical ? mx : my;
+    const row = Math.floor(b / 8);
+    if (b % 8 === 0) return pal.floorSeam;
+    // Plank ends: a seam at a hashed spot per row.
+    if (Math.floor(a / 24 + hash2(row, 7, 4) * 3) !== Math.floor((a - 1) / 24 + hash2(row, 7, 4) * 3)) return pal.floorSeam;
+    return row % 2 === 0 ? pal.floorA : pal.floorB;
+  };
+
+  // Top: wall panels, in stretches of 24 px.
+  for (let seg = 0; seg * 24 < mapW; seg++) {
+    if (hash2(seg, 1, 21) > 0.62) continue;
+    const reach = 4 + Math.floor(hash2(seg, 2, 21) * 8);
+    for (let mx = seg * 24; mx < Math.min(mapW, seg * 24 + 24); mx++) {
+      for (let out = -IN; out < reach; out++) draw(mx, -out, Math.max(0, out), reach, wall(mx, out), 31);
+    }
+  }
+  // Bottom: floorboards.
+  for (let seg = 0; seg * 32 < mapW; seg++) {
+    if (hash2(seg, 3, 22) > 0.6) continue;
+    const reach = 5 + Math.floor(hash2(seg, 4, 22) * 8);
+    for (let mx = seg * 32; mx < Math.min(mapW, seg * 32 + 32); mx++) {
+      for (let out = -IN; out < reach; out++) draw(mx, mapH + out - 1, Math.max(0, out), reach, board(mx, out + mapH, false), 32);
+    }
+  }
+  // Sides: wall panels in the wall's rows, floorboards in the floor's.
+  for (const side of [0, 1]) {
+    for (let seg = 0; seg * 28 < mapH; seg++) {
+      if (hash2(seg, 5 + side, 23) > 0.6) continue;
+      const reach = 5 + Math.floor(hash2(seg, 6 + side, 23) * 8);
+      for (let my = seg * 28; my < Math.min(mapH, seg * 28 + 28); my++) {
+        for (let out = -IN; out < reach; out++) {
+          const mx = side === 0 ? -out : mapW + out - 1;
+          const color = my < pal.wallEnd ? wall(my, out) : board(mx, my, true);
+          draw(mx, my, Math.max(0, out), reach, color, 33 + side);
+        }
+      }
+    }
+  }
+  // A doorway frame in the top wall, half rendered: two posts and a lintel, then nothing.
+  if (kind === "room") {
+    const left = 104;
+    const right = 122;
+    const reach = 13;
+    for (let out = 0; out < reach; out++) {
+      const fadeK = out < 8 ? 1 : 1 - (out - 8) / (reach - 8);
+      for (const x of [left, left + 1, right, right + 1]) if (bayer(x, out) < fadeK) put(x, -out - 1, out > reach - 4 ? pal.edge : "#34405c");
+    }
+    for (let x = left; x <= right + 1; x++) {
+      for (const y of [reach - 3, reach - 4]) if (bayer(x, y) < 0.8 && hash2(x, y, 40) < 0.8) put(x, -y - 1, "#34405c");
+      if (bayer(x, reach - 2) < 0.5) put(x, -(reach - 2) - 1, pal.edge);
+    }
+  }
 }
 
 /** Dithered fade to the void at the screen's own borders. Built once per screen size. */

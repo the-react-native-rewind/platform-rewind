@@ -2,18 +2,18 @@ import { C, cabinet, px, r, rand } from "@/game/art";
 import { drawText, textWidth } from "@/game/font";
 import { CHAMBER_H, CHAMBER_W, HATCH } from "@/game/room";
 import { bayer } from "@/game/sim";
-import { shade, type SponsorCabinet } from "@/data/sponsors";
+import { shade, type PartnerCabinet } from "@/data/partnerCabinets";
 
 type Ctx = CanvasRenderingContext2D;
 
-// ---------------------------------------------------------------- sponsor stage
+// ---------------------------------------------------------------- partner stage
 
 export const STAGE = { x: 48, y: 180, w: 82, h: 22 };
-export const SPONSOR_X = [56, 94] as const;
+export const PARTNER_X = [56, 94] as const;
 const CAB_Y = 140;
 
-/** The lit platform under the two sponsor cabinets: floor, spotlight pools and chaser bulbs. */
-export function drawSponsorStage(ctx: Ctx, t: number) {
+/** The lit platform under the two partner cabinets: floor, spotlight pools and chaser bulbs. */
+export function drawPartnerStage(ctx: Ctx, t: number) {
   const { x, y, w, h } = STAGE;
   // Platform top: dark plates with a checker.
   r(ctx, x, y, w, h - 6, "#1b1e2c");
@@ -24,7 +24,7 @@ export function drawSponsorStage(ctx: Ctx, t: number) {
   // Front face.
   r(ctx, x, y + h - 6, w, 6, "#0e1018");
   r(ctx, x, y + h - 6, w, 1, "#2b3048");
-  const label = "SPONSORS";
+  const label = "PARTNERS";
   drawText(ctx, label, x + Math.floor((w - textWidth(label)) / 2), y + h - 5, "#ffd34d");
   // Chaser bulbs along the top edge and down the sides.
   const step = Math.floor(t * 6);
@@ -40,9 +40,9 @@ export function drawSponsorStage(ctx: Ctx, t: number) {
 }
 
 /** Spotlight cones from the ceiling, drawn after the cabinets so the light falls on them. */
-export function drawSponsorLights(ctx: Ctx, t: number, cabinets: readonly SponsorCabinet[]) {
+export function drawPartnerLights(ctx: Ctx, t: number, cabinets: readonly PartnerCabinet[]) {
   cabinets.forEach((cab, i) => {
-    const cx = (SPONSOR_X[i] ?? 56) + 15;
+    const cx = (PARTNER_X[i] ?? 56) + 15;
     const flicker = Math.floor(t * 10 + i * 5) % 37 === 0 ? 0.02 : 0.07;
     ctx.fillStyle = hexA(cab.colour, flicker);
     for (let row = 0; row < 56; row += 2) {
@@ -61,13 +61,13 @@ function hexA(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
-/** One sponsor cabinet, in its sponsor's colour, with its marquee and a screen that scrolls. */
-export function drawSponsorCabinet(ctx: Ctx, t: number, cab: SponsorCabinet, index: number, near: boolean) {
-  const x = SPONSOR_X[index] ?? 56;
+/** One partner cabinet, in its partner's colour, with its marquee and a screen that scrolls. */
+export function drawPartnerCabinet(ctx: Ctx, t: number, cab: PartnerCabinet, index: number, near: boolean) {
+  const x = PARTNER_X[index] ?? 56;
   const y = CAB_Y;
   const body = cab.colour;
   cabinet(ctx, x, y, shade(body, 0.55), shade(body, 0.32), "#05040a", shade(body, 1.25), C.ink, cab.marquee.slice(0, 6));
-  // Screen: the sponsor's name, one word at a time. A placeholder says so.
+  // Screen: the partner's name, one word at a time. A placeholder says so.
   const words = (cab.placeholder ? "YOUR LOGO HERE" : cab.name.toUpperCase()).split(/\s+/).filter(Boolean);
   const word = (words[Math.floor(t * (near ? 2.2 : 1.2) + index) % Math.max(1, words.length)] ?? "").slice(0, 5);
   drawText(ctx, word, x + 15 - Math.floor(textWidth(word) / 2), y + 19, shade(body, 1.45));

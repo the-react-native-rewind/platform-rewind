@@ -4,7 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { signup } from "@/game/api";
 import { addShard, updateGame, useGame } from "@/game/store";
 import type { InteractableId } from "@/game/room";
-import { sponsorCabinets } from "@/data/sponsors";
+import { partnerCabinets } from "@/data/partnerCabinets";
 
 export const SHARDS = [
   { n: 1, name: "Signal", where: "Link with the Mothership at the quantum rig." },
@@ -45,6 +45,20 @@ const dialogs: Partial<Record<InteractableId, { title: string; lines: string[] }
     lines: [
       "Your hand goes through it. Behind the concrete there is only grid, the same green lines that hold up the room above.",
       "Somebody stopped rendering here. Whoever it was left in a hurry, or ran out of budget.",
+    ],
+  },
+  beanbag: {
+    title: "The beanbag",
+    lines: [
+      "Purple, a little flat, and the only thing in the room that sags when you sit on it. The render could not manage that, so somebody drew the dent by hand.",
+      "Sunk down here, you can feel the floor through the cushion. One board near the middle of the room knocks back wrong.",
+    ],
+  },
+  window: {
+    title: "The window",
+    lines: [
+      "One flat, deep blue, and not a cloud in it. None of this sky is real.",
+      "Now and then it hiccups, and the picture tears for a second. The ship behind the Moon never does. It just watches.",
     ],
   },
   cat: {
@@ -294,28 +308,28 @@ export function CratePanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ---------------------------------------------------------------- sponsor cabinets
+// ---------------------------------------------------------------- partner cabinets
 
-export function SponsorPanel({ id, onClose }: { id: "sponsor-a" | "sponsor-b"; onClose: () => void }) {
-  const cab = sponsorCabinets.find((entry) => entry.id === id);
+export function PartnerPanel({ id, onClose }: { id: "partner-a" | "partner-b"; onClose: () => void }) {
+  const cab = partnerCabinets.find((entry) => entry.id === id);
   if (!cab) return null;
   return (
     <div className="panel-backdrop" onClick={onClose}>
       <section
-        className="panel panel-sponsor"
-        style={{ ["--sponsor" as string]: cab.colour }}
+        className="panel panel-partner"
+        style={{ ["--partner" as string]: cab.colour }}
         role="dialog"
         aria-modal="true"
-        aria-label={cab.placeholder ? "Open sponsor cabinet" : cab.name}
+        aria-label={cab.placeholder ? "Open partner cabinet" : cab.name}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="panel-head">
-          <h2>{cab.placeholder ? "Open sponsor slot" : cab.name}</h2>
+          <h2>{cab.placeholder ? "Open partner slot" : cab.name}</h2>
           <button type="button" className="panel-close" onClick={onClose} autoFocus>
             Close <kbd>Esc</kbd>
           </button>
         </header>
-        <div className="sponsor-marquee">
+        <div className="partner-marquee">
           {cab.logo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={cab.logo} alt={cab.name} />
@@ -324,10 +338,10 @@ export function SponsorPanel({ id, onClose }: { id: "sponsor-a" | "sponsor-b"; o
           )}
         </div>
         <p className="panel-text">{cab.blurb}</p>
-        <a className="panel-action sponsor-cta" href={cab.href} target={cab.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
+        <a className="panel-action partner-cta" href={cab.href} target={cab.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
           {cab.cta}
         </a>
-        {cab.placeholder && <p className="panel-fine">Placeholder. The cabinet is waiting for a real sponsor.</p>}
+        {cab.placeholder && <p className="panel-fine">Placeholder. The cabinet is waiting for a real partner.</p>}
       </section>
     </div>
   );

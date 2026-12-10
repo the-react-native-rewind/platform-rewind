@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { addShard, useGame, useReducedMotion } from "@/game/store";
 import { SHOW_LABELS, visibleVideos, YOUTUBE_CHANNEL_URL, type Video } from "@/lib/videos";
 
@@ -14,25 +15,22 @@ const SHOW_CODE: Record<Video["show"], string> = { TRNR: "TRNR", TAR: "TAR", Pla
 /** Small, fixed variations so the tapes look placed by hand. */
 const TILT = [-1.2, 0.4, 0, 1.6, -0.6, 0.2, 2.4, -0.8];
 
-function Spine({ video, index, active, onPick }: { video: Video; index: number; active: boolean; onPick: (video: Video) => void }) {
-  const onDragStart = (event: DragEvent<HTMLButtonElement>) => {
-    event.dataTransfer.setData("text/plain", video.videoId);
-    event.dataTransfer.effectAllowed = "move";
-  };
+function Spine({ video, index, gone, onTake }: { video: Video; index: number; gone: boolean; onTake: (video: Video) => void }) {
   return (
-    <li className={`spine-slot${active ? " is-out" : ""}`} style={{ ["--tilt" as string]: `${TILT[index % TILT.length]}deg` }}>
+    <li className={`spine-slot${gone ? " is-out" : ""}`} style={{ ["--tilt" as string]: `${TILT[index % TILT.length]}deg` }}>
       <button
         type="button"
         className={`spine spine-${SHOW_CODE[video.show].toLowerCase()}`}
-        onClick={() => onPick(video)}
-        draggable
-        onDragStart={onDragStart}
-        aria-label={`Play the ${video.guest} tape${video.detail ? `: ${video.detail}` : ""}`}
-        disabled={active}
+        onClick={() => onTake(video)}
+        aria-label={`Take the ${video.guest} tape${video.detail ? `: ${video.detail}` : ""}`}
+        disabled={gone}
+        tabIndex={gone ? -1 : 0}
       >
         <span className="spine-cap">{SHOW_CODE[video.show]}</span>
-        <span className="spine-name">{video.guest}</span>
-        {video.detail && <span className="spine-detail">{video.detail}</span>}
+        <span className="spine-body">
+          <span className="spine-name">{video.guest}</span>
+          {video.detail && <span className="spine-detail">{video.detail}</span>}
+        </span>
       </button>
     </li>
   );
@@ -56,16 +54,24 @@ function Cassette({ video }: { video: Video }) {
 
 /**
  * The tape deck: a cream monitor with a cyberpunk HUD, a front-loading deck, and the wooden
- * shelf of spines. Hover a spine and it slides out; click it (or drag it onto the deck) and the
- * cassette slides flat into the slot, rewinds, and plays on the screen.
+ * shelf of spines. Hover a spine and it slides out; click it and the tape is taken to the holding
+ * spot above the shelf ("in hand"). From there, double-click (double-tap) it or drag it onto the
+ * deck: the cassette slides flat into the slot, rewinds, and plays on the screen.
  */
+const DRAG_SLOP = 6;
+const DOUBLE_TAP_MS = 380;
+
 export function TapeDeck({ onClose, onShard, startWith }: { onClose: () => void; onShard: (n: number) => void; startWith?: string | null }) {
   const tapes = visibleVideos();
   const game = useGame();
   const initial = startWith ? (tapes.find((video) => video.videoId === startWith) ?? null) : null;
   const [loaded, setLoaded] = useState<Video | null>(initial);
   const [phase, setPhase] = useState<Phase>(initial ? "inserting" : "idle");
-  const [dragOver, setDragOver] = useState(false);
+  const [held, setHeld] = useState<Video | null>(null);
+  const [drag, setDrag] = useState<{ x: number; y: number; over: boolean } | null>(null);
+  const deckRef = useRef<HTMLDivElement>(null);
+  const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const lastTap = useRef(0);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const timers = useRef<number[]>([]);
   const still = useReducedMotion();
@@ -139,12 +145,65 @@ export function TapeDeck({ onClose, onShard, startWith }: { onClose: () => void;
     setPhase("idle");
   };
 
-  const onDrop = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setDragOver(false);
-    const id = event.dataTransfer.getData("text/plain");
-    const video = tapes.find((item) => item.videoId === id);
-    if (video) run(video);
+  const insertHeld = () => {
+    if (!held) return;
+    const video = held;
+    setHeld(null);
+    run(video);
+  };
+
+  const overDeck = (x: number, y: number) => {
+    const box = deckRef.current?.getBoundingClientRect();
+    if (!box) return false;
+    const slack = 16;
+    return x >= box.left - slack && x <= box.right + slack && y >= box.top - slack && y <= box.bottom + slack;
+  };
+
+  const onHandDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    press.current = { x: event.clientX, y: event.clientY, moved: false };
+  };
+
+  const onHandMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const start = press.current;
+    if (!start) return;
+    if (!start.moved && Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_SLOP) return;
+    start.moved = true;
+    setDrag({ x: event.clientX, y: event.clientY, over: overDeck(event.clientX, event.clientY) });
+  };
+
+  const onHandUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const start = press.current;
+    press.current = null;
+    if (!start) return;
+    if (start.moved) {
+      const drop = overDeck(event.clientX, event.clientY);
+      setDrag(null);
+      if (drop) insertHeld();
+      return;
+    }
+    // Not a drag: a quick second tap on the cassette puts it in the deck.
+    const now = performance.now();
+    if (now - lastTap.current < DOUBLE_TAP_MS) {
+      lastTap.current = 0;
+      insertHeld();
+    } else {
+      lastTap.current = now;
+    }
+  };
+
+  const onHandCancel = () => {
+    press.current = null;
+    setDrag(null);
+  };
+
+  /** Enter or Space on the cassette (a click with no pointer) inserts it. */
+  const onHandKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      insertHeld();
+    }
   };
 
   const showing = phase === "playing" || phase === "paused";
@@ -196,22 +255,14 @@ export function TapeDeck({ onClose, onShard, startWith }: { onClose: () => void;
                         {phase === "rewind" ? "◀◀" : phase === "inserting" ? "⏏" : "▶"}
                       </span>
                       <p className="crt-big">{phase === "idle" ? "Insert a tape" : phase === "inserting" ? "Reading tape" : "Rewinding"}</p>
-                      <p className="crt-small">{phase === "idle" ? "Pick a tape from the shelf, or drag it into the deck." : loaded?.title}</p>
+                      <p className="crt-small">{phase === "idle" ? "Take a tape from the shelf, then double-click it or drag it here." : loaded?.title}</p>
                     </div>
                   )}
                 </div>
               </div>
             </div>
 
-            <div
-              className={`deck${dragOver ? " is-over" : ""}`}
-              onDragOver={(event) => {
-                event.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={onDrop}
-            >
+            <div ref={deckRef} className={`deck${drag?.over ? " is-over" : ""}${held ? " is-ready" : ""}`}>
               <div className="deck-row">
                 <span>Tape deck</span>
                 <span className={`deck-status deck-status-${phase}`}>{loaded ? status : "Empty"}</span>
@@ -246,12 +297,46 @@ export function TapeDeck({ onClose, onShard, startWith }: { onClose: () => void;
           </div>
 
           <div className="shelf">
-            <p className="shelf-hint">Hover a tape to pull it out</p>
+            <div className={`hand${held ? " has-tape" : ""}`}>
+              <p className="hand-label">In hand</p>
+              <div className="hand-slot">
+                {held ? (
+                  <button
+                    type="button"
+                    key={held.videoId}
+                    className={`hand-tape${drag ? " is-dragging" : ""}`}
+                    onPointerDown={onHandDown}
+                    onPointerMove={onHandMove}
+                    onPointerUp={onHandUp}
+                    onPointerCancel={onHandCancel}
+                    onKeyDown={onHandKey}
+                    onClick={(event) => event.preventDefault()}
+                    aria-label={`${held.guest} tape, in hand. Press Enter to put it in the deck, or drag it there.`}
+                  >
+                    <Cassette video={held} />
+                  </button>
+                ) : (
+                  <span className="hand-empty">Click a tape on the shelf to take it</span>
+                )}
+              </div>
+              <p className="hand-hint">
+                {held ? (
+                  <>
+                    Double-click to insert, or drag it into the deck.{" "}
+                    <button type="button" className="hand-back" onClick={() => setHeld(null)}>
+                      Put back
+                    </button>
+                  </>
+                ) : (
+                  "Then double-click it, or drag it into the deck."
+                )}
+              </p>
+            </div>
             <div className="shelf-box">
               <p className="shelf-title">The shelf · {tapes.length} tapes</p>
               <ul className="shelf-row" aria-label="Tapes">
                 {tapes.map((video, index) => (
-                  <Spine key={video.videoId} video={video} index={index} active={loaded?.videoId === video.videoId} onPick={run} />
+                  <Spine key={video.videoId} video={video} index={index} gone={held?.videoId === video.videoId || loaded?.videoId === video.videoId} onTake={setHeld} />
                 ))}
               </ul>
             </div>
@@ -261,6 +346,14 @@ export function TapeDeck({ onClose, onShard, startWith }: { onClose: () => void;
           Real interviews from <a href={YOUTUBE_CHANNEL_URL} target="_blank" rel="noreferrer">The Platform Rewind on YouTube</a>.
         </p>
       </section>
+      {drag && held && typeof document !== "undefined"
+        ? createPortal(
+            <span className="cassette-ghost" style={{ left: drag.x, top: drag.y }}>
+              <Cassette video={held} />
+            </span>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

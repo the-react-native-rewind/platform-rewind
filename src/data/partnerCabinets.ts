@@ -1,13 +1,13 @@
-import { SPONSOR_MAILTO } from "@/data/board";
+import { PARTNER_MAILTO } from "@/data/board";
 
 /**
- * The two sponsor cabinets on the lit stage. One entry per cabinet, in stage order.
- * Replace a placeholder with the real sponsor: name, logo (a file in public/sponsors/),
+ * The two partner cabinets on the lit stage. One entry per cabinet, in stage order.
+ * Replace a placeholder with the real partner: name, logo (a file in public/partners/),
  * a one-line blurb, the link and the cabinet colour. `placeholder: true` labels the
  * cabinet as an open slot in the room and in its panel.
  */
-export type SponsorCabinet = {
-  id: "sponsor-a" | "sponsor-b";
+export type PartnerCabinet = {
+  id: "partner-a" | "partner-b";
   name: string;
   /** Short word for the cabinet marquee, 6 characters at most (3x5 pixel font). */
   marquee: string;
@@ -20,26 +20,26 @@ export type SponsorCabinet = {
   placeholder: boolean;
 };
 
-export const sponsorCabinets: [SponsorCabinet, SponsorCabinet] = [
+export const partnerCabinets: [PartnerCabinet, PartnerCabinet] = [
   {
-    id: "sponsor-a",
+    id: "partner-a",
     name: "Your brand here",
     marquee: "SLOT 1",
     logo: null,
-    blurb: "This cabinet is reserved for a Rewind sponsor. It stands lit, on the stage, in front of every visitor.",
-    href: SPONSOR_MAILTO,
-    cta: "Sponsor this cabinet",
+    blurb: "This cabinet is reserved for a Rewind partner. It stands lit, on the stage, in front of every visitor.",
+    href: PARTNER_MAILTO,
+    cta: "Become a partner",
     colour: "#e0408a",
     placeholder: true,
   },
   {
-    id: "sponsor-b",
+    id: "partner-b",
     name: "Your brand here",
     marquee: "SLOT 2",
     logo: null,
-    blurb: "The second sponsor cabinet. Your logo on the marquee, your link in the panel, your colour on the stage.",
-    href: SPONSOR_MAILTO,
-    cta: "Sponsor this cabinet",
+    blurb: "The second partner cabinet. Your logo on the marquee, your link in the panel, your colour on the stage.",
+    href: PARTNER_MAILTO,
+    cta: "Become a partner",
     colour: "#2fa8e0",
     placeholder: true,
   },

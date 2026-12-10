@@ -9,7 +9,7 @@ import {
   centrepiece,
   eventWhen,
   splitEvents,
-  SPONSOR_MAILTO,
+  PARTNER_MAILTO,
   type BoardEvent,
   type BoardNote,
   type BoardPhoto,
@@ -259,7 +259,7 @@ export function Corkboard({ onLeave, onPlayTape }: { onLeave: () => void; onPlay
                 </li>
               ))}
             </ul>
-            <a href={SPONSOR_MAILTO}>Partner with us</a>
+            <a href={PARTNER_MAILTO}>Partner with us</a>
           </Pinned>
         </div>
         <p className="board-foot">

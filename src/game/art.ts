@@ -67,7 +67,6 @@ export const C = {
   red: "#ff4f4f",
   amber: "#ffc23d",
   sky: "#0a1026",
-  sky2: "#0f1838",
   star: "#e3ebff",
   moon: "#dcd6c1",
   moonLo: "#b8b19a",
@@ -246,7 +245,6 @@ export function drawWindow(ctx: Ctx, t: number) {
   const h = 32;
   r(ctx, x - 3, y - 3, w + 6, h + 7, C.metalDark);
   r(ctx, x, y, w, h, C.sky);
-  r(ctx, x, y + h - 10, w, 10, C.sky2);
   for (let i = 0; i < 26; i++) {
     const sx = x + 1 + Math.floor(rand(i) * (w - 2));
     const sy = y + 1 + Math.floor(rand(i + 40) * (h - 3));

@@ -8,7 +8,7 @@ export const CHAMBER_W = 160;
 export const CHAMBER_H = 112;
 
 /** How much of the simulation shows around a map when the whole map fits on screen. */
-export const VOID_PAD = { x: 48, y: 40 };
+export const VOID_PAD = { x: 12, y: 12 };
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
@@ -24,8 +24,11 @@ export type InteractableId =
   | "plant"
   | "telescope"
   | "box"
-  | "sponsor-a"
-  | "sponsor-b"
+  | "beanbag"
+  | "lamp"
+  | "window"
+  | "partner-a"
+  | "partner-b"
   | "hatch"
   | "ladder"
   | "log"
@@ -55,8 +58,11 @@ export const interactables: Interactable[] = [
   { id: "plant", name: "Plant", verb: "Look at the plant", anchor: { x: 338, y: 204 }, promptAt: { x: 360, y: 168 }, radius: 22, bounds: { x: 348, y: 172, w: 24, h: 36 } },
   { id: "telescope", name: "Telescope", verb: "Look through the telescope", anchor: { x: 318, y: 84 }, promptAt: { x: 326, y: 40 }, radius: 22, bounds: { x: 306, y: 40, w: 30, h: 36 } },
   { id: "box", name: "The sealed crate", verb: "Inspect the crate", anchor: { x: 284, y: 204 }, promptAt: { x: 284, y: 160 }, radius: 22, bounds: { x: 264, y: 160, w: 40, h: 36 } },
-  { id: "sponsor-a", name: "Sponsor cabinet one", verb: "Use the sponsor cabinet", anchor: { x: 70, y: 212 }, promptAt: { x: 70, y: 128 }, radius: 18, bounds: { x: 54, y: 134, w: 32, h: 60 } },
-  { id: "sponsor-b", name: "Sponsor cabinet two", verb: "Use the sponsor cabinet", anchor: { x: 108, y: 212 }, promptAt: { x: 108, y: 128 }, radius: 18, bounds: { x: 92, y: 134, w: 32, h: 60 } },
+  { id: "partner-a", name: "Partner cabinet one", verb: "Use the partner cabinet", anchor: { x: 70, y: 212 }, promptAt: { x: 70, y: 128 }, radius: 18, bounds: { x: 54, y: 134, w: 32, h: 60 } },
+  { id: "partner-b", name: "Partner cabinet two", verb: "Use the partner cabinet", anchor: { x: 108, y: 212 }, promptAt: { x: 108, y: 128 }, radius: 18, bounds: { x: 92, y: 134, w: 32, h: 60 } },
+  { id: "beanbag", name: "The purple beanbag", verb: "Sit on the beanbag", anchor: { x: 287, y: 152 }, promptAt: { x: 287, y: 112 }, radius: 18, bounds: { x: 272, y: 124, w: 30, h: 24 } },
+  { id: "lamp", name: "Floor lamp", verb: "Flip the lamp switch", anchor: { x: 92, y: 84 }, promptAt: { x: 92, y: 18 }, radius: 18, bounds: { x: 82, y: 24, w: 20, h: 52 } },
+  { id: "window", name: "The window", verb: "Look out of the window", anchor: { x: 292, y: 62 }, promptAt: { x: 321, y: 2 }, radius: 20, bounds: { x: 280, y: 6, w: 82, h: 32 } },
   { id: "hatch", name: "A tilted floor tile", verb: "Look at the tilted tile", anchor: { x: 230, y: 206 }, promptAt: { x: 230, y: 176 }, radius: 14, bounds: { x: 220, y: 190, w: 20, h: 12 } },
 ];
 
@@ -72,7 +78,7 @@ export const solids: Rect[] = [
   { x: 350, y: 196, w: 20, h: 12 }, // plant
   { x: 86, y: 70, w: 12, h: 6 }, // lamp base
   { x: 274, y: 128, w: 26, h: 12 }, // beanbag
-  { x: 48, y: 150, w: 82, h: 56 }, // sponsor stage and its two cabinets
+  { x: 48, y: 150, w: 82, h: 56 }, // partner stage and its two cabinets
 ];
 
 export const WALK_BOUNDS: Rect = { x: 10, y: 54, w: 364, h: 160 };

@@ -48,3 +48,24 @@ describe("sim", () => {
     }
   });
 });
+
+describe.each(Object.values(maps))("$id interactables", (map) => {
+  it("each has a verb, a name and click bounds on the map", () => {
+    const ids = new Set<string>();
+    for (const item of map.interactables) {
+      expect(item.verb.length).toBeGreaterThan(3);
+      expect(item.name.length).toBeGreaterThan(3);
+      expect(item.bounds.x).toBeGreaterThanOrEqual(0);
+      expect(item.bounds.y).toBeGreaterThanOrEqual(0);
+      expect(item.bounds.x + item.bounds.w).toBeLessThanOrEqual(map.w);
+      expect(item.bounds.y + item.bounds.h).toBeLessThanOrEqual(map.h);
+      expect(ids.has(item.id)).toBe(false);
+      ids.add(item.id);
+    }
+  });
+});
+
+it("gives the beanbag, the lamp and the window something to do", () => {
+  const ids = maps.room.interactables.map((item) => item.id);
+  expect(ids).toEqual(expect.arrayContaining(["beanbag", "lamp", "window", "partner-a", "partner-b"]));
+});

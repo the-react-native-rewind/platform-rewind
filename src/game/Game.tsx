@@ -5,7 +5,7 @@ import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
-import { CratePanel, DialogPanel, LogPanel, MachinePanel, SHARDS, SponsorPanel, TelescopePanel } from "@/game/Panels";
+import { CratePanel, DialogPanel, LogPanel, MachinePanel, SHARDS, PartnerPanel, TelescopePanel } from "@/game/Panels";
 import { BOARD_RECT, maps, type InteractableId, type MapId } from "@/game/room";
 import { loadSprites } from "@/game/sprites";
 import { addShard, readGame, updateGame, useGame, useReducedMotion } from "@/game/store";
@@ -13,7 +13,7 @@ import { TapeDeck } from "@/game/TapeDeck";
 import { Terminal } from "@/game/Terminal";
 
 type Phase = "boot" | "intro" | "zoom-in" | "terminal" | "board" | "zoom-out" | "room";
-type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "sponsor-a" | "sponsor-b" | "log" | "seam";
+type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "beanbag" | "window" | "partner-a" | "partner-b" | "log" | "seam";
 
 const SOURCE_NAMES = { trnr: "The React Native Rewind", tar: "The Agentic Rewind" } as const;
 const TRAVEL_MS = 520;
@@ -122,6 +122,10 @@ export function Game() {
         } else {
           goTo("chamber");
         }
+        return;
+      }
+      if (id === "lamp") {
+        engine?.toggleLamp();
         return;
       }
       if (id === "ladder") {
@@ -373,11 +377,11 @@ export function Game() {
 
       {panel === "vcr" && <TapeDeck onClose={closePanel} onShard={showShard} startWith={tape} />}
       {(panel === "tar" || panel === "trnr") && <MachinePanel id={panel} onClose={closePanel} onShard={showShard} />}
-      {(panel === "sponsor-a" || panel === "sponsor-b") && <SponsorPanel id={panel} onClose={closePanel} />}
+      {(panel === "partner-a" || panel === "partner-b") && <PartnerPanel id={panel} onClose={closePanel} />}
       {panel === "telescope" && <TelescopePanel onClose={closePanel} onShard={showShard} />}
       {panel === "box" && <CratePanel onClose={closePanel} />}
       {panel === "log" && <LogPanel onClose={closePanel} onFound={keepLog} />}
-      {(panel === "cat" || panel === "plant" || panel === "seam") && <DialogPanel id={panel} onClose={closePanel} />}
+      {(panel === "cat" || panel === "plant" || panel === "seam" || panel === "beanbag" || panel === "window") && <DialogPanel id={panel} onClose={closePanel} />}
 
       {toast && (
         <p className="toast" role="status">

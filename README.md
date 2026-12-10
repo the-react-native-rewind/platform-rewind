@@ -17,14 +17,20 @@ come back. The plan, the lore and the model choice are in [PLAN.md](PLAN.md). Th
   dissolve through a dithered mask, loose pixels drift off it, the odd RGB-split tear crosses the
   screen and a wireframe grid sits beyond. The moon window glitches every 10 to 30 seconds (a
   tear, a pixel sort, a frame skip or a "render error"). With reduced motion all of it is static.
-- `src/game/art-extra.ts`: the sponsor stage and cabinets, the tilted floor plank and the hidden
+  The room is drawn at the largest whole-number scale that leaves `VOID_PAD` (12 px) of void around
+  it, and a few pixels of wall panels, floorboards and a doorway frame are "half rendered" just past
+  each edge (`drawEdgeHints`) before they break up into the wireframe grid. Every prop in the room
+  does something: cabinets, the beanbag, the floor lamp (switch), the window and the rest open a
+  panel or toggle.
+- `src/game/art-extra.ts`: the partner stage and cabinets, the tilted floor plank and the hidden
   chamber under it (`maps.chamber` in `room.ts`, with LOG 000 as its lore item; a bonus, not a shard).
 - `src/game/TapeDeck.tsx`: the tape deck (the v1 cassette deck: shelf, pull-out spines, front slot,
-  HUD). `src/game/Corkboard.tsx`: the full-screen corkboard.
+  HUD). Clicking a spine takes the tape to the "In hand" spot above the shelf (clicking another
+  swaps them); double-click, double-tap, Enter or a drag into the deck inserts it. `src/game/Corkboard.tsx`: the full-screen corkboard.
 - `src/app/api/access`: swaps a signed link from TRNR or TAR (`/#rw=<token>`, fragment only) for a
   chat access token. Tokens are in `src/lib/rewind/token.ts`.
 
-## The corkboard and the sponsor cabinets
+## The corkboard and the partner cabinets
 
 Both are plain data, so changing them never touches the game code.
 
@@ -33,12 +39,12 @@ Both are plain data, so changing them never touches the game code.
   Events split into "Coming up" and "Been there" by today's date. The latest tape is not listed here:
   the board reads it from `src/lib/videos.ts` (`featuredVideo()`), so a new upload shows up by itself.
   Photos live in `public/photos/` and must be real. Keep the note that says `4`: it is a telescope digit.
-- `src/data/sponsors.ts`: the two sponsor cabinets (`name`, `marquee`, `logo`, `blurb`, `href`,
+- `src/data/partnerCabinets.ts`: the two partner cabinets (`name`, `marquee`, `logo`, `blurb`, `href`,
   `cta`, `colour`). While `placeholder: true` the cabinet says "Your logo here" and links to the
-  sponsorship email.
+  partnership email.
 
 Still to fill in with real data: the dates and links for AI Coding Summit Berlin, JSNation Amsterdam
-2026 and React Summit 2026, a link for React Day Berlin, the partner names and logos, and the two sponsors.
+2026 and React Summit 2026, a link for React Day Berlin, the partner names and logos, and the two partners.
 
 ## Drawing your own sprites
 
@@ -55,7 +61,7 @@ put a PNG sprite sheet in `public/sprites/` and list it in `public/sprites/manif
 }
 ```
 
-- **Names.** `cadet`, `cat`, `vcr`, `tar`, `trnr`, `sponsor-a`, `sponsor-b`, `plant`, `crate`,
+- **Names.** `cadet`, `cat`, `vcr`, `tar`, `trnr`, `partner-a`, `partner-b`, `plant`, `crate`,
   `telescope`, `lamp`, `beanbag`. Anything else is ignored.
 - **Characters** (`cadet`): one row per direction, in the order of `directions`, and one column per
   walk frame. The default is 4 directions × 4 frames of 32×32, so a 128×128 sheet.

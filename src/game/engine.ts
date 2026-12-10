@@ -17,7 +17,7 @@ import {
   drawWindow,
   type Facing,
 } from "@/game/art";
-import { drawChamber, drawHatch, drawSponsorCabinet, drawSponsorLights, drawSponsorStage } from "@/game/art-extra";
+import { drawChamber, drawHatch, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
 import {
   CHAMBER_START,
   HATCH,
@@ -49,7 +49,7 @@ import {
   type WindowGlitch,
 } from "@/game/sim";
 import { drawSprite, PROP_SPOTS, type LoadedSprite, type SpriteName } from "@/game/sprites";
-import { sponsorCabinets } from "@/data/sponsors";
+import { partnerCabinets } from "@/data/partnerCabinets";
 
 export type EngineMode = "intro" | "room" | "frozen";
 
@@ -88,6 +88,8 @@ export class Engine {
   private zoom: { direction: "in" | "out"; start: number; from: View; to: View } | null = null;
   private zoomTarget: Rect = RIG_SCREEN;
   private zoomedIn = false;
+  /** The floor lamp. Off dims the whole room a little. */
+  lampOn = true;
   private view: View = { cx: 192, cy: 112, zoom: 1 };
   private arrived = false;
   private map: GameMap = maps.room;
@@ -123,7 +125,7 @@ export class Engine {
       if (!ctx) throw new Error("Canvas 2D is not available");
       // The moon window is never dissolved: it stays exactly as drawn.
       const keep = map.id === "room" ? [{ x: WINDOW_RECT.x - 4, y: WINDOW_RECT.y - 4, w: WINDOW_RECT.w + 8, h: WINDOW_RECT.h + 10 }] : [];
-      layers = { canvas, ctx, mask: buildEdgeMask(map.w, map.h, 12, keep), void: buildVoid(map.w, map.h) };
+      layers = { canvas, ctx, mask: buildEdgeMask(map.w, map.h, 12, keep), void: buildVoid(map.w, map.h, map.id) };
       this.layers.set(map.id, layers);
     }
     return layers;
@@ -175,6 +177,10 @@ export class Engine {
   }
 
   /** Slides the tilted tile aside. */
+  toggleLamp() {
+    this.lampOn = !this.lampOn;
+  }
+
   openHatch() {
     if (this.hatch.open >= 1 || this.hatch.opening) return;
     if (this.reducedMotion) {
@@ -443,7 +449,13 @@ export class Engine {
     const { w, h, dpr } = this.deviceSize();
     const mw = this.map.w;
     const mh = this.map.h;
-    const fit = Math.floor(Math.min(w / (mw + VOID_PAD.x * 2), h / (mh + VOID_PAD.y * 2)));
+    let fit = Math.floor(Math.min(w / (mw + VOID_PAD.x * 2), h / (mh + VOID_PAD.y * 2)));
+    if (this.map.id === "chamber") {
+      // The little chamber should not be drawn far chunkier than the room above it.
+      const room = maps.room;
+      const roomFit = Math.floor(Math.min(w / (room.w + VOID_PAD.x * 2), h / (room.h + VOID_PAD.y * 2)));
+      fit = Math.min(fit, roomFit + 1);
+    }
     if (fit / dpr >= 2) return { zoom: fit, cx: mw / 2, cy: mh / 2 };
     const tight = Math.floor(Math.min(w / mw, h / mh));
     if (tight / dpr >= 2 && this.map.id === "chamber") return { zoom: tight, cx: mw / 2, cy: mh / 2 };
@@ -497,7 +509,7 @@ export class Engine {
     drawHatch(g, t, this.hatch.open, near === "hatch");
 
     const p = this.player;
-    const cabinets = sponsorCabinets;
+    const cabinets = partnerCabinets;
     const sprites: { y: number; draw: () => void }[] = [
       { y: 74, draw: () => drawRig(g, t, near === "rig" || this.mode !== "room", this.linked) },
       { y: 74, draw: () => this.prop("telescope", t, () => drawTelescope(g, t)) },
@@ -509,9 +521,9 @@ export class Engine {
       {
         y: 196,
         draw: () => {
-          drawSponsorStage(g, t);
-          cabinets.forEach((cab, i) => this.prop(cab.id, t, () => drawSponsorCabinet(g, t, cab, i, near === cab.id)));
-          drawSponsorLights(g, t, cabinets);
+          drawPartnerStage(g, t);
+          cabinets.forEach((cab, i) => this.prop(cab.id, t, () => drawPartnerCabinet(g, t, cab, i, near === cab.id)));
+          drawPartnerLights(g, t, cabinets);
         },
       },
       { y: 196, draw: () => this.prop("trnr", t, () => drawTrnrMachine(g, t, near === "trnr")) },
@@ -521,6 +533,10 @@ export class Engine {
     ];
     sprites.sort((a, b) => a.y - b.y);
     for (const sprite of sprites) sprite.draw();
+    if (!this.lampOn) {
+      g.fillStyle = "rgba(3, 5, 14, 0.42)";
+      g.fillRect(0, 0, this.map.w, this.map.h);
+    }
   }
 
   private drawPlayer(g: CanvasRenderingContext2D) {

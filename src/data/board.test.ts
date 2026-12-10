@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { featuredVideo, visibleVideos } from "@/lib/videos";
 import { boardEvents, boardNotes, boardPartners, boardPhotos, eventWhen, splitEvents, type BoardEvent } from "./board";
-import { shade, sponsorCabinets } from "./sponsors";
+import { shade, partnerCabinets } from "./partnerCabinets";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -63,10 +63,10 @@ describe("board data", () => {
   });
 });
 
-describe("sponsor cabinets", () => {
+describe("partner cabinets", () => {
   it("has two entries with everything a cabinet needs", () => {
-    expect(sponsorCabinets).toHaveLength(2);
-    for (const cab of sponsorCabinets) {
+    expect(partnerCabinets).toHaveLength(2);
+    for (const cab of partnerCabinets) {
       expect(cab.name && cab.blurb && cab.href && cab.marquee).toBeTruthy();
       expect(cab.colour).toMatch(/^#[0-9a-f]{6}$/i);
     }
