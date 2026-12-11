@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, canPlaceBeanbag, feetBox, HATCH, HOLE_ITEM, HOLE_SOLID, maps, overlaps, placeBeanbag, type GameMap } from "./room";
+import { activeFlash, ALIEN_FLICKER, alienFlashes, bayer, nextWindowGlitch } from "./sim";
+
+function free(map: GameMap, x: number, y: number): boolean {
+  const feet = feetBox(x, y);
+  const w = map.walk;
+  if (feet.x < w.x || feet.y < w.y || feet.x + feet.w > w.x + w.w || feet.y + feet.h > w.y + w.h) return false;
+  return !map.solids.some((s) => overlaps(feet, s));
+}
+
+describe.each(Object.values(maps))("$id layout", (map) => {
+  it.each(map.interactables.map((i) => [i.id, i] as const))("%s can be reached", (_id, item) => {
+    let ok = false;
+    for (let dy = -item.radius; dy <= item.radius && !ok; dy++) {
+      for (let dx = -item.radius; dx <= item.radius && !ok; dx++) {
+        if (dx * dx + dy * dy <= (item.radius - 1) ** 2 && free(map, item.anchor.x + dx, item.anchor.y + dy)) ok = true;
+      }
+    }
+    expect(ok).toBe(true);
+  });
+});
+
+it("puts the hatch on open floor", () => {
+  expect(maps.room.solids.some((s) => overlaps(s, HATCH))).toBe(false);
+});
+
+it("lands the cadet on free floor in the chamber", async () => {
+  const { CHAMBER_START } = await import("./room");
+  expect(free(maps.chamber, CHAMBER_START.x, CHAMBER_START.y)).toBe(true);
+});
+
+describe("sim", () => {
+  it("bayer stays in [0, 1)", () => {
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const v = bayer(x, y);
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(1);
+    }
+  });
+
+  it("schedules window glitches 10 to 30 seconds apart", () => {
+    for (const r of [0, 0.5, 0.999]) {
+      const g = nextWindowGlitch(100, () => r);
+      expect(g.start - 100).toBeGreaterThanOrEqual(10);
+      expect(g.start - 100).toBeLessThanOrEqual(30);
+      expect(g.duration).toBeLessThan(1);
+    }
+  });
+});
+
+describe.each(Object.values(maps))("$id interactables", (map) => {
+  it("each has a verb, a name and click bounds on the map", () => {
+    const ids = new Set<string>();
+    for (const item of map.interactables) {
+      expect(item.verb.length).toBeGreaterThan(3);
+      expect(item.name.length).toBeGreaterThan(3);
+      expect(item.bounds.x).toBeGreaterThanOrEqual(0);
+      expect(item.bounds.y).toBeGreaterThanOrEqual(0);
+      expect(item.bounds.x + item.bounds.w).toBeLessThanOrEqual(map.w);
+      expect(item.bounds.y + item.bounds.h).toBeLessThanOrEqual(map.h);
+      expect(ids.has(item.id)).toBe(false);
+      ids.add(item.id);
+    }
+  });
+});
+
+it("gives the beanbag, the lamp and the window something to do", () => {
+  const ids = maps.room.interactables.map((item) => item.id);
+  expect(ids).toEqual(expect.arrayContaining(["beanbag", "lamp", "window", "partner-a", "partner-b"]));
+});
+
+describe("the beanbag and the hole", () => {
+  const shoves = Object.entries(BEANBAG_PUSH);
+  const reachable = (item: { anchor: { x: number; y: number }; radius: number }) => {
+    for (let dy = -item.radius; dy <= item.radius; dy++) {
+      for (let dx = -item.radius; dx <= item.radius; dx++) {
+        if (dx * dx + dy * dy <= (item.radius - 1) ** 2 && free(maps.room, item.anchor.x + dx, item.anchor.y + dy)) return true;
+      }
+    }
+    return false;
+  };
+
+  it("starts at home with no hole", () => {
+    placeBeanbag(null);
+    expect(maps.room.solids).not.toContain(HOLE_SOLID);
+    expect(maps.room.interactables).not.toContain(HOLE_ITEM);
+  });
+
+  it.each(shoves)("can be shoved %s, leaving a solid hole you can still look at", (_name, offset) => {
+    expect(canPlaceBeanbag(offset)).toBe(true);
+    placeBeanbag(offset);
+    expect(maps.room.solids).toContain(HOLE_SOLID);
+    expect(maps.room.interactables).toContain(HOLE_ITEM);
+    expect(overlaps(BEANBAG_SOLID, HOLE_SOLID)).toBe(false);
+    expect(reachable(BEANBAG_ITEM)).toBe(true);
+    expect(reachable(HOLE_ITEM)).toBe(true);
+    // nothing else was pushed into
+    expect(maps.room.solids.filter((solid) => solid !== BEANBAG_SOLID && solid !== HOLE_SOLID).some((solid) => overlaps(BEANBAG_SOLID, solid))).toBe(false);
+    placeBeanbag(null);
+  });
+
+  it("puts everything back when reset, however often it was shoved", () => {
+    placeBeanbag(BEANBAG_PUSH.left);
+    placeBeanbag(BEANBAG_PUSH.up);
+    placeBeanbag(null);
+    expect(maps.room.solids.filter((solid) => solid === HOLE_SOLID)).toHaveLength(0);
+    expect(maps.room.interactables.filter((item) => item === HOLE_ITEM)).toHaveLength(0);
+    expect(BEANBAG_SOLID.x).toBe(274);
+    expect(BEANBAG_SOLID.y).toBe(124);
+  });
+
+  it("can be walked into from the side anywhere level with the artwork, not only at its base", () => {
+    placeBeanbag(null);
+    // the artwork spans y 124..144; a cadet whose feet are level with it must touch it from the side
+    for (let y = 127; y <= 145; y++) {
+      expect(overlaps(feetBox(BEANBAG_SOLID.x - 4, y), BEANBAG_SOLID)).toBe(true);
+      expect(overlaps(feetBox(BEANBAG_SOLID.x + BEANBAG_SOLID.w + 4, y), BEANBAG_SOLID)).toBe(true);
+    }
+  });
+
+  it("refuses a shove that would leave the floor", () => {
+    expect(canPlaceBeanbag({ dx: 400, dy: 0 })).toBe(false);
+    expect(canPlaceBeanbag({ dx: 0, dy: -400 })).toBe(false);
+  });
+});
+
+describe("the Moon flicker (green Moon, one or two eyes)", () => {
+  // A cheap seeded generator, so the sweep is the same every run.
+  const seeded = (seed: number) => () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+
+  it("flashes two or three times, 50 to 120 ms each, and is over in well under a second", () => {
+    for (let seed = 1; seed < 400; seed++) {
+      const flashes = alienFlashes(seeded(seed));
+      expect(flashes.length).toBeGreaterThanOrEqual(2);
+      expect(flashes.length).toBeLessThanOrEqual(3);
+      let last = -1;
+      for (const [from, to] of flashes) {
+        expect(to - from).toBeGreaterThanOrEqual(50);
+        expect(to - from).toBeLessThanOrEqual(120);
+        expect(from).toBeGreaterThan(last); // a real gap between flashes
+        last = to;
+      }
+      expect(last).toBeLessThan(1000);
+    }
+    // The worst case allowed by the ranges is still under a second.
+    const f = ALIEN_FLICKER;
+    expect(f.first[1] + f.gap[1] + f.main[1] + f.gap[1] + f.last[1]).toBeLessThan(1000);
+  });
+
+  it("schedules the flicker with a duration that matches its last flash", () => {
+    let seen = 0;
+    for (let seed = 1; seed < 200; seed++) {
+      const g = nextWindowGlitch(0, seeded(seed));
+      expect(g.duration).toBeLessThan(1);
+      if (g.kind !== "alien") continue;
+      seen++;
+      const end = g.flashes?.[g.flashes.length - 1]?.[1] ?? 0;
+      expect(g.duration * 1000).toBe(end);
+      expect(activeFlash(g.flashes ?? [], end)).toBe(-1);
+      expect(activeFlash(g.flashes ?? [], g.flashes?.[1]?.[0] ?? 0)).toBe(1);
+    }
+    expect(seen).toBeGreaterThan(100);
+  });
+
+  it("opens one or two eyes, and both counts happen", () => {
+    const counts = new Set<number>();
+    for (let seed = 1; seed < 200; seed++) {
+      const g = nextWindowGlitch(0, seeded(seed));
+      if (g.kind !== "alien") continue;
+      expect([1, 2]).toContain(g.eyes);
+      counts.add(g.eyes ?? 0);
+    }
+    expect([...counts].sort()).toEqual([1, 2]);
+  });
+});

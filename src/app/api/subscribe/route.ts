@@ -1,20 +1,30 @@
 import { normalizeEmail } from "@/lib/email";
+import { clientKey, createRateLimiter } from "@/lib/subscribe/rateLimit";
+import { isCrossSite, readCappedBody } from "@/lib/http/request";
 import { getNewsletter, newsletters } from "@/lib/newsletters";
+import { issueAccess } from "@/lib/rewind/access";
 import { listNames, parseNewsletterSelection, subscribeToSelected } from "@/lib/subscribe/subscribe";
 
-const hits = new Map<string, number[]>();
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_HITS = 8;
+// Best effort only, per serverless instance. The WAF rule in the README is the real limit.
+const limiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 8, maxKeys: 5000 });
 
 export async function POST(request: Request) {
-  const limited = rateLimit(request);
-  if (limited) {
+  if (isCrossSite(request)) {
+    return Response.json({ ok: false, error: "Cross-site requests are not allowed." }, { status: 403 });
+  }
+
+  if (limiter.hit(clientKey(request.headers))) {
     return Response.json({ ok: false, error: "Slow down a moment and try again." }, { status: 429 });
+  }
+
+  const raw = await readCappedBody(request);
+  if (raw === "too-large") {
+    return Response.json({ ok: false, error: "That request is too large." }, { status: 413 });
   }
 
   let payload: unknown;
   try {
-    payload = await request.json();
+    payload = JSON.parse(raw);
   } catch {
     return Response.json({ ok: false, error: "Send a JSON body." }, { status: 400 });
   }
@@ -37,8 +47,10 @@ export async function POST(request: Request) {
       partial: false,
       mode: "live",
       preview: false,
-      lines: ["You're in.", `${listNames(names)} will show up in your inbox.`],
+      lines: ["Almost in.", `Check your inbox and confirm ${listNames(names)}.`],
       results: [],
+      access: null,
+      pending: true,
     });
   }
 
@@ -53,19 +65,15 @@ export async function POST(request: Request) {
   }
 
   const outcome = await subscribeToSelected(email, selected.ids);
-  return Response.json(outcome.body, { status: outcome.status });
-}
-
-function rateLimit(request: Request): boolean {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const key = forwarded || "local";
-  const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((stamp) => now - stamp < WINDOW_MS);
-  if (recent.length >= MAX_HITS) {
-    hits.set(key, recent);
-    return true;
+  if (!outcome.body.ok) {
+    return Response.json(outcome.body, { status: outcome.status });
   }
-  recent.push(now);
-  hits.set(key, recent);
-  return false;
+  // An access token only for a signup that needs no confirmation (a preview, or a list that adds
+  // people directly). A pending signup, including a cooldown repeat, gets no token and no session:
+  // the token is minted when the confirmation link is used (/api/confirm), and until then the
+  // Mothership answers from its script.
+  const succeeded = outcome.body.results.filter((result) => result.ok);
+  const pending = succeeded.length === 0 || succeeded.some((result) => result.needsConfirmation);
+  const access = pending ? null : issueAccess("site", succeeded.map((result) => result.id));
+  return Response.json({ ...outcome.body, access, pending }, { status: outcome.status });
 }

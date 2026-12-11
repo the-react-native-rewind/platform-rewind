@@ -1,0 +1,248 @@
+/** The Rewind Room: 24 by 14 tiles of 16 px. All coordinates are native pixels. */
+export const ROOM_W = 384;
+export const ROOM_H = 224;
+export const FLOOR_TOP = 48;
+
+/** The hidden chamber under the floor: 10 by 7 tiles. */
+export const CHAMBER_W = 160;
+export const CHAMBER_H = 112;
+
+/** How much of the simulation shows around a map when the whole map fits on screen. */
+export const VOID_PAD = { x: 12, y: 12 };
+
+export type Rect = { x: number; y: number; w: number; h: number };
+
+export type MapId = "room" | "chamber";
+
+export type InteractableId =
+  | "rig"
+  | "vcr"
+  | "tar"
+  | "trnr"
+  | "corkboard"
+  | "cat"
+  | "plant"
+  | "telescope"
+  | "box"
+  | "beanbag"
+  | "hole"
+  | "lamp"
+  | "window"
+  | "partner-a"
+  | "partner-b"
+  | "hatch"
+  | "ladder"
+  | "log"
+  | "seam";
+
+export type Interactable = {
+  id: InteractableId;
+  /** What the prompt says after the key, e.g. "E  Talk to the Mothership". */
+  verb: string;
+  /** Short name for the screen-reader list. */
+  name: string;
+  /** Where the cadet has to stand near, and where the prompt floats. */
+  anchor: { x: number; y: number };
+  promptAt: { x: number; y: number };
+  radius: number;
+  /** What a tap or click on the object itself hits. */
+  bounds: Rect;
+};
+
+// ---------------------------------------------------------------- the beanbag and the hole under it
+
+/** Where the beanbag's artwork starts (top-left), before anyone pushes it. */
+export const BEANBAG_HOME = { x: 274, y: 124 };
+export type BeanbagOffset = { dx: number; dy: number };
+/** One shove slides the beanbag clear of its own footprint. */
+export const BEANBAG_PUSH: Record<"left" | "right" | "up" | "down", BeanbagOffset> = {
+  left: { dx: -28, dy: 0 },
+  right: { dx: 28, dy: 0 },
+  up: { dx: 0, dy: -24 },
+  down: { dx: 0, dy: 24 },
+};
+/** The hole the beanbag was hiding. Solid once revealed: nobody walks into it. */
+export const HOLE_RECT: Rect = { x: 276, y: 129, w: 22, h: 12 };
+
+/**
+ * The beanbag's footprint. It covers most of the artwork's height so that walking into its side
+ * from anywhere level with it makes contact (a thin strip let the cadet slip past behind it).
+ */
+export const BEANBAG_SOLID: Rect = { x: 274, y: 124, w: 26, h: 18 };
+const BEANBAG_SOLID_HOME = { x: 274, y: 124 };
+export const BEANBAG_ITEM: Interactable = {
+  id: "beanbag",
+  name: "The purple beanbag",
+  verb: "Sit, or hold to push",
+  anchor: { x: 287, y: 152 },
+  promptAt: { x: 287, y: 112 },
+  radius: 24,
+  bounds: { x: 272, y: 124, w: 30, h: 24 },
+};
+export const HOLE_SOLID: Rect = { ...HOLE_RECT };
+export const HOLE_ITEM: Interactable = {
+  id: "hole",
+  name: "A hole in the floor",
+  verb: "Look into the hole",
+  anchor: { x: 287, y: 152 },
+  promptAt: { x: 287, y: 116 },
+  radius: 24,
+  bounds: { x: 274, y: 126, w: 26, h: 18 },
+};
+
+export const interactables: Interactable[] = [
+  { id: "rig", name: "Quantum rig", verb: "Talk to the Mothership", anchor: { x: 192, y: 82 }, promptAt: { x: 192, y: 4 }, radius: 30, bounds: { x: 128, y: 0, w: 128, h: 74 } },
+  { id: "vcr", name: "Tape deck and shelf", verb: "Play a tape", anchor: { x: 40, y: 134 }, promptAt: { x: 36, y: 52 }, radius: 26, bounds: { x: 6, y: 60, w: 64, h: 66 } },
+  { id: "tar", name: "The Agentic Rewind machine", verb: "Use The Agentic Rewind", anchor: { x: 346, y: 158 }, promptAt: { x: 354, y: 80 }, radius: 24, bounds: { x: 338, y: 86, w: 34, h: 64 } },
+  { id: "trnr", name: "The React Native Rewind machine", verb: "Use The React Native Rewind", anchor: { x: 30, y: 206 }, promptAt: { x: 26, y: 120 }, radius: 22, bounds: { x: 10, y: 126, w: 34, h: 70 } },
+  { id: "corkboard", name: "Corkboard", verb: "Read the corkboard", anchor: { x: 52, y: 58 }, promptAt: { x: 52, y: 4 }, radius: 24, bounds: { x: 20, y: 6, w: 64, h: 36 } },
+  { id: "cat", name: "Pixel the cat", verb: "Pet Pixel", anchor: { x: 192, y: 150 }, promptAt: { x: 192, y: 118 }, radius: 20, bounds: { x: 172, y: 124, w: 28, h: 20 } },
+  { id: "plant", name: "Plant", verb: "Look at the plant", anchor: { x: 338, y: 204 }, promptAt: { x: 360, y: 168 }, radius: 22, bounds: { x: 348, y: 172, w: 24, h: 36 } },
+  { id: "telescope", name: "Telescope", verb: "Look through the telescope", anchor: { x: 318, y: 84 }, promptAt: { x: 326, y: 40 }, radius: 22, bounds: { x: 306, y: 40, w: 30, h: 36 } },
+  { id: "box", name: "The sealed crate", verb: "Inspect the crate", anchor: { x: 284, y: 204 }, promptAt: { x: 284, y: 160 }, radius: 22, bounds: { x: 264, y: 160, w: 40, h: 36 } },
+  { id: "partner-a", name: "Partner cabinet one", verb: "Use the partner cabinet", anchor: { x: 70, y: 212 }, promptAt: { x: 70, y: 128 }, radius: 18, bounds: { x: 54, y: 134, w: 32, h: 60 } },
+  { id: "partner-b", name: "Partner cabinet two", verb: "Use the partner cabinet", anchor: { x: 108, y: 212 }, promptAt: { x: 108, y: 128 }, radius: 18, bounds: { x: 92, y: 134, w: 32, h: 60 } },
+  BEANBAG_ITEM,
+  { id: "lamp", name: "Floor lamp", verb: "Flip the lamp switch", anchor: { x: 92, y: 84 }, promptAt: { x: 92, y: 18 }, radius: 18, bounds: { x: 82, y: 24, w: 20, h: 52 } },
+  { id: "window", name: "The window", verb: "Look out of the window", anchor: { x: 292, y: 62 }, promptAt: { x: 321, y: 2 }, radius: 20, bounds: { x: 280, y: 6, w: 82, h: 32 } },
+  { id: "hatch", name: "A tilted floor tile", verb: "Look at the tilted tile", anchor: { x: 230, y: 206 }, promptAt: { x: 230, y: 176 }, radius: 14, bounds: { x: 220, y: 190, w: 20, h: 12 } },
+];
+
+/** Solid furniture, as boxes at floor level. The cadet's feet cannot enter them. */
+export const solids: Rect[] = [
+  { x: 128, y: 44, w: 128, h: 30 }, // rig console
+  { x: 312, y: 62, w: 26, h: 12 }, // telescope legs
+  { x: 6, y: 60, w: 64, h: 66 }, // tape deck stand and shelf: nobody walks behind it
+  { x: 12, y: 140, w: 30, h: 56 }, // TRNR cabinet, its name marquee on top
+  { x: 340, y: 96, w: 34, h: 54 }, // TAR cabinet, its name marquee on top
+  { x: 180, y: 136, w: 18, h: 6 }, // cat
+  { x: 266, y: 180, w: 36, h: 16 }, // crate
+  { x: 350, y: 196, w: 20, h: 12 }, // plant
+  { x: 86, y: 70, w: 12, h: 6 }, // lamp base
+  BEANBAG_SOLID,
+  { x: 48, y: 150, w: 82, h: 56 }, // partner stage and its two cabinets
+];
+
+export const WALK_BOUNDS: Rect = { x: 10, y: 54, w: 364, h: 160 };
+
+/** The hatch under the tilted tile, where the cadet climbs down. */
+export const HATCH: Rect = { x: 222, y: 192, w: 16, h: 8 };
+
+/** The rig's big screen, the target of the zoom. */
+export const RIG_SCREEN: Rect = { x: 138, y: 8, w: 108, h: 30 };
+/** The corkboard, the target of the board zoom. */
+export const BOARD_RECT: Rect = { x: 20, y: 6, w: 64, h: 36 };
+/** The window with the Moon. Only this rectangle glitches. */
+export const WINDOW_RECT: Rect = { x: 280, y: 6, w: 82, h: 32 };
+/** The Moon in the window, relative to WINDOW_RECT: a 12 x 12 disc squared off by two side columns. */
+export const MOON_DISC: Rect[] = [
+  { x: 58, y: 6, w: 12, h: 12 },
+  { x: 57, y: 8, w: 1, h: 8 },
+  { x: 70, y: 8, w: 1, h: 8 },
+];
+/** Its two craters, same frame. */
+export const MOON_CRATERS: Rect[] = [
+  { x: 60, y: 9, w: 3, h: 2 },
+  { x: 65, y: 13, w: 2, h: 2 },
+];
+
+export const START_IN_ROOM = { x: 192, y: 92 };
+export const INTRO_FROM = { x: 192, y: 250 };
+export const INTRO_TO = { x: 192, y: 86 };
+
+// ---------------------------------------------------------------- the chamber
+
+export const chamberInteractables: Interactable[] = [
+  { id: "ladder", name: "Ladder up to the room", verb: "Climb back up", anchor: { x: 80, y: 50 }, promptAt: { x: 80, y: 2 }, radius: 18, bounds: { x: 70, y: 0, w: 20, h: 44 } },
+  { id: "log", name: "An old console", verb: "Read the console", anchor: { x: 128, y: 82 }, promptAt: { x: 132, y: 44 }, radius: 18, bounds: { x: 114, y: 48, w: 34, h: 30 } },
+  { id: "seam", name: "The unfinished wall", verb: "Touch the unfinished wall", anchor: { x: 28, y: 82 }, promptAt: { x: 24, y: 44 }, radius: 18, bounds: { x: 4, y: 40, w: 30, h: 50 } },
+];
+
+export const chamberSolids: Rect[] = [
+  { x: 114, y: 64, w: 36, h: 14 }, // console
+  { x: 70, y: 32, w: 20, h: 8 }, // ladder foot
+];
+
+export const CHAMBER_WALK: Rect = { x: 10, y: 40, w: 140, h: 62 };
+export const CHAMBER_START = { x: 80, y: 56 };
+
+export type GameMap = {
+  id: MapId;
+  w: number;
+  h: number;
+  interactables: Interactable[];
+  solids: Rect[];
+  walk: Rect;
+};
+
+export const maps: Record<MapId, GameMap> = {
+  room: { id: "room", w: ROOM_W, h: ROOM_H, interactables, solids, walk: WALK_BOUNDS },
+  chamber: { id: "chamber", w: CHAMBER_W, h: CHAMBER_H, interactables: chamberInteractables, solids: chamberSolids, walk: CHAMBER_WALK },
+};
+
+export function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** The cadet's feet box, shared by the engine and the layout tests. */
+export function feetBox(x: number, y: number): Rect {
+  return { x: x - 5, y: y - 4, w: 10, h: 4 };
+}
+
+// ---------------------------------------------------------------- moving the beanbag
+
+function feetFree(x: number, y: number, ignore: Rect[] = []): boolean {
+  const feet = feetBox(x, y);
+  const w = WALK_BOUNDS;
+  if (feet.x < w.x || feet.y < w.y || feet.x + feet.w > w.x + w.w || feet.y + feet.h > w.y + w.h) return false;
+  return !solids.some((solid) => !ignore.includes(solid) && overlaps(feet, solid));
+}
+
+/** A spot beside a solid where the cadet can stand: below first, then above, left, right. */
+function standingSpot(rect: Rect, ignore: Rect[]): { x: number; y: number } {
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  const candidates = [
+    { x: cx, y: rect.y + rect.h + 10 },
+    { x: cx, y: rect.y - 3 },
+    { x: rect.x - 8, y: cy + 3 },
+    { x: rect.x + rect.w + 8, y: cy + 3 },
+  ];
+  return candidates.find((c) => feetFree(c.x, c.y, ignore)) ?? candidates[0]!;
+}
+
+/** Can the beanbag slide by this offset: inside the walkable floor, clear of everything else, off the hatch? */
+export function canPlaceBeanbag(offset: BeanbagOffset): boolean {
+  const rect: Rect = { x: BEANBAG_SOLID.x, y: BEANBAG_SOLID.y, w: BEANBAG_SOLID.w, h: BEANBAG_SOLID.h };
+  rect.x = BEANBAG_SOLID_HOME.x + offset.dx;
+  rect.y = BEANBAG_SOLID_HOME.y + offset.dy;
+  const w = WALK_BOUNDS;
+  if (rect.x < w.x || rect.y < w.y || rect.x + rect.w > w.x + w.w || rect.y + rect.h > w.y + w.h) return false;
+  if (overlaps(rect, HATCH)) return false;
+  return !solids.some((solid) => solid !== BEANBAG_SOLID && solid !== HOLE_SOLID && overlaps(rect, solid));
+}
+
+/**
+ * Puts the beanbag back at home (offset null) or at a pushed offset. A pushed beanbag leaves its
+ * old footprint as a hole: solid, and something to look at.
+ */
+export function placeBeanbag(offset: BeanbagOffset | null) {
+  const dx = offset?.dx ?? 0;
+  const dy = offset?.dy ?? 0;
+  BEANBAG_SOLID.x = BEANBAG_SOLID_HOME.x + dx;
+  BEANBAG_SOLID.y = BEANBAG_SOLID_HOME.y + dy;
+  BEANBAG_ITEM.bounds = { x: 272 + dx, y: 124 + dy, w: 30, h: 24 };
+  BEANBAG_ITEM.promptAt = { x: 287 + dx, y: 112 + dy };
+  const spot = standingSpot(BEANBAG_SOLID, [BEANBAG_SOLID, HOLE_SOLID]);
+  BEANBAG_ITEM.anchor = spot;
+  const solidAt = solids.indexOf(HOLE_SOLID);
+  const itemAt = interactables.indexOf(HOLE_ITEM);
+  if (!offset) {
+    if (solidAt >= 0) solids.splice(solidAt, 1);
+    if (itemAt >= 0) interactables.splice(itemAt, 1);
+    return;
+  }
+  if (solidAt < 0) solids.push(HOLE_SOLID);
+  if (itemAt < 0) interactables.push(HOLE_ITEM);
+  HOLE_ITEM.anchor = standingSpot(HOLE_SOLID, [BEANBAG_SOLID, HOLE_SOLID]);
+}

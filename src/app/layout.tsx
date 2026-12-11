@@ -1,58 +1,32 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { DM_Mono, DM_Sans, Permanent_Marker } from "next/font/google";
+import { Permanent_Marker, Silkscreen, VT323 } from "next/font/google";
 import "./globals.css";
 
-const permanentMarker = Permanent_Marker({
-  weight: "400",
-  subsets: ["latin"],
-  variable: "--font-permanent-marker",
-  display: "swap",
-});
+const terminal = VT323({ weight: "400", subsets: ["latin"], variable: "--font-terminal", display: "swap" });
+const marker = Permanent_Marker({ weight: "400", subsets: ["latin"], variable: "--font-marker", display: "swap" });
+const pixel = Silkscreen({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-pixel", display: "swap" });
 
-const dmMono = DM_Mono({
-  weight: ["400", "500"],
-  subsets: ["latin"],
-  variable: "--font-dm-mono",
-  display: "swap",
-});
-
-const dmSans = DM_Sans({
-  weight: ["400", "500"],
-  subsets: ["latin"],
-  variable: "--font-dm-sans",
-  display: "swap",
-});
+const description =
+  "A small room, a quantum rig, and a mothership on the other end of the line. Tune in to The React Native Rewind and The Agentic Rewind.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://platformrewind.com"),
-  title: {
-    default: "Platform Rewind",
-    template: "%s · Platform Rewind",
-  },
-  description: "The publication behind The Agentic Rewind and The React Native Rewind.",
-  openGraph: {
-    title: "Platform Rewind",
-    description: "The publication behind The Agentic Rewind and The React Native Rewind.",
-    url: "https://platformrewind.com",
-    siteName: "Platform Rewind",
-    type: "website",
-  },
+  title: { default: "The Platform Rewind", template: "%s · The Platform Rewind" },
+  description,
+  openGraph: { title: "The Platform Rewind", description, url: "https://platformrewind.com", siteName: "The Platform Rewind", type: "website" },
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fef4e8" },
-    { media: "(prefers-color-scheme: dark)", color: "#14120f" },
-  ],
+  themeColor: "#05070a",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${permanentMarker.variable} ${dmMono.variable} ${dmSans.variable}`}
-    >
+    <html lang="en" className={`${terminal.variable} ${pixel.variable} ${marker.variable}`}>
       <body>{children}</body>
     </html>
   );
