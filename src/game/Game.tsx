@@ -9,6 +9,8 @@ import { CratePanel, DialogPanel, LogPanel, MachinePanel, SHARDS, PartnerPanel, 
 import { BOARD_RECT, maps, type InteractableId, type MapId } from "@/game/room";
 import { loadSprites } from "@/game/sprites";
 import { addShard, readGame, updateGame, useGame, useReducedMotion } from "@/game/store";
+import { QuickSignup } from "@/game/QuickSignup";
+import { hudSignupLabel, hudSignupState } from "@/game/quickSignup";
 import { TapeDeck } from "@/game/TapeDeck";
 import { Terminal } from "@/game/Terminal";
 
@@ -26,6 +28,13 @@ export function Game() {
   const [phase, setPhase] = useState<Phase>("boot");
   const [zoomKind, setZoomKind] = useState<"terminal" | "board">("terminal");
   const [panel, setPanel] = useState<Panel | null>(null);
+  /** The HUD's fast signup form. While it is open the room ignores the keyboard. */
+  const [quick, setQuick] = useState(false);
+  const openQuick = () => {
+    engineRef.current?.releaseInput();
+    setQuick(true);
+  };
+  const closeQuick = useCallback(() => setQuick(false), []);
   const [tape, setTape] = useState<string | null>(null);
   const [near, setNear] = useState<InteractableId | null>(null);
   const [seated, setSeated] = useState(false);
@@ -194,17 +203,23 @@ export function Game() {
       },
     });
     engineRef.current = engine;
-    // Dev and screenshot hook: window.__tprMoonGlitch() runs the Moon flicker now,
-    // window.__tprMoonGlitch(150) freezes it 150 ms in, window.__tprMoonGlitch(null) runs it live again.
-    // window.__tprPlayer() reports where the cadet stands, for the touch test runs.
-    const hooks = window as unknown as { __tprMoonGlitch?: (holdMs?: number | null) => void; __tprPlayer?: () => { x: number; y: number; facing: string }; __tprToScreen?: (x: number, y: number) => { x: number; y: number } };
-    hooks.__tprMoonGlitch = (holdMs) => engine.forceMoonGlitch(holdMs);
-    hooks.__tprToScreen = (x, y) => {
-      const at = engine.worldToCss(x, y);
-      const box = canvas.getBoundingClientRect();
-      return { x: box.left + at.x, y: box.top + at.y };
+    // Dev and test hooks, never in a production build:
+    // window.__tprMoonGlitch() runs the Moon flicker now, __tprMoonGlitch(150) freezes it 150 ms in,
+    // __tprMoonGlitch(null) runs it live again; __tprPlayer() and __tprToScreen(x, y) help the touch runs.
+    const hooks = window as unknown as {
+      __tprMoonGlitch?: (holdMs?: number | null) => void;
+      __tprPlayer?: () => { x: number; y: number; facing: string };
+      __tprToScreen?: (x: number, y: number) => { x: number; y: number };
     };
-    hooks.__tprPlayer = () => ({ x: Math.round(engine.player.x), y: Math.round(engine.player.y), facing: engine.player.facing });
+    if (process.env.NODE_ENV !== "production") {
+      hooks.__tprMoonGlitch = (holdMs) => engine.forceMoonGlitch(holdMs);
+      hooks.__tprToScreen = (x, y) => {
+        const at = engine.worldToCss(x, y);
+        const box = canvas.getBoundingClientRect();
+        return { x: box.left + at.x, y: box.top + at.y };
+      };
+      hooks.__tprPlayer = () => ({ x: Math.round(engine.player.x), y: Math.round(engine.player.y), facing: engine.player.facing });
+    }
     engine.promptEl = promptRef.current;
     engine.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const state = readGame();
@@ -255,9 +270,11 @@ export function Game() {
       alive = false;
       cancelAnimationFrame(frame);
       engine.stop();
-      delete hooks.__tprMoonGlitch;
-      delete hooks.__tprPlayer;
-      delete hooks.__tprToScreen;
+      if (process.env.NODE_ENV !== "production") {
+        delete hooks.__tprMoonGlitch;
+        delete hooks.__tprPlayer;
+        delete hooks.__tprToScreen;
+      }
       engineRef.current = null;
     };
   }, [interact]);
@@ -275,6 +292,15 @@ export function Game() {
   // Keyboard: walking in the room, Esc to close a panel.
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
+      if (quick) {
+        // Typing in the signup form never reaches the cadet.
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          closeQuick();
+        }
+        return;
+      }
       const engine = engineRef.current;
       if (!engine) return;
       if (panel) {
@@ -298,7 +324,7 @@ export function Game() {
       window.removeEventListener("keydown", down, true);
       window.removeEventListener("keyup", up);
     };
-  }, [panel, phase, closePanel]);
+  }, [panel, phase, closePanel, quick, closeQuick]);
 
   const onCanvasPointer = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -321,6 +347,14 @@ export function Game() {
   const verb = nearItem?.id === "hatch" && hatchOpen ? "Climb down the hatch" : nearItem?.id === "beanbag" && seated ? "Stand up" : nearItem?.verb;
   const inRoom = phase === "room" && !panel;
   const shardName = toast?.kind === "shard" ? SHARDS.find((shard) => shard.n === toast.n)?.name : null;
+
+  const signupState = hudSignupState(game);
+  const subscribeButton = (
+    <button type="button" className={`hud-subscribe is-${signupState}`} onClick={openQuick} aria-haspopup="dialog">
+      {signupState === "subscribed" && <span aria-hidden="true">✓ </span>}
+      {hudSignupLabel(signupState)}
+    </button>
+  );
 
   return (
     <main className={`game phase-${phase} map-${mapId}`}>
@@ -347,11 +381,19 @@ export function Game() {
                 <span key={shard.n} className={game.shards.includes(shard.n) ? "is-held" : ""} />
               ))}
             </span>
-            {game.shards.length} of 6 shards
+            <span className="hud-count-long">{game.shards.length} of 6 shards</span>
+            <span className="hud-count-short" aria-hidden="true">
+              {game.shards.length}/6
+            </span>
             {game.foundLog && <span className="hud-log">+ LOG 000</span>}
           </p>
+          {subscribeButton}
         </header>
       )}
+
+      {(phase === "intro" || phase === "zoom-in") && <div className="hud hud-bare">{subscribeButton}</div>}
+
+      {quick && <QuickSignup onClose={closeQuick} />}
 
       {phase === "room" && (
         <p className="hud-help" aria-hidden="true">

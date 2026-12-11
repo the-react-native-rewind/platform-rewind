@@ -187,6 +187,13 @@ export class Engine {
     }
   }
 
+  /** Lets go of every held key, the d-pad and any tap-walk (a form opened on top of the room). */
+  releaseInput() {
+    this.keys.clear();
+    this.pad = { dx: 0, dy: 0 };
+    this.target = null;
+  }
+
   /** Moves the cadet to another map: down the hatch, or back up the ladder. */
   setMap(id: MapId) {
     this.map = maps[id];

@@ -3,16 +3,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { signup, talk } from "@/game/api";
 import { GlyphRain } from "@/game/GlyphRain";
+import { NEWSLETTER_OPTIONS } from "@/game/quickSignup";
 import { addShard, readGame, updateGame, type ChatLine } from "@/game/store";
 import { WELCOME, WELCOME_BACK, WELCOME_LINKED } from "@/lib/mothership/welcome";
 
 type Kind = "system" | "ship" | "cadet" | "status" | "error";
 type Entry = { id: number; kind: Kind; text: string; shown: number; live?: boolean };
 
-const LISTS = [
-  { id: "react-native", name: "The React Native Rewind", line: "Weekly React Native news that doesn't suck." },
-  { id: "agentic", name: "The Agentic Rewind", line: "AI tools tested, so you only hear what ships." },
-] as const;
+const LISTS = NEWSLETTER_OPTIONS;
 
 const CHARS_PER_TICK = 2;
 let nextId = 1;

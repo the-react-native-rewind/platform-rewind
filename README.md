@@ -10,6 +10,14 @@ come back. The plan, the lore and the model choice are in [PLAN.md](PLAN.md). Th
 - `src/game/`: the canvas engine (`engine.ts`), every sprite drawn in code (`art.ts`, `font.ts`),
   the room map (`room.ts`), the terminal (`Terminal.tsx`), the panels (`Panels.tsx`) and the
   localStorage save (`store.ts`).
+- Fast signup: a lime "Subscribe" button sits at the right of the top HUD (also during the intro).
+  It opens `QuickSignup.tsx`: email, the same two newsletter boxes and defaults as the terminal,
+  inline validation (`quickSignup.ts`), then the "check your inbox" confirmation. It posts to the
+  same `/api/subscribe` (honeypot, rate limit and double opt-in unchanged) and awards no shard.
+  While it is open the game ignores WASD, arrows, space and Enter; Escape or the backdrop closes
+  it. Readers already on a list see a quiet "Newsletters" button, on both a "✓ Subscribed" pill.
+- Test hooks: `window.__tprMoonGlitch`, `window.__tprPlayer` and `window.__tprToScreen` exist only
+  in development (`NODE_ENV !== "production"`). Production builds and Vercel previews do not have them.
 - `src/app/api/mothership`: the chat. Streams from Vercel AI Gateway, or from the scripted
   fallback in `src/lib/mothership/fallback.ts` when no model is configured. Lore and guardrails are
   in `src/lib/mothership/lore.ts`.
@@ -19,7 +27,7 @@ come back. The plan, the lore and the model choice are in [PLAN.md](PLAN.md). Th
   (70%) it is the Moon flicker: the Moon keeps its exact shape but turns green, and one or two small
   eyes open on it and glance around (out at the sky, then down into the room, then half shut), in two
   or three hard flashes (55-75 ms, then 85-115 ms, then 50-70 ms on 65% of runs, with 30-55 ms gaps;
-  370 ms at most). Otherwise it is a tear, a frame skip or a "render error". `window.__tprMoonGlitch()` runs the flicker now,
+  370 ms at most). Otherwise it is a tear, a frame skip or a "render error". `window.__tprMoonGlitch()` (dev only) runs the flicker now,
   `__tprMoonGlitch(150)` freezes it 150 ms in for a screenshot, `__tprMoonGlitch(null)` lets it run. With reduced motion all of it is static.
   The room is drawn at the largest whole-number scale that leaves `VOID_PAD` (12 px) of void around
   it, and a few pixels of wall panels, floorboards and a doorway frame are "half rendered" just past
