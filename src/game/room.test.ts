@@ -107,7 +107,16 @@ describe("the beanbag and the hole", () => {
     expect(maps.room.solids.filter((solid) => solid === HOLE_SOLID)).toHaveLength(0);
     expect(maps.room.interactables.filter((item) => item === HOLE_ITEM)).toHaveLength(0);
     expect(BEANBAG_SOLID.x).toBe(274);
-    expect(BEANBAG_SOLID.y).toBe(128);
+    expect(BEANBAG_SOLID.y).toBe(124);
+  });
+
+  it("can be walked into from the side anywhere level with the artwork, not only at its base", () => {
+    placeBeanbag(null);
+    // the artwork spans y 124..144; a cadet whose feet are level with it must touch it from the side
+    for (let y = 127; y <= 145; y++) {
+      expect(overlaps(feetBox(BEANBAG_SOLID.x - 4, y), BEANBAG_SOLID)).toBe(true);
+      expect(overlaps(feetBox(BEANBAG_SOLID.x + BEANBAG_SOLID.w + 4, y), BEANBAG_SOLID)).toBe(true);
+    }
   });
 
   it("refuses a shove that would leave the floor", () => {
@@ -116,7 +125,7 @@ describe("the beanbag and the hole", () => {
   });
 });
 
-describe("the Moon's alien flicker", () => {
+describe("the Moon flicker (green Moon, one or two eyes)", () => {
   // A cheap seeded generator, so the sweep is the same every run.
   const seeded = (seed: number) => () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -155,5 +164,16 @@ describe("the Moon's alien flicker", () => {
       expect(activeFlash(g.flashes ?? [], g.flashes?.[1]?.[0] ?? 0)).toBe(1);
     }
     expect(seen).toBeGreaterThan(100);
+  });
+
+  it("opens one or two eyes, and both counts happen", () => {
+    const counts = new Set<number>();
+    for (let seed = 1; seed < 200; seed++) {
+      const g = nextWindowGlitch(0, seeded(seed));
+      if (g.kind !== "alien") continue;
+      expect([1, 2]).toContain(g.eyes);
+      counts.add(g.eyes ?? 0);
+    }
+    expect([...counts].sort()).toEqual([1, 2]);
   });
 });

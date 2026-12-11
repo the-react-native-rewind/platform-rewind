@@ -1,5 +1,5 @@
 import { drawText, textWidth } from "@/game/font";
-import { FLOOR_TOP, ROOM_H, ROOM_W } from "@/game/room";
+import { FLOOR_TOP, MOON_CRATERS, MOON_DISC, ROOM_H, ROOM_W } from "@/game/room";
 
 /**
  * Every sprite in the room, drawn in code from rectangles at native resolution.
@@ -335,11 +335,8 @@ export function drawWindow(ctx: Ctx, t: number) {
     if (on) px(ctx, sx, sy, i % 5 === 0 ? C.star : "#7f8bb3");
   }
   // The Moon, and the ship parked behind it.
-  r(ctx, x + 58, y + 6, 12, 12, C.moon);
-  r(ctx, x + 57, y + 8, 1, 8, C.moon);
-  r(ctx, x + 70, y + 8, 1, 8, C.moon);
-  r(ctx, x + 60, y + 9, 3, 2, C.moonLo);
-  r(ctx, x + 65, y + 13, 2, 2, C.moonLo);
+  for (const m of MOON_DISC) r(ctx, x + m.x, y + m.y, m.w, m.h, C.moon);
+  for (const m of MOON_CRATERS) r(ctx, x + m.x, y + m.y, m.w, m.h, C.moonLo);
   const bob = Math.round(Math.sin(t * 1.2));
   r(ctx, x + 66, y + 4 + bob, 12, 2, "#2a3550");
   r(ctx, x + 69, y + 2 + bob, 6, 2, "#3a4870");
@@ -733,6 +730,52 @@ export function drawBeanbagFront(ctx: Ctx, x = 274, y = 124) {
 }
 
 /** The cadet sitting: knees up, hands on them, a little lower than standing. (fx, fy) is the seat. */
+/**
+ * The push pose, side on: the body leans into the push, both arms straight out in front, the back
+ * leg braced far behind and the front leg bent. The legs shuffle slowly, two frames, as if straining.
+ */
+export function drawCadetPushing(ctx: Ctx, fx: number, fy: number, dir: 1 | -1, step: number) {
+  const x = Math.round(fx);
+  const y = Math.round(fy);
+  const shuffle = Math.floor(step / 2) % 2;
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillRect(x - 7, y - 1, 14, 2);
+  const lean = dir; // body one pixel forward, head two
+  const parts: Part[] = [
+    // back leg, braced behind; front leg under the body
+    [x - 1 - dir * (4 + shuffle), y - 4, 3, 3, C.pants],
+    [x - 1 + dir * (1 + (1 - shuffle)), y - 5, 3, 4, C.pants],
+    // body, leaning
+    [x - 5 + lean, y - 11, 10, 7, C.hoodie],
+    // both arms out in front, one above the other
+    [dir === 1 ? x + 4 : x - 9, y - 10, 6, 2, C.hoodieLo],
+    [dir === 1 ? x + 4 : x - 9, y - 7, 6, 2, C.hoodie],
+    // head, further forward and a little lower
+    [x - 6 + lean * 2, y - 20, 12, 10, C.skin],
+  ];
+  ctx.fillStyle = C.ink;
+  for (const [px0, py0, w, h] of parts) ctx.fillRect(px0 - 1, py0 - 1, w + 2, h + 2);
+  for (const [px0, py0, w, h, color] of parts) r(ctx, px0, py0, w, h, color);
+  // Shoes: the back one flat on its toe, the front one planted.
+  r(ctx, x - 1 - dir * (4 + shuffle), y - 2, 3, 1, C.shoe);
+  r(ctx, x - 1 + dir * (1 + (1 - shuffle)) + (dir === 1 ? 0 : -1), y - 2, 4, 1, C.shoe);
+  // Hands: two skin pixels at the end of the arms.
+  const hx = dir === 1 ? x + 10 : x - 10;
+  px(ctx, hx, y - 10, C.skin);
+  px(ctx, hx, y - 7, C.skin);
+  r(ctx, x - 5 + lean, y - 5, 10, 1, C.hoodieLo);
+  // Hair and a squinting, effortful face.
+  const hx0 = x + lean * 2;
+  const hy = y - 20;
+  const back = dir === 1 ? hx0 - 6 : hx0 + 2;
+  r(ctx, hx0 - 6, hy, 12, 4, C.hair);
+  r(ctx, back, hy + 4, 4, 5, C.hair);
+  r(ctx, back + (dir === 1 ? 1 : 0), hy + 1, 4, 1, C.hairHi);
+  const eyeX = hx0 + dir * 2 - (dir === 1 ? 0 : 1);
+  r(ctx, eyeX, hy + 6, 2, 1, C.ink);
+  r(ctx, eyeX + dir * -1, hy + 8, 2, 1, C.blush);
+}
+
 export function drawCadetSeated(ctx: Ctx, fx: number, fy: number) {
   const x = Math.round(fx);
   const y = Math.round(fy) + 2;
@@ -839,7 +882,11 @@ export type Facing = "up" | "down" | "left" | "right";
 type Part = [number, number, number, number, string];
 
 /** The cadet: big head, orange hoodie. Drawn with a 1 px ink outline so it reads on any floor. */
-export function drawCadet(ctx: Ctx, fx: number, fy: number, facing: Facing, step: number, moving: boolean) {
+export function drawCadet(ctx: Ctx, fx: number, fy: number, facing: Facing, step: number, moving: boolean, pushing = false) {
+  if (pushing && (facing === "left" || facing === "right")) {
+    drawCadetPushing(ctx, fx, fy, facing === "left" ? -1 : 1, step);
+    return;
+  }
   const x = Math.round(fx);
   const y = Math.round(fy);
   const phase = moving ? Math.floor(step) % 4 : 0;

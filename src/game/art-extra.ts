@@ -208,60 +208,106 @@ export function drawChamber(ctx: Ctx, t: number, near: string | null, read: bool
 
 
 /** Colours that are in no palette of the room. They cycle through the rings of the hole. */
-const MAGIC = ["#ff3fb4", "#a33cff", "#3c6bff", "#18d8ff", "#2dffb0", "#c6ff3a", "#ffd23c", "#ff7a3c"];
+/** The portal's neon blues, darkest to brightest. */
+const PORTAL = ["#060a1f", "#0b1a4a", "#1238a8", "#1f6bff", "#2fd8ff", "#9ff4ff"];
 
 /**
- * A hole in the floor, glowing with shifting colours: stepped rings whose palette index rolls with
- * time, a few sparks rising out of it and a faint coloured light on the boards around. With reduced
- * motion the colours hold still.
+ * The hole the beanbag was hiding: a portal in the floor. A dark well with neon-blue arms swirling
+ * round it, a bright eye at the centre, sparks rising out and a stepped blue glow on the boards.
+ * Every pixel is hard-edged; the swirl moves by whole palette steps. Still with reduced motion.
  */
 export function drawHole(ctx: Ctx, t: number, still: boolean) {
   const { x, y, w, h } = HOLE_RECT;
   const cx = x + w / 2;
   const cy = y + h / 2;
-  const phase = still ? 0 : Math.floor(t * 8);
-  // Light on the floor around it, tinted by the colour at the rim, breathing in steps.
-  const rim = MAGIC[phase % MAGIC.length] ?? "#ff3fb4";
-  const breath = still ? 0 : (Math.floor(t * 4) % 3) * 0.04;
-  ctx.fillStyle = rim;
-  ctx.globalAlpha = 0.14 + breath;
-  ctx.fillRect(x - 5, y - 3, w + 10, h + 6);
-  ctx.globalAlpha = 0.1 + breath;
-  ctx.fillRect(x - 9, y - 1, w + 18, h + 2);
-  ctx.globalAlpha = 0.06 + breath / 2;
-  ctx.fillRect(x - 13, y + 1, w + 26, h - 2);
-  ctx.globalAlpha = 1;
-  // Broken floor edge, then the dark lip.
-  r(ctx, x - 1, y, w + 2, h, "#120c09");
-  r(ctx, x, y - 1, w, 1, "#120c09");
-  r(ctx, x, y + h, w, 1, "#120c09");
-  px(ctx, x - 1, y + 2, "#47352b");
-  px(ctx, x + w, y + h - 3, "#47352b");
-  // Rings: an ellipse drawn as stepped rows, outside in.
-  const rows = h;
-  for (let ry = 0; ry < rows; ry++) {
-    const dy = (ry + 0.5 - rows / 2) / (rows / 2);
-    const half = Math.sqrt(Math.max(0, 1 - dy * dy)) * (w / 2);
-    for (let rx = -Math.floor(half); rx < Math.ceil(half); rx++) {
-      const d = Math.hypot(rx / (w / 2), dy);
-      const ring = Math.floor(d * 5);
-      const wobble = still ? 0 : Math.floor(Math.sin(t * 2 + rx * 0.4 + ry * 0.5) * 0.8 + 0.8);
-      const colour = d > 0.82 ? "#1d1233" : MAGIC[(ring + phase + wobble) % MAGIC.length];
-      px(ctx, Math.round(cx + rx), y + ry, colour ?? "#ff3fb4");
+  const time = still ? 0 : t;
+  // Stepped glow on the floor: three dithered rings of blue, densest at the rim.
+  for (let ry = -6; ry < h + 6; ry++) {
+    for (let rx = -10; rx < w + 10; rx++) {
+      const nx = (rx + 0.5 - w / 2) / (w / 2 + 9);
+      const ny = (ry + 0.5 - h / 2) / (h / 2 + 5);
+      const d = Math.hypot(nx, ny);
+      if (d > 1 || d < 0.55) continue;
+      const pulse = still ? 0 : (Math.floor(time * 3) % 3) * 0.04;
+      if (bayer(x + rx, y + ry) < (1 - d) * 0.9 + pulse) {
+        ctx.fillStyle = d < 0.75 ? "#1f6bff" : "#123a8f";
+        ctx.globalAlpha = d < 0.75 ? 0.55 : 0.4;
+        ctx.fillRect(x + rx, y + ry, 1, 1);
+      }
     }
   }
-  // Bright core.
+  ctx.globalAlpha = 1;
+  // Broken floor edge, then the dark lip.
+  r(ctx, x - 1, y, w + 2, h, "#05060f");
+  r(ctx, x, y - 1, w, 1, "#05060f");
+  r(ctx, x, y + h, w, 1, "#05060f");
+  px(ctx, x - 1, y + 2, "#47352b");
+  px(ctx, x + w, y + h - 3, "#47352b");
+  // The well: a stepped ellipse. Three spiral arms of neon blue turn round the centre.
+  const spin = Math.floor(time * 10) / 10;
+  for (let ry = 0; ry < h; ry++) {
+    const dy = (ry + 0.5 - h / 2) / (h / 2);
+    const half = Math.sqrt(Math.max(0, 1 - dy * dy)) * (w / 2);
+    for (let rx = -Math.floor(half); rx < Math.ceil(half); rx++) {
+      const nx = (rx + 0.5) / (w / 2);
+      const d = Math.hypot(nx, dy);
+      const angle = Math.atan2(dy, nx);
+      if (d > 0.88) {
+        px(ctx, Math.round(cx + rx), y + ry, "#0b1a4a");
+        continue;
+      }
+      // Arms: a spiral band, brighter towards the middle; the rest stays a deep dark blue.
+      const arm = Math.sin(angle * 3 + d * 9 - spin * 4);
+      let level = d < 0.18 ? 5 : arm > 0.55 ? (d < 0.45 ? 4 : 3) : arm > 0.1 ? 2 : d < 0.4 ? 1 : 0;
+      if (level === 2 && bayer(x + rx, y + ry) > 0.5) level = 1;
+      px(ctx, Math.round(cx + rx), y + ry, PORTAL[level] ?? "#060a1f");
+    }
+  }
+  // The eye of it.
   px(ctx, Math.round(cx), Math.round(cy), "#ffffff");
-  px(ctx, Math.round(cx) + 1, Math.round(cy), MAGIC[(phase + 3) % MAGIC.length] ?? "#fff");
-  // Sparks drifting up out of it.
+  px(ctx, Math.round(cx) - 1, Math.round(cy), "#9ff4ff");
+  // Sparkles: a few twinkle inside the well, a few rise out of it and fade in steps.
+  for (let i = 0; i < 5; i++) {
+    const on = still ? i % 2 === 0 : Math.floor(time * 6 + i * 1.7) % 3 === 0;
+    if (!on) continue;
+    const sx = Math.round(cx + Math.sin(i * 2.1) * (w / 2 - 4));
+    const sy = Math.round(cy + Math.cos(i * 1.3) * (h / 2 - 3));
+    px(ctx, sx, sy, "#ffffff");
+  }
   if (!still) {
-    for (let i = 0; i < 10; i++) {
-      const life = (t * 0.9 + i * 0.29) % 1;
-      const sx = Math.round(cx + Math.sin(i * 2.3 + Math.floor(t * 0.9 + i * 0.29)) * (w / 2 - 3));
-      const sy = Math.round(cy - life * 20);
-      ctx.globalAlpha = 1 - life;
-      px(ctx, sx, sy, MAGIC[(i + phase) % MAGIC.length] ?? "#fff");
+    for (let i = 0; i < 8; i++) {
+      const life = (time * 0.8 + i * 0.37) % 1;
+      const sx = Math.round(cx + Math.sin(i * 2.3 + Math.floor(time * 0.8 + i * 0.37)) * (w / 2 - 3));
+      const sy = Math.round(cy - 2 - life * 18);
+      ctx.globalAlpha = life < 0.5 ? 1 : life < 0.8 ? 0.6 : 0.3;
+      px(ctx, sx, sy, i % 3 === 0 ? "#ffffff" : i % 2 ? "#2fd8ff" : "#1f6bff");
     }
     ctx.globalAlpha = 1;
   }
+}
+
+/**
+ * Lights off, beanbag still in place: a faint neon-blue light leaks out from under it, a hint of
+ * what it hides. Dithered, hard-edged, breathing in steps.
+ */
+export function drawPortalLeak(ctx: Ctx, bagX: number, bagY: number, t: number, still: boolean) {
+  const cx = bagX + 13;
+  const base = bagY + 19;
+  const pulse = still ? 0.06 : (Math.floor(t * 2.5) % 4) * 0.05;
+  for (let ry = -6; ry <= 4; ry++) {
+    for (let rx = -19; rx <= 19; rx++) {
+      const px0 = cx + rx;
+      const py0 = base + ry;
+      // Only on the floor around it, never over the beanbag itself.
+      if (px0 >= bagX && px0 < bagX + 26 && py0 < bagY + 20) continue;
+      const d = Math.hypot(rx / 19, ry / 5);
+      if (d > 1) continue;
+      if (bayer(px0, py0) < (1 - d) * 0.8 + pulse) {
+        ctx.fillStyle = d < 0.6 ? "#2fd8ff" : "#1f6bff";
+        ctx.globalAlpha = d < 0.6 ? 0.75 : 0.5;
+        ctx.fillRect(px0, py0, 1, 1);
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
 }

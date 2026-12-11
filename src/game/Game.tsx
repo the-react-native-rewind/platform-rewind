@@ -196,8 +196,15 @@ export function Game() {
     engineRef.current = engine;
     // Dev and screenshot hook: window.__tprMoonGlitch() runs the Moon flicker now,
     // window.__tprMoonGlitch(150) freezes it 150 ms in, window.__tprMoonGlitch(null) runs it live again.
-    const hooks = window as unknown as { __tprMoonGlitch?: (holdMs?: number | null) => void };
+    // window.__tprPlayer() reports where the cadet stands, for the touch test runs.
+    const hooks = window as unknown as { __tprMoonGlitch?: (holdMs?: number | null) => void; __tprPlayer?: () => { x: number; y: number; facing: string }; __tprToScreen?: (x: number, y: number) => { x: number; y: number } };
     hooks.__tprMoonGlitch = (holdMs) => engine.forceMoonGlitch(holdMs);
+    hooks.__tprToScreen = (x, y) => {
+      const at = engine.worldToCss(x, y);
+      const box = canvas.getBoundingClientRect();
+      return { x: box.left + at.x, y: box.top + at.y };
+    };
+    hooks.__tprPlayer = () => ({ x: Math.round(engine.player.x), y: Math.round(engine.player.y), facing: engine.player.facing });
     engine.promptEl = promptRef.current;
     engine.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const state = readGame();
@@ -249,6 +256,8 @@ export function Game() {
       cancelAnimationFrame(frame);
       engine.stop();
       delete hooks.__tprMoonGlitch;
+      delete hooks.__tprPlayer;
+      delete hooks.__tprToScreen;
       engineRef.current = null;
     };
   }, [interact]);

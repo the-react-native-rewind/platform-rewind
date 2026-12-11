@@ -64,7 +64,12 @@ export const BEANBAG_PUSH: Record<"left" | "right" | "up" | "down", BeanbagOffse
 /** The hole the beanbag was hiding. Solid once revealed: nobody walks into it. */
 export const HOLE_RECT: Rect = { x: 276, y: 129, w: 22, h: 12 };
 
-export const BEANBAG_SOLID: Rect = { x: 274, y: 128, w: 26, h: 12 };
+/**
+ * The beanbag's footprint. It covers most of the artwork's height so that walking into its side
+ * from anywhere level with it makes contact (a thin strip let the cadet slip past behind it).
+ */
+export const BEANBAG_SOLID: Rect = { x: 274, y: 124, w: 26, h: 18 };
+const BEANBAG_SOLID_HOME = { x: 274, y: 124 };
 export const BEANBAG_ITEM: Interactable = {
   id: "beanbag",
   name: "The purple beanbag",
@@ -129,6 +134,17 @@ export const RIG_SCREEN: Rect = { x: 138, y: 8, w: 108, h: 30 };
 export const BOARD_RECT: Rect = { x: 20, y: 6, w: 64, h: 36 };
 /** The window with the Moon. Only this rectangle glitches. */
 export const WINDOW_RECT: Rect = { x: 280, y: 6, w: 82, h: 32 };
+/** The Moon in the window, relative to WINDOW_RECT: a 12 x 12 disc squared off by two side columns. */
+export const MOON_DISC: Rect[] = [
+  { x: 58, y: 6, w: 12, h: 12 },
+  { x: 57, y: 8, w: 1, h: 8 },
+  { x: 70, y: 8, w: 1, h: 8 },
+];
+/** Its two craters, same frame. */
+export const MOON_CRATERS: Rect[] = [
+  { x: 60, y: 9, w: 3, h: 2 },
+  { x: 65, y: 13, w: 2, h: 2 },
+];
 
 export const START_IN_ROOM = { x: 192, y: 92 };
 export const INTRO_FROM = { x: 192, y: 250 };
@@ -198,8 +214,8 @@ function standingSpot(rect: Rect, ignore: Rect[]): { x: number; y: number } {
 /** Can the beanbag slide by this offset: inside the walkable floor, clear of everything else, off the hatch? */
 export function canPlaceBeanbag(offset: BeanbagOffset): boolean {
   const rect: Rect = { x: BEANBAG_SOLID.x, y: BEANBAG_SOLID.y, w: BEANBAG_SOLID.w, h: BEANBAG_SOLID.h };
-  rect.x = 274 + offset.dx;
-  rect.y = 128 + offset.dy;
+  rect.x = BEANBAG_SOLID_HOME.x + offset.dx;
+  rect.y = BEANBAG_SOLID_HOME.y + offset.dy;
   const w = WALK_BOUNDS;
   if (rect.x < w.x || rect.y < w.y || rect.x + rect.w > w.x + w.w || rect.y + rect.h > w.y + w.h) return false;
   if (overlaps(rect, HATCH)) return false;
@@ -213,8 +229,8 @@ export function canPlaceBeanbag(offset: BeanbagOffset): boolean {
 export function placeBeanbag(offset: BeanbagOffset | null) {
   const dx = offset?.dx ?? 0;
   const dy = offset?.dy ?? 0;
-  BEANBAG_SOLID.x = 274 + dx;
-  BEANBAG_SOLID.y = 128 + dy;
+  BEANBAG_SOLID.x = BEANBAG_SOLID_HOME.x + dx;
+  BEANBAG_SOLID.y = BEANBAG_SOLID_HOME.y + dy;
   BEANBAG_ITEM.bounds = { x: 272 + dx, y: 124 + dy, w: 30, h: 24 };
   BEANBAG_ITEM.promptAt = { x: 287 + dx, y: 112 + dy };
   const spot = standingSpot(BEANBAG_SOLID, [BEANBAG_SOLID, HOLE_SOLID]);

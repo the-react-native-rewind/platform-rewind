@@ -19,7 +19,7 @@ import {
   drawWindow,
   type Facing,
 } from "@/game/art";
-import { drawChamber, drawHatch, drawHole, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
+import { drawChamber, drawHatch, drawHole, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
 import {
   BEANBAG_HOME,
   BEANBAG_PUSH,
@@ -50,6 +50,7 @@ import {
   drawWindowGlitch,
   nextTear,
   alienFlashes,
+  moonlightLayer,
   nextWindowGlitch,
   spawnDrifter,
   type Drifter,
@@ -79,9 +80,9 @@ const ZOOM_MS = 1500;
 const HATCH_MS = 650;
 const DRIFTERS = 90;
 /** How long to lean on the beanbag before it gives. */
-const PUSH_SECONDS = 1.2;
+const PUSH_SECONDS = 1;
 /** How far it creeps (native px) while you lean on it, before the slide. */
-const CREEP_PX = 4;
+const CREEP_PX = 6;
 const SLIDE_MS = 520;
 const SIT_MS = 320;
 
@@ -299,8 +300,14 @@ export class Engine {
     const sec = performance.now() / 1000;
     // Frozen frames use the middle of every range, so screenshots are repeatable.
     const flashes = alienFlashes(typeof holdMs === "number" ? () => 0.5 : Math.random);
-    this.windowGlitch = { kind: "alien", start: sec, duration: (flashes[flashes.length - 1]?.[1] ?? 0) / 1000, flashes };
+    const eyes = typeof holdMs === "number" || Math.random() < 0.6 ? 2 : 1;
+    this.windowGlitch = { kind: "alien", start: sec, duration: (flashes[flashes.length - 1]?.[1] ?? 0) / 1000, flashes, eyes };
     this.glitchHold = typeof holdMs === "number" ? holdMs : null;
+  }
+
+  /** Leaning into the beanbag right now: the cadet switches to the push pose. */
+  private get pushing(): boolean {
+    return this.seat.state === "off" && ((this.push.dir !== "" && this.push.t > 0.05) || this.bagSlide !== null);
   }
 
   /** Whether the hole under the beanbag has been revealed. */
@@ -374,6 +381,13 @@ export class Engine {
 
   interactNear() {
     if (this.mode === "room" && this.near) this.events.onInteract(this.near);
+  }
+
+  /** A map point in CSS pixels relative to the canvas (the inverse of tap), for test runs. */
+  worldToCss(wx: number, wy: number): { x: number; y: number } {
+    const dpr = this.canvas.width / Math.max(1, this.canvas.clientWidth);
+    const { ox, oy, zoom } = this.offset(this.view);
+    return { x: (wx * zoom + ox) / dpr, y: (wy * zoom + oy) / dpr };
   }
 
   /** A tap or click on the canvas, in CSS pixels relative to the canvas. */
@@ -518,12 +532,16 @@ export class Engine {
         const moved = Math.hypot(p.x - beforeX, p.y - beforeY);
         p.moving = moved > 0.01;
         p.step += dt * 9;
-        if (!p.moving && this.target && !this.target.then) this.target = null;
       } else if (this.seat.state === "off") {
         p.moving = false;
       }
 
-      this.updatePush(dt, now, keyDx, keyDy);
+      // Pushing counts any walking into the beanbag: keys, the d-pad, or a tap past it. A tap that
+      // is on its way to sit on it does not push.
+      const toSit = this.target?.then === "beanbag";
+      this.updatePush(dt, now, toSit ? keyDx : dx, toSit ? keyDy : dy);
+      // A tap-walk that runs into something stops, unless it is leaning on the beanbag.
+      if (len > 0 && !p.moving && this.target && !this.target.then && !this.push.dir) this.target = null;
 
       let best: InteractableId | null = null;
       let bestDist = Infinity;
@@ -719,8 +737,21 @@ export class Engine {
     sprites.sort((a, b) => a.y - b.y);
     for (const sprite of sprites) sprite.draw();
     if (!this.lampOn) {
+      // The room dims, but not the window: the Moon is the light now.
+      const win = WINDOW_RECT;
       g.fillStyle = "rgba(3, 5, 14, 0.42)";
-      g.fillRect(0, 0, this.map.w, this.map.h);
+      g.fillRect(0, 0, this.map.w, win.y);
+      g.fillRect(0, win.y + win.h, this.map.w, this.map.h - win.y - win.h);
+      g.fillRect(0, win.y, win.x, win.h);
+      g.fillRect(win.x + win.w, win.y, this.map.w - win.x - win.w, win.h);
+      g.globalCompositeOperation = "lighter";
+      g.drawImage(moonlightLayer(this.map.w, this.map.h), 0, 0);
+      g.globalCompositeOperation = "source-over";
+      // A hint of the portal: blue light leaking from under the beanbag before it is moved.
+      if (!this.bag && !this.bagSlide) {
+        const bag = this.bagArt();
+        drawPortalLeak(g, bag.x, bag.y, t, this.reducedMotion);
+      }
     }
   }
 
@@ -730,7 +761,7 @@ export class Engine {
     const lower = sat ? 2 : 0;
     if (!drawSprite(g, this.sprites, "cadet", p.x, p.y + lower, { facing: sat ? "down" : p.facing, moving: p.moving, step: p.step })) {
       if (sat) drawCadetSeated(g, p.x, p.y);
-      else drawCadet(g, p.x, p.y, p.facing, p.step, p.moving);
+      else drawCadet(g, p.x, p.y, p.facing, p.step, p.moving, this.pushing);
     }
   }
 

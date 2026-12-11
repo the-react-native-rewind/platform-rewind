@@ -1,5 +1,5 @@
 import { drawText } from "@/game/font";
-import { VOID_PAD, type Rect } from "@/game/room";
+import { FLOOR_TOP, MOON_CRATERS, MOON_DISC, VOID_PAD, WINDOW_RECT, type Rect } from "@/game/room";
 
 /**
  * The simulation around the room. The room is a chunk of a bigger render that was never finished:
@@ -335,14 +335,16 @@ export type WindowGlitch = {
   duration: number;
   /** For "alien": the on-windows in ms from the start, [from, to). Everything else is the normal Moon. */
   flashes?: [number, number][];
+  /** For "alien": how many eyes open on the Moon, one or two. */
+  eyes?: 1 | 2;
 };
 
 const OTHER_KINDS: WindowGlitch["kind"][] = ["tear", "skip", "error"];
 
 /**
- * The Moon flicker: the Moon snaps to green and the alien from The React Native Rewind's UFO logo
- * shows through it, red eye and all. Two or three hard flashes with tiny gaps, all well under a
- * second. Values in ms.
+ * The Moon flicker: the Moon keeps its exact shape but snaps to green, and one or two small eyes
+ * open on it, glance around and shut again. Two or three hard flashes with tiny gaps, all well under
+ * a second. Values in ms.
  */
 export const ALIEN_FLICKER = {
   first: [55, 75],
@@ -351,7 +353,9 @@ export const ALIEN_FLICKER = {
   last: [50, 70],
   /** Chance of the third flash. */
   third: 0.65,
-  /** Share of window glitches that are the alien flicker; the rest are a tear, a frame skip or a render error. */
+  /** Chance the Moon opens two eyes instead of one. */
+  twoEyes: 0.6,
+  /** Share of window glitches that are the Moon flicker; the rest are a tear, a frame skip or a render error. */
   share: 0.7,
 } as const;
 
@@ -377,7 +381,8 @@ export function nextWindowGlitch(now: number, random: () => number = Math.random
   const start = now + 10 + random() * 20;
   if (random() < ALIEN_FLICKER.share) {
     const flashes = alienFlashes(random);
-    return { kind: "alien", start, duration: (flashes[flashes.length - 1]?.[1] ?? 0) / 1000, flashes };
+    const eyes = random() < ALIEN_FLICKER.twoEyes ? 2 : 1;
+    return { kind: "alien", start, duration: (flashes[flashes.length - 1]?.[1] ?? 0) / 1000, flashes, eyes };
   }
   return {
     kind: OTHER_KINDS[Math.floor(random() * OTHER_KINDS.length)] ?? "tear",
@@ -386,74 +391,52 @@ export function nextWindowGlitch(now: number, random: () => number = Math.random
   };
 }
 
-/**
- * The alien's head from The React Native Rewind's UFO logo (public/ufo-logo.webp on that site),
- * simplified to 17 x 15: two antenna balls, the round head with its pointed chin, the eye patch and
- * its strap, and the open eye (R), which glows red here.
- * # outline, G skin, E patch and strap, R the open eye.
- */
-const ALIEN = [
-  "##.............##",
-  "#G#...........#G#",
-  "##.#..#####..#.##",
-  "....##GGGGG##....",
-  "...#EEGGGGGGG#...",
-  "..#GGGEEGGGGGG#..",
-  ".#GGGGGGEEEEEGG#.",
-  ".#GRRRGGEEEEEEG#.",
-  ".#GRRRRGEEEEEEG#.",
-  ".#GGRRRGEEEEEGG#.",
-  "..#GGRRGGEEEGG#..",
-  "..#GGGGGGGGGGG#..",
-  "...#GGGGGGGGG#...",
-  "....##GGGGG##....",
-  "......#####......",
-];
-
 /** Which flash is on at `ms`, or -1. */
 export function activeFlash(flashes: [number, number][], ms: number): number {
   return flashes.findIndex(([from, to]) => ms >= from && ms < to);
 }
 
+/**
+ * Where the eyes look on each flash: [pupil dx, pupil dy, open]. First a glance out at the sky, then
+ * down into the room (at you), then half shut on the way out.
+ */
+const GLANCES: [number, number, boolean][] = [
+  [1, 0, true],
+  [-1, 1, true],
+  [0, 1, false],
+];
+
 function drawAlienFlicker(g: Ctx, rect: Rect, glitch: WindowGlitch, t: number) {
   const flashes = glitch.flashes ?? [];
   const i = activeFlash(flashes, t * 1000);
   if (i < 0) return;
-  const strong = i === 1;
   const { x, y } = rect;
-  // The Moon goes green: every pale Moon pixel is swapped, the sky and the ship stay as they are.
-  const mx = x + 55;
-  const my = y + 4;
-  const image = g.getImageData(mx, my, 18, 16);
-  const data = image.data;
-  for (let k = 0; k < data.length; k += 4) {
-    const lum = (data[k] ?? 0) + (data[k + 1] ?? 0) + (data[k + 2] ?? 0);
-    if (lum < 450) continue;
-    const lo = lum < 620;
-    data[k] = lo ? 38 : 112;
-    data[k + 1] = lo ? 196 : 255;
-    data[k + 2] = lo ? 96 : 150;
+  // The Moon goes green, in its own exact shape: same disc, same craters, nothing added outside it.
+  for (const m of MOON_DISC) {
+    g.fillStyle = "#7dff9e";
+    g.fillRect(x + m.x, y + m.y, m.w, m.h);
   }
-  g.putImageData(image, mx, my);
-  // The alien, faint and see-through, centred on the Moon.
-  const ax = x + 56;
-  const ay = y + 5;
-  const ink: Record<string, [string, number]> = {
-    "#": ["#04361c", strong ? 0.8 : 0.5],
-    G: ["#b9ffd2", strong ? 0.4 : 0.22],
-    E: ["#03170b", strong ? 0.85 : 0.55],
-    R: ["#ff2b3d", strong ? 0.95 : 0.7],
-  };
-  ALIEN.forEach((row, ry) => {
-    for (let rx = 0; rx < row.length; rx++) {
-      const cell = ink[row[rx] ?? "."];
-      if (!cell) continue;
-      g.fillStyle = cell[0];
-      g.globalAlpha = cell[1];
-      g.fillRect(ax + rx, ay + ry, 1, 1);
+  for (const m of MOON_CRATERS) {
+    g.fillStyle = "#2fbf68";
+    g.fillRect(x + m.x, y + m.y, m.w, m.h);
+  }
+  // One or two small eyes, 3 x 2 each under a lid line, with a 1 px pupil that moves between flashes.
+  const [dx, dy, open] = GLANCES[Math.min(i, GLANCES.length - 1)] ?? [0, 0, true];
+  const spots = glitch.eyes === 1 ? [x + 62] : [x + 59, x + 66];
+  const ey = y + 11;
+  for (const ex of spots) {
+    g.fillStyle = "#0b3a1c";
+    if (!open) {
+      g.fillRect(ex, ey + 1, 3, 1);
+      continue;
     }
-  });
-  g.globalAlpha = 1;
+    // a dark lid line above, the white of the eye, and the pupil
+    g.fillRect(ex, ey - 1, 3, 1);
+    g.fillStyle = "#f2fff4";
+    g.fillRect(ex, ey, 3, 2);
+    g.fillStyle = "#061a0d";
+    g.fillRect(ex + 1 + dx, ey + Math.max(0, dy), 1, 1);
+  }
 }
 
 let scratch: [HTMLCanvasElement, Ctx] | null = null;
@@ -567,3 +550,56 @@ export function drawTear(ctx: Ctx, tear: Tear, unit: number) {
 }
 
 export { VOID_PAD };
+
+// ---------------------------------------------------------------- moonlight
+
+let moonlight: HTMLCanvasElement | null = null;
+
+/**
+ * With the lamp off, moonlight comes in through the window: the wall and frame around it catch a
+ * little light, and a patch shaped like the window (four panes, the mullions as shadow) falls on the
+ * floor below, slanting off to the left. Built once; drawn with "lighter" so it brightens whatever
+ * is underneath. Dithered steps, no blur.
+ */
+export function moonlightLayer(w: number, h: number): HTMLCanvasElement {
+  if (moonlight && moonlight.width === w && moonlight.height === h) return moonlight;
+  const [canvas, g] = makeCanvas(w, h);
+  const win = WINDOW_RECT;
+  // Wall and frame: light falls off with distance from the window, in dithered steps.
+  for (let y = 0; y < FLOOR_TOP + 2; y++) {
+    for (let x = win.x - 16; x < win.x + win.w + 16; x++) {
+      if (x < 0 || x >= w) continue;
+      if (x >= win.x && x < win.x + win.w && y >= win.y && y < win.y + win.h) continue;
+      const ddx = Math.max(win.x - x, 0, x - (win.x + win.w - 1));
+      const ddy = Math.max(win.y - y, 0, y - (win.y + win.h - 1));
+      const d = Math.hypot(ddx, ddy * 1.2);
+      if (d > 14) continue;
+      const k = 1 - d / 14;
+      if (bayer(x, y) < k * 0.95) {
+        g.fillStyle = k > 0.6 ? "#2a3452" : k > 0.3 ? "#1c2440" : "#121a30";
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  // Floor: the window's shape thrown down and to the left, fading with distance from the wall.
+  const depth = 46;
+  for (let fy = 0; fy < depth; fy++) {
+    const y = FLOOR_TOP + fy;
+    const shift = Math.round(fy * 0.55);
+    const k = 1 - fy / depth;
+    for (let u = 0; u < win.w; u++) {
+      // mullion shadows: the vertical bar in the middle, and a horizontal band halfway down
+      if (Math.abs(u - win.w / 2) < 1.5) continue;
+      if (Math.abs(fy - depth * 0.45) < 1.5) continue;
+      const x = win.x + u - shift - 6;
+      if (x < 0 || x >= w) continue;
+      const edge = Math.min(u, win.w - 1 - u) < 3 ? 0.6 : 1;
+      if (bayer(x, y) < k * 0.8 * edge) {
+        g.fillStyle = k > 0.55 ? "#26304c" : "#18203a";
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  moonlight = canvas;
+  return canvas;
+}
