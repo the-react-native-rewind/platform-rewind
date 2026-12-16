@@ -26,8 +26,6 @@ export const VIEW_H = 180;
 export const MAX_VIEW_W = 480;
 /** A constellation lights once its centre is this far (fraction of the view) inside the edges. */
 export const VIEW_MARGIN = 0.16;
-/** Seeing every constellation earns the Star shard, quietly. */
-export const STAR_SHARD = 5;
 
 /**
  * Where the gaze starts. Every constellation's centre keeps clear of this view's vertical

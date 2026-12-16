@@ -2,19 +2,10 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { signup } from "@/game/api";
-import { addShard, updateGame, useGame } from "@/game/store";
+import { updateGame, useGame } from "@/game/store";
 import type { InteractableId } from "@/game/room";
 import { partnerCabinets } from "@/data/partnerCabinets";
 import { artifacts, catTagLine, LOG_005_LINES } from "@/data/archive";
-
-export const SHARDS = [
-  { n: 1, name: "Signal", where: "Link with the Mothership at the quantum rig." },
-  { n: 2, name: "Tape", where: "Play a tape on the VCR." },
-  { n: 3, name: "Agent", where: "Answer The Agentic Rewind machine." },
-  { n: 4, name: "Bridge", where: "Answer The React Native Rewind machine." },
-  { n: 5, name: "Star", where: "Drift past every constellation in the telescope's sky." },
-  { n: 6, name: "Liaison", where: "Never sent by wire. Franz or Luke hand it over in person." },
-] as const;
 
 function Frame({ title, tone, onClose, children, wide }: { title: string; tone: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
@@ -172,11 +163,10 @@ const machines = {
       "The cabinet hums. A small face on the screen studies you, then asks its one question.",
       "A line of small print under the screen: ISSUE NINE WARNED YOU ABOUT QUANTUM MACHINES. THE RIG BEHIND YOU IS ONE. ISSUE NINE WAS CORRECT.",
     ],
-    shard: 3,
     question: "An agent wakes up in a terminal with a model and a loop. What does it still need before it can do real work?",
     options: ["A mascot", "More hype", "A goal and tools"],
     answer: 2,
-    win: "The face smiles. A lime shard drops into the coin tray.",
+    win: "The face smiles. Somewhere inside the cabinet, a relay clicks its approval.",
   },
   trnr: {
     title: "The React Native Rewind",
@@ -188,11 +178,10 @@ const machines = {
       "The weekly React Native newsletter that doesn't suck.",
       "The atom on the screen spins faster as you lean in. A question scrolls up.",
     ],
-    shard: 4,
     question: "The old bridge between JavaScript and native is gone. What do the new-architecture tribes use instead?",
     options: ["A ferry", "JSI", "XML"],
     answer: 1,
-    win: "The atom locks into place. A cream shard slides out of the coin door.",
+    win: "The atom locks into place and spins, steady and bright. The cabinet hums, satisfied.",
   },
 } as const;
 
@@ -233,17 +222,16 @@ function MiniSignup({ list, name }: { list: string; name: string }) {
   );
 }
 
-export function MachinePanel({ id, onClose, onShard }: { id: "tar" | "trnr"; onClose: () => void; onShard: (n: number) => void }) {
+export function MachinePanel({ id, onClose }: { id: "tar" | "trnr"; onClose: () => void }) {
   const machine = machines[id];
   const game = useGame();
   const [wrong, setWrong] = useState<number | null>(null);
-  const solved = game.shards.includes(machine.shard);
+  const [solved, setSolved] = useState(false);
 
   const answer = (index: number) => {
     if (index === machine.answer) {
       setWrong(null);
-      addShard(machine.shard);
-      onShard(machine.shard);
+      setSolved(true);
     } else {
       setWrong(index);
     }
@@ -268,7 +256,7 @@ export function MachinePanel({ id, onClose, onShard }: { id: "tar" | "trnr"; onC
           )}
         </div>
         <div className="machine-quiz">
-          <h3>{solved ? "Shard received" : "The question"}</h3>
+          <h3>{solved ? "Answered" : "The question"}</h3>
           {solved ? (
             <p className="panel-text">{machine.win}</p>
           ) : (
@@ -297,30 +285,12 @@ export function MachinePanel({ id, onClose, onShard }: { id: "tar" | "trnr"; onC
 export function CratePanel({ onClose }: { onClose: () => void }) {
   const game = useGame();
   return (
-    <Frame title="The sealed crate" tone="room" onClose={onClose} wide>
-      <p className="panel-text">
-        Six sockets in the lid. A stencil on the side: THE BOX IS ON EARTH. You hold {game.shards.length} of 6 shards.
-      </p>
-      <ul className="shards">
-        {SHARDS.map((shard) => {
-          const held = game.shards.includes(shard.n);
-          return (
-            <li key={shard.n} className={held ? "is-held" : ""}>
-              <span className="shard-gem" aria-hidden="true" />
-              <span>
-                <strong>
-                  {shard.name}
-                  {held ? " · held" : ""}
-                </strong>
-                <span>{shard.where}</span>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+    <Frame title="The sealed crate" tone="room" onClose={onClose}>
+      <p className="panel-text">Six sockets in the lid. A stencil on the side: THE BOX IS ON EARTH.</p>
+      <p className="panel-text">The lid does not move. Whatever fits those sockets, it is not in this room.</p>
       {game.foundLog && <p className="panel-text crate-log">Under the six sockets sits a smaller one, scratched with a 0. It glows: you kept LOG 000.</p>}
       {game.logs.includes(5) && <p className="panel-text crate-log">Beside it, another small socket scratched with a 5. LOG 005 hums in your pocket, as if it were still counting.</p>}
-      <p className="panel-fine">When all six are in, the crate asks where to send what is inside.</p>
+      <p className="panel-fine">The crate is waiting for something. It will not say what.</p>
     </Frame>
   );
 }
@@ -369,7 +339,6 @@ export function PartnerPanel({ id, onClose }: { id: "partner-a" | "partner-b"; o
 export const LOG_LINES = [
   "LOG 000. WRITTEN BEFORE THE ROOM WAS FINISHED.",
   "We built the room as a copy of a real one on Earth, so the Cadet would feel at home. We ran out of render before we reached the floor. If you are reading this, you walked under it.",
-  "The Rewind Key was cut into six shards so no single signal could open the box. Five of them can be found up there. The sixth is carried by hand.",
   "One more thing. The box is not empty. It is addressed. That is all we may say on this line.",
 ];
 

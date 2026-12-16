@@ -4,25 +4,23 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Everything the game remembers, in one localStorage key. None of it is secret: the access token
- * only opens the chat, and the shards are a game, not a prize (shard 6 and the box are checked on
- * the server in a later phase).
+ * only opens the chat.
  */
 export type ChatLine = { role: "user" | "assistant"; content: string };
 
 export type GameState = {
   access: string | null;
   lists: string[];
-  shards: number[];
   seenIntro: boolean;
   chat: ChatLine[];
   source: "site" | "trnr" | "tar" | null;
   /** Signed up here. The access token may still be pending the confirmation email. */
   signedUp: boolean;
-  /** Read LOG 000 in the chamber under the floor. A bonus: it does not count as a shard. */
+  /** Read LOG 000 in the chamber under the floor. A bonus find. */
   foundLog: boolean;
   /** Numbered logs kept beyond LOG 000 (only LOG 005 exists so far; 001 to 004 land with the era floors). */
   logs: number[];
-  /** Star pictures lit through the telescope, by id. All of them together earn shard 5. */
+  /** Star pictures lit through the telescope, by id. A keepsake of the night sky, nothing more. */
   constellations: string[];
   /** Where the beanbag was shoved to (revealing the hole), or null if it still sits at home. */
   beanbag: { dx: number; dy: number } | null;
@@ -31,7 +29,7 @@ export type GameState = {
 const KEY = "tpr.v1";
 const EVENT = "tpr:state";
 
-const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false, logs: [], constellations: [], beanbag: null };
+const empty: GameState = { access: null, lists: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false, logs: [], constellations: [], beanbag: null };
 
 let cachedRaw: string | null | undefined;
 let cached: GameState = empty;
@@ -63,7 +61,6 @@ function parse(raw: string | null): GameState {
     return {
       access: typeof value.access === "string" ? value.access : null,
       lists: Array.isArray(value.lists) ? value.lists.filter((item) => typeof item === "string") : [],
-      shards: Array.isArray(value.shards) ? value.shards.filter((item) => Number.isInteger(item) && item >= 1 && item <= 6) : [],
       seenIntro: value.seenIntro === true,
       chat: Array.isArray(value.chat)
         ? value.chat
@@ -110,10 +107,6 @@ export function updateGame(change: (state: GameState) => GameState) {
   window.dispatchEvent(new Event(EVENT));
 }
 
-export function addShard(shard: number) {
-  updateGame((state) => (state.shards.includes(shard) ? state : { ...state, shards: [...state.shards, shard].sort() }));
-}
-
 export function addLog(n: number) {
   updateGame((state) => (state.logs.includes(n) ? state : { ...state, logs: [...state.logs, n].sort((a, b) => a - b) }));
 }
@@ -121,6 +114,7 @@ export function addLog(n: number) {
 export function addConstellation(id: string) {
   updateGame((state) => (state.constellations.includes(id) ? state : { ...state, constellations: [...state.constellations, id] }));
 }
+
 
 function subscribe(callback: () => void) {
   window.addEventListener(EVENT, callback);

@@ -17,8 +17,8 @@ const rules: Rule[] = [
   { match: /\b(log 005|other logs?|more logs|portal|hole|beanbag|rim)\b/i, replies: ["The hole under the beanbag is not finished; it goes further down than we rendered. Mind the rim, Cadet. Something is taped where the light does not reach."] },
   { match: /\b(shelf|artifact|punch card|moth|left.?pad|museum|history)\b/i, replies: ["The chamber under the floor keeps a shelf of things we chose not to delete. A moth, a jar, a card with holes in it. We labelled each one. Go and read our handwriting."] },
   { match: /\b(hatch|floor|plank|tile|chamber|secret|under the room|log 000|simulation|glitch|render)/i, replies: ["We ran out of render before we reached the floor. Some planks noticed. One of them still sits a little wrong.", "The edges of your room are where our copy of Earth stops. Mind the gaps. Mind the planks too."] },
-  { match: /\bbox|crate|key|shard/i, replies: ["A transmission reached us damaged. Only four words survived: THE BOX IS ON EARTH. Its lock wants six shards. You can find five of them in that room.", "Six shards open the crate. The sixth never travels by wire. The Liaisons carry it."] },
-  { match: /\b(tape|vcr|video|interview|watch)/i, replies: ["The VCR on the left holds tapes of human voices. We learn faster from voices. Play one and the tape shard is yours."] },
+  { match: /\bbox|crate|key|shard/i, replies: ["A transmission reached us damaged. Only four words survived: THE BOX IS ON EARTH. The crate is locked, and nothing in that room has opened it yet.", "The crate keeps its own counsel. Whatever its six sockets want, it has not been found."] },
+  { match: /\b(tape|vcr|video|interview|watch)/i, replies: ["The VCR on the left holds tapes of human voices. We learn faster from voices. Play one for us."] },
   { match: /\b(telescope|star|constellation|sky|night|orion|bear|digit|number|coordinate)/i, replies: ["The telescope holds more night than the window admits, and the sky wraps around in every direction. Your old constellations hang in it. They light as your gaze drifts past. There is no hurry up there.", "Your ancestors drew pictures in the sky: a hunter, a bear, a queen. The telescope still finds them. Drift, and they will introduce themselves."] },
   { match: /\b(kuro|original cat|real cat|cat real)\b/i, replies: ["Every archive has an original. The cat on the rug is a very good copy. The original co-writes a newsletter. We are not permitted to say which fact disturbs us more."] },
   { match: /\b(cat|pixel)\b/i, replies: ["Pixel has slept on that rug through four of our orbits. We suspect Pixel is not entirely from Earth.", "Read the collar tag twice, Cadet. A render copies, and a copy sometimes shows its original. Mirrored."] },
@@ -40,7 +40,7 @@ const rules: Rule[] = [
 const idle = [
   "Noted. We filed that between a failed deploy and a successful rollback. Ask about the box when you are ready.",
   "Interesting. Your species says that a lot before it rewinds. Try the VCR, or ask what the box wants.",
-  "Our record is incomplete on that. What we know: six shards, one crate, two Liaisons.",
+  "Our record is incomplete on that. What we know: one sealed crate, one Moon, two Liaisons.",
 ];
 
 function hash(text: string): number {

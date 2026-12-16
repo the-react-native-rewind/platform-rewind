@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { drawText, textWidth } from "@/game/font";
-import { addConstellation, addShard, readGame, useGame, useReducedMotion } from "@/game/store";
+import { addConstellation, useGame, useReducedMotion } from "@/game/store";
 import {
   centreOf,
   CONSTELLATIONS,
@@ -11,7 +11,6 @@ import {
   MOON,
   parallaxLayers,
   spottedPictures,
-  STAR_SHARD,
   START_VIEW,
   VIEW_H,
   wrapX,
@@ -194,7 +193,7 @@ const PAN_KEYS: Record<string, [number, number]> = {
   A: [-1, 0], D: [1, 0], W: [0, -1], S: [0, 1],
 };
 
-export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onShard: (n: number) => void }) {
+export function TelescopePanel({ onClose }: { onClose: () => void }) {
   const game = useGame();
   const still = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -206,11 +205,9 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
 
   const spottedRef = useRef(spotted);
   const stillRef = useRef(still);
-  const onShardRef = useRef(onShard);
   useEffect(() => {
     spottedRef.current = spotted;
     stillRef.current = still;
-    onShardRef.current = onShard;
   });
 
   const view = useRef<SkyPoint>({ ...START_VIEW });
@@ -219,16 +216,6 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
   const litAt = useRef(new Map<string, number>());
   const drag = useRef<{ id: number; x: number; y: number; at: number } | null>(null);
   const draggingRef = useRef(false);
-  /** The Star shard was completed this visit; its toast waits until the cadet lowers the scope. */
-  const pendingToast = useRef(false);
-
-  // The quiet part of the shard: the toast appears back in the room, not over the sky.
-  useEffect(
-    () => () => {
-      if (pendingToast.current) onShardRef.current(STAR_SHARD);
-    },
-    [],
-  );
 
   // A caption lingers a while, then fades and the sky goes quiet again.
   useEffect(() => {
@@ -319,10 +306,6 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
         lit.push(constellation.id);
         addConstellation(constellation.id);
         setCaption({ name: constellation.name, note: constellation.note, on: true });
-        if (spottedPictures(lit).length === CONSTELLATIONS.length && !readGame().shards.includes(STAR_SHARD)) {
-          addShard(STAR_SHARD);
-          pendingToast.current = true;
-        }
       }
 
       drawSky(ctx, now, view.current, w, layers, lit, litAt.current, stillRef.current);

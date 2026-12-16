@@ -5,11 +5,11 @@ import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
-import { CatPanel, CratePanel, DialogPanel, HolePanel, LogPanel, MachinePanel, SHARDS, PartnerPanel, ShelfPanel } from "@/game/Panels";
+import { CatPanel, CratePanel, DialogPanel, HolePanel, LogPanel, MachinePanel, PartnerPanel, ShelfPanel } from "@/game/Panels";
 import { TelescopePanel } from "@/game/Telescope";
 import { BOARD_RECT, maps, type InteractableId, type MapId } from "@/game/room";
 import { loadSprites } from "@/game/sprites";
-import { addLog, addShard, readGame, updateGame, useGame, useReducedMotion } from "@/game/store";
+import { addLog, readGame, updateGame, useGame, useReducedMotion } from "@/game/store";
 import { QuickSignup } from "@/game/QuickSignup";
 import { hudSignupLabel, hudSignupState } from "@/game/quickSignup";
 import { TapeDeck } from "@/game/TapeDeck";
@@ -42,18 +42,15 @@ export function Game() {
   const [mapId, setMapId] = useState<MapId>("room");
   const [hatchOpen, setHatchOpen] = useState(false);
   const [travel, setTravel] = useState(false);
-  const [toast, setToast] = useState<{ kind: "shard"; n: number } | { kind: "log"; name: string } | null>(null);
+  const [toast, setToast] = useState<{ kind: "log"; name: string } | null>(null);
   /** How often Pixel's collar tag has been read this visit. Counted when the panel opens, never in render. */
   const [catReads, setCatReads] = useState(0);
   const [note, setNote] = useState<string | null>(null);
+  /** The player has walked or used something: the controls hint can fade away. */
+  const [controlsUsed, setControlsUsed] = useState(false);
   const game = useGame();
   const still = useReducedMotion();
   const linked = Boolean(game.access) || game.signedUp;
-
-  const showShard = useCallback((shard: number) => {
-    setToast({ kind: "shard", n: shard });
-    window.setTimeout(() => setToast((current) => (current?.kind === "shard" && current.n === shard ? null : current)), 2800);
-  }, []);
 
   const openTerminal = useCallback(() => {
     const engine = engineRef.current;
@@ -239,7 +236,6 @@ export function Game() {
     engine.promptEl = promptRef.current;
     engine.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const state = readGame();
-    engine.shards = state.shards;
     engine.linked = Boolean(state.access) || state.signedUp;
     engine.logRead = state.foundLog;
     engine.restoreBeanbag(state.beanbag);
@@ -259,8 +255,7 @@ export function Game() {
             lists: Array.from(new Set([...current.lists, ...result.lists])),
             source: result.source,
           }));
-          addShard(1);
-          setNote(`SIGNAL RECOGNISED: ${SOURCE_NAMES[result.source].toUpperCase()}. SHARD 1 OF 6 RECEIVED.`);
+          setNote(`SIGNAL RECOGNISED: ${SOURCE_NAMES[result.source].toUpperCase()}. LINE OPEN.`);
         } else {
           setNote(`LINK REJECTED: ${result.error.toUpperCase()}`);
         }
@@ -299,11 +294,10 @@ export function Game() {
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    engine.shards = game.shards;
     engine.linked = linked;
     engine.logRead = game.foundLog;
     engine.reducedMotion = still;
-  }, [game.shards, game.foundLog, linked, still]);
+  }, [game.foundLog, linked, still]);
 
   // Keyboard: walking in the room, Esc to close a panel.
   useEffect(() => {
@@ -331,7 +325,10 @@ export function Game() {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
       if ((event.key === "Enter" || event.key === " ") && target?.tagName === "BUTTON") return;
-      if (engine.keyDown(event.key)) event.preventDefault();
+      if (engine.keyDown(event.key)) {
+        event.preventDefault();
+        setControlsUsed(true);
+      }
     };
     const up = (event: KeyboardEvent) => engineRef.current?.keyUp(event.key);
     window.addEventListener("keydown", down, true);
@@ -345,10 +342,12 @@ export function Game() {
   const onCanvasPointer = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     engineRef.current?.tap(event.clientX - rect.left, event.clientY - rect.top);
+    if (phase === "room") setControlsUsed(true);
   };
 
   const onPadDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     engineRef.current?.setPad(Number(event.currentTarget.dataset.dx), Number(event.currentTarget.dataset.dy));
+    setControlsUsed(true);
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -362,7 +361,6 @@ export function Game() {
   const nearItem = near ? here.find((item) => item.id === near) : null;
   const verb = nearItem?.id === "hatch" && hatchOpen ? "Climb down the hatch" : nearItem?.id === "beanbag" && seated ? "Stand up" : nearItem?.verb;
   const inRoom = phase === "room" && !panel;
-  const shardName = toast?.kind === "shard" ? SHARDS.find((shard) => shard.n === toast.n)?.name : null;
   const keptLogs = [...(game.foundLog ? ["000"] : []), ...game.logs.map((n) => String(n).padStart(3, "0"))];
 
   const signupState = hudSignupState(game);
@@ -391,19 +389,11 @@ export function Game() {
 
       {(phase === "room" || phase === "zoom-out") && (
         <header className="hud">
-          <p className="hud-brand">The Platform Rewind{mapId === "chamber" ? " · under the floor" : ""}</p>
-          <p className="hud-shards" aria-label={`${game.shards.length} of 6 shards${keptLogs.length ? `, and ${keptLogs.length === 1 ? `LOG ${keptLogs[0]}` : `${keptLogs.length} logs`}` : ""}`}>
-            <span className="hud-gems" aria-hidden="true">
-              {SHARDS.map((shard) => (
-                <span key={shard.n} className={game.shards.includes(shard.n) ? "is-held" : ""} />
-              ))}
-            </span>
-            <span className="hud-count-long">{game.shards.length} of 6 shards</span>
-            <span className="hud-count-short" aria-hidden="true">
-              {game.shards.length}/6
-            </span>
-            {keptLogs.length > 0 && <span className="hud-log">{keptLogs.length === 1 ? `+ LOG ${keptLogs[0]}` : `+ ${keptLogs.length} LOGS`}</span>}
-          </p>
+          {keptLogs.length > 0 && (
+            <p className="hud-logs" aria-label={keptLogs.length === 1 ? `LOG ${keptLogs[0]} kept` : `${keptLogs.length} logs kept`}>
+              <span className="hud-log">{keptLogs.length === 1 ? `+ LOG ${keptLogs[0]}` : `+ ${keptLogs.length} LOGS`}</span>
+            </p>
+          )}
           {subscribeButton}
         </header>
       )}
@@ -413,7 +403,7 @@ export function Game() {
       {quick && <QuickSignup onClose={closeQuick} />}
 
       {phase === "room" && (
-        <p className="hud-help" aria-hidden="true">
+        <p className={`hud-help${controlsUsed ? " is-gone" : ""}`} aria-hidden="true">
           WASD or arrows to walk · E to use · click to walk there
         </p>
       )}
@@ -457,13 +447,13 @@ export function Game() {
         </div>
       )}
 
-      {phase === "terminal" && <Terminal key={note ?? "plain"} linked={linked} still={still} note={note} onLeave={leaveTerminal} onShard={showShard} />}
+      {phase === "terminal" && <Terminal key={note ?? "plain"} linked={linked} still={still} note={note} onLeave={leaveTerminal} />}
       {phase === "board" && <Corkboard onLeave={leaveBoard} onPlayTape={playFromBoard} />}
 
-      {panel === "vcr" && <TapeDeck onClose={closePanel} onShard={showShard} startWith={tape} />}
-      {(panel === "tar" || panel === "trnr") && <MachinePanel id={panel} onClose={closePanel} onShard={showShard} />}
+      {panel === "vcr" && <TapeDeck onClose={closePanel} startWith={tape} />}
+      {(panel === "tar" || panel === "trnr") && <MachinePanel id={panel} onClose={closePanel} />}
       {(panel === "partner-a" || panel === "partner-b") && <PartnerPanel id={panel} onClose={closePanel} />}
-      {panel === "telescope" && <TelescopePanel onClose={closePanel} onShard={showShard} />}
+      {panel === "telescope" && <TelescopePanel onClose={closePanel} />}
       {panel === "box" && <CratePanel onClose={closePanel} />}
       {panel === "log" && <LogPanel onClose={closePanel} onFound={keepLog} />}
       {panel === "shelf" && <ShelfPanel onClose={closePanel} />}
@@ -473,8 +463,7 @@ export function Game() {
 
       {toast && (
         <p className="toast" role="status">
-          <span className="shard-gem" aria-hidden="true" />{" "}
-          {toast.kind === "shard" ? `Shard ${toast.n} of 6 · ${shardName}` : `Bonus · ${toast.name} kept`}
+          <span className="toast-gem" aria-hidden="true" /> Bonus · {toast.name} kept
         </p>
       )}
     </main>
