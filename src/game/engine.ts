@@ -5,6 +5,8 @@ import {
   drawCables,
   drawCadet,
   drawCadetSeated,
+  drawCadetReaching,
+  drawWallContact,
   drawCat,
   drawCatAwake,
   drawCatEyes,
@@ -32,6 +34,11 @@ import {
   placeCat,
   pushTarget,
   grabHolds,
+  pushStarts,
+  FLOOR_TOP,
+  sideOf,
+  pullTarget,
+  OPPOSITE,
   ventReady,
   WALK_BOUNDS,
   BEANBAG_SOLID,
@@ -69,7 +76,7 @@ import {
   type WindowGlitch,
 } from "@/game/sim";
 import { drawSprite, PROP_SPOTS, type LoadedSprite, type SpriteName } from "@/game/sprites";
-import { newCat, pickExit, spookCat, stepCat, type Cat, type CatExit } from "@/game/cat";
+import { arriveInChamber, AWAY_S, CAT_RESPAWN_S, catPlace, FOLLOW_UP_S, newCat, pickExit, sendHome, spookCat, stepCat, stepChamberCat, type Cat, type CatExit, type CatPlace } from "@/game/cat";
 import { partnerCabinets } from "@/data/partnerCabinets";
 
 export type EngineMode = "intro" | "room" | "frozen";
@@ -81,6 +88,10 @@ export type EngineEvents = {
   onZoomDone(direction: "in" | "out"): void;
   /** The cadet sat down or stood up. */
   onSeat?(seated: boolean): void;
+  /** A push (or pull) held long enough to speed up. */
+  onFastPush?(): void;
+  /** The cadet is standing on the beanbag under the vent. */
+  onPerched?(): void;
   /** The beanbag was pushed aside, for good. */
   onBeanbagPushed?(offset: BeanbagOffset): void;
   /** A footfall while walking (for a very soft step sound). */
@@ -98,6 +109,11 @@ const PUSH_SECONDS = 0.32;
 /** How far it creeps (native px) while you lean on it, before the slide. */
 const CREEP_PX = 3;
 const SLIDE_MS = 170;
+/** After this long pushing (or pulling) without a break, the beanbag goes twice as fast. */
+export const FAST_AFTER_S = 3;
+const FAST_PUSH_SECONDS = 0.12;
+const FAST_SLIDE_MS = 120;
+const CLIMB_MS = 560;
 const SIT_MS = 320;
 
 function ease(t: number) {
@@ -135,10 +151,23 @@ export class Engine {
   private hatch = { open: 0, opening: false, start: 0 };
   /** The beanbag: sat on, shoved, and finally moved off the hole it was hiding. */
   private bag: BeanbagOffset | null = null;
-  private bagSlide: { to: BeanbagOffset; from: BeanbagOffset; dir: string; start: number } | null = null;
+  private bagSlide: { to: BeanbagOffset; from: BeanbagOffset; dir: string; start: number; ms: number } | null = null;
   private push = { t: 0, dir: "" };
   /** Hold of the beanbag: which way, and where on it the cadet stands (relative to its artwork). */
-  private grab: { dir: keyof typeof BEANBAG_PUSH; ox: number; oy: number } | null = null;
+  private grab: { dir: keyof typeof BEANBAG_PUSH; ox: number; oy: number; mode: "push" | "pull" } | null = null;
+  /** The pull button (Shift or B, or the on-screen one) is held. */
+  private pullHeld = false;
+  /** Seconds of leaning while pulling, before the beanbag comes along a step. */
+  private pullT = 0;
+  /** Seconds of unbroken pushing or pulling; past FAST_AFTER_S it goes twice as fast. */
+  private pushRun = 0;
+  private fast = false;
+  /** Standing on top of the beanbag (to reach the vent). */
+  private perch: { state: "off" | "climbing" | "up"; from: { x: number; y: number }; start: number } = { state: "off", from: { x: 0, y: 0 }, start: 0 };
+  /** The cat while it is down in the chamber (chamber coordinates). */
+  private chamberCat: Cat = newCat();
+  /** Seconds the cat has been out of the room, for the hard return limit. */
+  private catOut = 0;
   /** Pixel the cat: asleep on the rug by day, up and about with the light off. */
   private cat: Cat = newCat();
   private catEyes: { x: number; y: number }[] = [];
@@ -211,6 +240,7 @@ export class Engine {
       this.keys.clear();
       this.pad = { dx: 0, dy: 0 };
       this.target = null;
+      this.pullHeld = false;
     }
   }
 
@@ -227,10 +257,16 @@ export class Engine {
     this.drifters = [];
     this.near = null;
     this.events.onNear(null);
+    this.grab = null;
+    this.perch = { state: "off", from: { x: 0, y: 0 }, start: 0 };
     if (id === "chamber") {
       this.player = { x: CHAMBER_START.x, y: CHAMBER_START.y, facing: "down", step: 0, moving: false };
+      // The cat ran down the hatch: it is on the ladder when the cadet gets there.
+      if (catPlace(this.cat) === "chamber") arriveInChamber(this.chamberCat);
     } else {
       this.player = { x: HATCH.x + HATCH.w / 2, y: HATCH.y + HATCH.h + 14, facing: "down", step: 0, moving: false };
+      // Back up the ladder: the cat follows a moment later.
+      if (catPlace(this.cat) === "chamber") this.cat.t = Math.max(this.cat.t, AWAY_S - FOLLOW_UP_S);
     }
   }
 
@@ -253,6 +289,68 @@ export class Engine {
     const exit = pickExit(this.openExits(), Math.random);
     spookCat(this.cat, exit, this.reducedMotion);
     return exit;
+  }
+
+  /** Where Pixel is: in the room, or in the scene behind the exit he took. */
+  get catPlace(): CatPlace {
+    return catPlace(this.cat);
+  }
+
+  /** The cat in the chamber, for test runs. */
+  get chamberCatSpot(): { x: number; y: number; pose: string } {
+    return { x: Math.round(this.chamberCat.x), y: Math.round(this.chamberCat.y), pose: this.chamberCat.pose };
+  }
+
+  /** Hold or let go of the beanbag to pull it (Shift or B, or the on-screen Pull button). */
+  setPull(on: boolean) {
+    this.pullHeld = on && this.mode === "room";
+    if (!this.pullHeld && this.grab?.mode === "pull") this.grab = null;
+  }
+
+  get perched(): boolean {
+    return this.perch.state !== "off";
+  }
+
+  /** Climbs straight up onto the beanbag and stands on it, looking up (it is under the vent). */
+  climbCouch(): boolean {
+    if (this.map.id !== "room" || this.seat.state !== "off" || this.perch.state !== "off" || this.bagSlide) return false;
+    this.grab = null;
+    this.target = null;
+    this.keys.clear();
+    this.pad = { dx: 0, dy: 0 };
+    // From straight in front of it, so the climb is straight up.
+    const front = this.standSpot();
+    this.player.x = front.x;
+    this.player.y = front.y;
+    this.player.facing = "up";
+    this.perch = { state: "climbing", from: front, start: performance.now() };
+    if (this.reducedMotion) this.finishClimb();
+    return true;
+  }
+
+  /** Where the cadet's feet are when standing on top of the beanbag. */
+  private perchSpot(): { x: number; y: number } {
+    const o = this.bagArt();
+    // Feet on the top of the back cushion: as high as the beanbag lifts the cadet, right under the vent.
+    return { x: o.x + 13, y: o.y + 1 };
+  }
+
+  private finishClimb() {
+    const spot = this.perchSpot();
+    this.player.x = spot.x;
+    this.player.y = spot.y;
+    this.player.facing = "up";
+    this.player.moving = false;
+    this.perch = { ...this.perch, state: "up" };
+    this.events.onPerched?.();
+  }
+
+  private climbDown() {
+    const spot = this.standSpot();
+    this.player.x = spot.x;
+    this.player.y = spot.y;
+    this.player.facing = "down";
+    this.perch = { state: "off", from: { x: 0, y: 0 }, start: 0 };
   }
 
   /** Slides the tilted tile aside. */
@@ -291,7 +389,8 @@ export class Engine {
       this.standUp();
       return;
     }
-    if (this.bagSlide) return;
+    if (this.bagSlide || this.perch.state !== "off") return;
+    this.grab = null;
     this.target = null;
     this.keys.clear();
     this.seat = { state: "sitting", from: { x: this.player.x, y: this.player.y }, start: performance.now() };
@@ -334,7 +433,7 @@ export class Engine {
     let dx = this.bag?.dx ?? 0;
     let dy = this.bag?.dy ?? 0;
     if (this.bagSlide) {
-      const k = Math.min(1, (performance.now() - this.bagSlide.start) / SLIDE_MS);
+      const k = Math.min(1, (performance.now() - this.bagSlide.start) / this.bagSlide.ms);
       const e = ease(k);
       const { from, to } = this.bagSlide;
       dx = from.dx + (to.dx - from.dx) * e;
@@ -368,7 +467,7 @@ export class Engine {
 
   /** Leaning into the beanbag right now: the cadet switches to the push pose. */
   private get pushing(): boolean {
-    return this.seat.state === "off" && (this.grab !== null || (this.push.dir !== "" && this.push.t > 0.05) || this.bagSlide !== null);
+    return this.seat.state === "off" && this.perch.state === "off" && (this.grab !== null || (this.push.dir !== "" && this.push.t > 0.05) || this.bagSlide !== null);
   }
 
   /** Whether the hole under the beanbag has been revealed. */
@@ -423,6 +522,10 @@ export class Engine {
       if (this.near) this.events.onInteract(this.near);
       return true;
     }
+    if (k === "shift" || k === "b") {
+      this.setPull(true);
+      return true;
+    }
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) {
       this.keys.add(k);
       this.target = null;
@@ -432,7 +535,9 @@ export class Engine {
   }
 
   keyUp(key: string) {
-    this.keys.delete(key.toLowerCase());
+    const k = key.toLowerCase();
+    if (k === "shift" || k === "b") this.setPull(false);
+    this.keys.delete(k);
   }
 
   setPad(dx: number, dy: number) {
@@ -479,15 +584,23 @@ export class Engine {
     return this.map.solids.some((solid) => overlaps(box, solid));
   }
 
-  /** Leaning into the beanbag shoves it one grid step, in any direction, like a box. Hold on to keep going. */
+  /**
+   * Leaning into the beanbag shoves it one grid step, like a box. It only starts from one end, square
+   * on, walking straight into it ("push through"); once the cadet has hold, holding on keeps it going.
+   */
   private updatePush(dt: number, now: number, keyDx: number, keyDy: number) {
     const p = this.player;
     let dir: "left" | "right" | "up" | "down" | "" = "";
-    if (this.map.id === "room" && !this.bagSlide && this.seat.state === "off" && (keyDx || keyDy)) {
-      const horizontal = Math.abs(keyDx) >= Math.abs(keyDy);
-      const d = horizontal ? (keyDx < 0 ? "left" : "right") : keyDy < 0 ? "up" : "down";
-      const probe = feetBox(p.x + (horizontal ? Math.sign(keyDx) * 2 : 0), p.y + (horizontal ? 0 : Math.sign(keyDy) * 2));
-      if (overlaps(probe, BEANBAG_SOLID) && !overlaps(feetBox(p.x, p.y), BEANBAG_SOLID) && pushTarget(this.bag, d)) dir = d;
+    if (this.map.id === "room" && !this.bagSlide && this.seat.state === "off" && this.perch.state === "off" && (keyDx || keyDy)) {
+      if (this.grab?.mode === "push") {
+        const d = this.grab.dir;
+        const u = BEANBAG_PUSH[d];
+        const probe = feetBox(p.x + Math.sign(u.dx) * 2, p.y + Math.sign(u.dy) * 2);
+        if (overlaps(probe, BEANBAG_SOLID) && !overlaps(feetBox(p.x, p.y), BEANBAG_SOLID) && pushTarget(this.bag, d)) dir = d;
+      } else if (!this.grab) {
+        const d = pushStarts(p.x, p.y, keyDx, keyDy);
+        if (d && pushTarget(this.bag, d)) dir = d;
+      }
     }
     if (!dir) {
       this.push.t = Math.max(0, this.push.t - dt * 1.5);
@@ -499,12 +612,32 @@ export class Engine {
     this.push.t += dt;
     p.facing = dir;
     p.moving = true;
-    p.step += dt * 6;
-    if (this.push.t >= PUSH_SECONDS) {
-      const c = this.creep();
+    p.step += dt * (this.fast ? 12 : 6);
+    if (this.push.t >= (this.fast ? FAST_PUSH_SECONDS : PUSH_SECONDS)) {
+      const c = this.fast ? { dx: 0, dy: 0 } : this.creep();
       const from = { dx: (this.bag?.dx ?? 0) + c.dx, dy: (this.bag?.dy ?? 0) + c.dy };
       const to = pushTarget(this.bag, dir);
-      if (to) this.bagSlide = { to, from, dir, start: now };
+      if (to) this.bagSlide = { to, from, dir, start: now, ms: this.fast ? FAST_SLIDE_MS : SLIDE_MS };
+    }
+  }
+
+  /** Pulling: holding the pull button against the beanbag and backing away drags it along. */
+  private updatePull(dt: number, now: number, leaning: boolean) {
+    const g = this.grab;
+    if (!g || g.mode !== "pull") return;
+    const p = this.player;
+    p.facing = OPPOSITE[g.dir];
+    if (!leaning || this.bagSlide) {
+      if (!leaning) this.pullT = 0;
+      return;
+    }
+    this.pullT += dt;
+    p.step += dt * (this.fast ? 12 : 6);
+    if (this.pullT >= (this.fast ? FAST_PUSH_SECONDS : PUSH_SECONDS)) {
+      this.pullT = 0;
+      const to = pullTarget(this.bag, g.dir, p);
+      const from = { dx: this.bag?.dx ?? 0, dy: this.bag?.dy ?? 0 };
+      if (to) this.bagSlide = { to, from, dir: g.dir, start: now, ms: this.fast ? FAST_SLIDE_MS : SLIDE_MS };
     }
   }
 
@@ -513,7 +646,7 @@ export class Engine {
     let dx = this.bag?.dx ?? 0;
     let dy = this.bag?.dy ?? 0;
     if (this.bagSlide) {
-      const e = this.reducedMotion ? 1 : ease(Math.min(1, (now - this.bagSlide.start) / SLIDE_MS));
+      const e = this.reducedMotion ? 1 : ease(Math.min(1, (now - this.bagSlide.start) / this.bagSlide.ms));
       dx += (this.bagSlide.to.dx - dx) * e;
       dy += (this.bagSlide.to.dy - dy) * e;
     }
@@ -534,7 +667,7 @@ export class Engine {
     p.x = x;
     p.y = y;
     const base = this.bagBase(performance.now());
-    this.grab = { dir, ox: x - base.x, oy: y - base.y };
+    this.grab = { dir, ox: x - base.x, oy: y - base.y, mode: "push" };
   }
 
   /** Like blocked(), leaving some solids out. */
@@ -560,7 +693,7 @@ export class Engine {
     this.clock += this.reducedMotion ? dt * 0.25 : dt;
     const p = this.player;
 
-    if (this.bagSlide && (now - this.bagSlide.start >= SLIDE_MS || this.reducedMotion)) {
+    if (this.bagSlide && (now - this.bagSlide.start >= this.bagSlide.ms || this.reducedMotion)) {
       const to = this.bagSlide.to;
       placeBeanbag(to);
       this.bag = to;
@@ -599,6 +732,28 @@ export class Engine {
       const keyDx = dx;
       const keyDy = dy;
 
+      // Standing on the beanbag: climbing up, then looking up at the vent. Any move climbs down.
+      if (this.perch.state !== "off") {
+        if (this.perch.state === "climbing") {
+          const k = Math.min(1, (now - this.perch.start) / CLIMB_MS);
+          const spot = this.perchSpot();
+          const e = ease(k);
+          p.x = this.perch.from.x + (spot.x - this.perch.from.x) * e;
+          p.y = this.perch.from.y + (spot.y - this.perch.from.y) * e - Math.round(Math.sin(k * Math.PI) * 6);
+          p.facing = "up";
+          p.moving = k < 1;
+          p.step += dt * 8;
+          if (k >= 1) this.finishClimb();
+          dx = 0;
+          dy = 0;
+        } else if (dx || dy || this.target) {
+          this.climbDown();
+        } else {
+          dx = 0;
+          dy = 0;
+        }
+      }
+
       if (this.seat.state !== "off") {
         if (this.seat.state === "sitting") {
           const k = Math.min(1, (now - this.seat.start) / SIT_MS);
@@ -634,7 +789,16 @@ export class Engine {
 
       // Holding the beanbag: the cadet stays on its face and moves with it, and the input only
       // pushes. A clearly different direction (or sitting down, or leaving) lets go.
-      if (this.grab && (this.map.id !== "room" || this.seat.state !== "off" || this.target?.then === "beanbag" || !grabHolds(this.grab.dir, dx, dy))) this.grab = null;
+      if (this.grab && (this.map.id !== "room" || this.seat.state !== "off" || this.perch.state !== "off" || this.target?.then === "beanbag" || !grabHolds(this.grab.dir, dx, dy) || (this.grab.mode === "pull" && !this.pullHeld))) this.grab = null;
+      // The pull button against the beanbag takes hold of it from that side; backing away pulls.
+      if (!this.grab && this.pullHeld && this.map.id === "room" && this.seat.state === "off" && this.perch.state === "off" && !this.bagSlide) {
+        const side = sideOf(p.x, p.y);
+        if (side && grabHolds(side, dx, dy)) {
+          const base = this.bagBase(now);
+          this.grab = { dir: side, ox: p.x - base.x, oy: p.y - base.y, mode: "pull" };
+          this.pullT = 0;
+        }
+      }
       if (this.grab) {
         const base = this.bagBase(now);
         const gx = base.x + this.grab.ox;
@@ -648,12 +812,26 @@ export class Engine {
       if (this.grab) {
         const u = BEANBAG_PUSH[this.grab.dir];
         const leaning = dx !== 0 || dy !== 0;
-        p.facing = this.grab.dir;
-        this.updatePush(dt, now, leaning ? Math.sign(u.dx) : 0, leaning ? Math.sign(u.dy) : 0);
+        if (this.grab.mode === "pull") this.updatePull(dt, now, leaning);
+        else {
+          p.facing = this.grab.dir;
+          this.updatePush(dt, now, leaning ? Math.sign(u.dx) : 0, leaning ? Math.sign(u.dy) : 0);
+        }
         p.moving = this.pushing && (leaning || this.bagSlide !== null);
         if (!leaning) p.step = Math.floor(p.step);
+        // Keep at it for a while and it speeds up.
+        const working = leaning && (this.bagSlide !== null || this.push.dir !== "" || this.pullT > 0);
+        this.pushRun = working ? this.pushRun + dt : 0;
+        if (!this.fast && this.pushRun > FAST_AFTER_S) {
+          this.fast = true;
+          this.events.onFastPush?.();
+        }
+        if (!working && !this.bagSlide) this.fast = false;
         // A tap past the beanbag pushes until it cannot go further, then stops.
         if (this.target && !this.bagSlide && !this.push.dir) this.target = null;
+      } else {
+        this.pushRun = 0;
+        if (!this.bagSlide) this.fast = false;
       }
 
       const len = this.grab ? 0 : Math.hypot(dx, dy);
@@ -671,7 +849,7 @@ export class Engine {
         const stepBefore = Math.floor(p.step / 2);
         p.step += dt * 9;
         if (p.moving && Math.floor(p.step / 2) !== stepBefore) this.events.onStep?.();
-      } else if (this.seat.state === "off" && !this.grab) {
+      } else if (this.seat.state === "off" && this.perch.state === "off" && !this.grab) {
         p.moving = false;
       }
 
@@ -684,6 +862,17 @@ export class Engine {
         // Out of the room, the cat takes up no floor and cannot be petted.
         if (this.cat.pose === "gone") placeCat(-200, -200);
         else placeCat(this.cat.x, this.cat.y);
+      } else if (catPlace(this.cat) === "chamber") {
+        // Down here with the cadet: it keeps the cadet company and waits.
+        stepChamberCat(this.chamberCat, dt, this.player, Math.random);
+      } else if (this.cat.pose === "gone") {
+        this.cat.t += dt;
+      }
+      // Whatever happened, it is back within the hard limit.
+      this.catOut = this.cat.pose === "gone" ? this.catOut + dt : 0;
+      if (this.catOut >= CAT_RESPAWN_S) {
+        this.catOut = 0;
+        sendHome(this.cat);
       }
       // A tap-walk that runs into something stops, unless it is leaning on the beanbag.
       if (len > 0 && !p.moving && this.target && !this.target.then && !this.push.dir) this.target = null;
@@ -691,7 +880,16 @@ export class Engine {
       let best: InteractableId | null = null;
       let bestDist = Infinity;
       for (const item of this.map.interactables) {
-        const d = Math.hypot(item.anchor.x - p.x, item.anchor.y - p.y);
+        let d = Math.hypot(item.anchor.x - p.x, item.anchor.y - p.y);
+        if (item.id === "beanbag" && this.map.id === "room" && this.perch.state === "off") {
+          // Sitting works from any side: right up against it counts as near.
+          const f = feetBox(p.x, p.y);
+          const s = BEANBAG_SOLID;
+          const gx = Math.max(s.x - (f.x + f.w), f.x - (s.x + s.w), 0);
+          const gy = Math.max(s.y - (f.y + f.h), f.y - (s.y + s.h), 0);
+          const touch = Math.hypot(gx, gy);
+          if (touch <= 6) d = Math.min(d, touch + 6);
+        }
         if (d < item.radius && d < bestDist) {
           best = item.id;
           bestDist = d;
@@ -911,6 +1109,8 @@ export class Engine {
 
     const p = this.player;
     const bag = this.bagArt();
+    // Pushed back against the wall: it stands on the floor in front of the skirting, with a shadow.
+    if (bag.y <= FLOOR_TOP + 6) drawWallContact(g, Math.round(bag.x), Math.round(bag.y));
     const cat = this.cat;
     // Leaning on it: the beanbag wobbles side to side as it gives.
     const shake = !this.reducedMotion && this.push.t > 0.08 && !this.bagSlide ? (Math.floor(this.clock * 16) % 2 ? 1 : -1) : 0;
@@ -925,13 +1125,21 @@ export class Engine {
         { rect: { x: bag.x + 1, y: bag.y + 8, w: 24, h: 10 }, length: 12 },
       ];
       if (cat.pose !== "gone") blockers.push({ rect: { x: Math.round(cat.x) + 2, y: Math.round(cat.y) + 5, w: 18, h: 6 }, length: 8 });
-      if (this.seat.state === "off") blockers.push({ rect: { x: feet.x, y: feet.y, w: feet.w, h: feet.h }, length: 17 });
+      if (this.seat.state === "off" && this.perch.state === "off") blockers.push({ rect: { x: feet.x, y: feet.y, w: feet.w, h: feet.h }, length: 17 });
       drawMoonlight(g, this.map.w, this.map.h, blockers);
     }
     // The portal, after the darkness: it keeps its own light.
     if (holeShown) {
       drawHole(g, t, this.reducedMotion);
-      if (night) drawPortalHalo(g, t, this.reducedMotion);
+      if (night) {
+        // The cadet, the cat and the beanbag stand in the portal's light and throw shadows away from it.
+        const feet = feetBox(p.x, p.y);
+        const portalBlockers: MoonBlocker[] = [];
+        if (this.seat.state === "off" && this.perch.state === "off") portalBlockers.push({ rect: { x: feet.x + 1, y: feet.y - 1, w: feet.w - 2, h: feet.h + 1 }, length: 30 });
+        if (cat.pose !== "gone") portalBlockers.push({ rect: { x: Math.round(cat.x) + 3, y: Math.round(cat.y) + 7, w: 16, h: 4 }, length: 9 });
+        if (!this.bagCoversHole(bag)) portalBlockers.push({ rect: { x: bag.x + 1, y: bag.y + 10, w: 24, h: 9 }, length: 12 });
+        drawPortalHalo(g, t, this.reducedMotion, portalBlockers);
+      }
     }
     if (night && this.bagCoversHole(bag)) drawPortalLeak(g, bag.x, bag.y, t, this.reducedMotion);
     // The machines keep their own light: a pool on the floor in front of each one.
@@ -976,7 +1184,13 @@ export class Engine {
           lit("vcr");
         },
       },
-      { y: bag.y + 20, draw: () => this.prop("beanbag", t, () => drawBeanbag(sg, bag.x + shake, bag.y), bag.x - BEANBAG_HOME.x + shake, bag.y - BEANBAG_HOME.y) },
+      {
+        y: bag.y + 20,
+        draw: () => {
+          this.prop("beanbag", t, () => drawBeanbag(sg, bag.x + shake, bag.y), bag.x - BEANBAG_HOME.x + shake, bag.y - BEANBAG_HOME.y);
+          if (this.fast && this.bagSlide) this.drawDust(sg, bag, this.bagSlide.dir, t);
+        },
+      },
       ...(this.seat.state === "sat" ? [{ y: bag.y + 22, draw: () => drawBeanbagFront(sg, bag.x + shake, bag.y) }] : []),
       {
         y: Math.round(cat.y) + 12,
@@ -1011,7 +1225,7 @@ export class Engine {
       },
       { y: 196, draw: () => this.prop("crate", t, () => drawCrate(sg, t, this.shards)) },
       { y: 208, draw: () => this.prop("plant", t, () => drawPlant(sg, t)) },
-      { y: this.seat.state === "sat" ? bag.y + 21 : p.y, draw: () => this.drawPlayer(sg) },
+      { y: this.seat.state === "sat" || this.perch.state === "up" || (this.perch.state === "climbing" && p.y < bag.y + 16) ? bag.y + 21 : p.y, draw: () => this.drawPlayer(sg) },
     ];
     sprites.sort((a, b) => a.y - b.y);
     for (const sprite of sprites) sprite.draw();
@@ -1031,8 +1245,44 @@ export class Engine {
     }
   }
 
+  /** Going fast: little puffs of dust kicked up behind the beanbag, and speed streaks. */
+  private drawDust(g: CanvasRenderingContext2D, bag: { x: number; y: number }, dir: string, t: number) {
+    const frame = Math.floor(t * 20) % 3;
+    const behind: Record<string, { x: number; y: number; vx: number; vy: number }> = {
+      left: { x: bag.x + 27, y: bag.y + 16, vx: 1, vy: 0 },
+      right: { x: bag.x - 2, y: bag.y + 16, vx: -1, vy: 0 },
+      up: { x: bag.x + 4, y: bag.y + 20, vx: 0, vy: 1 },
+      down: { x: bag.x + 4, y: bag.y + 2, vx: 0, vy: -1 },
+    };
+    const b = behind[dir];
+    if (!b) return;
+    const puff = ["#c9b8a0", "#a8977f", "#7d6e5c"];
+    for (let i = 0; i < 4; i++) {
+      const k = i + frame;
+      const along = 2 + k * 3;
+      const off = (i % 2) * 6 + (b.vx ? 0 : i * 4);
+      const x = Math.round(b.x + b.vx * along + (b.vx ? 0 : off));
+      const y = Math.round(b.y + b.vy * along - (b.vx ? off / 3 : 0));
+      g.fillStyle = puff[Math.min(2, Math.floor(k / 2))] ?? "#7d6e5c";
+      g.fillRect(x, y, 2 - (k > 3 ? 1 : 0), 1 + (k < 2 ? 1 : 0));
+    }
+    // Two streaks along the sides.
+    g.fillStyle = "rgba(230, 220, 200, 0.5)";
+    if (b.vx) {
+      g.fillRect(Math.round(b.x + b.vx * (4 + frame * 2)), bag.y + 6, 4, 1);
+      g.fillRect(Math.round(b.x + b.vx * (8 + frame * 2)), bag.y + 12, 5, 1);
+    } else {
+      g.fillRect(bag.x + 2, Math.round(b.y + b.vy * (4 + frame * 2)), 1, 4);
+      g.fillRect(bag.x + 23, Math.round(b.y + b.vy * (6 + frame * 2)), 1, 4);
+    }
+  }
+
   private drawPlayer(g: CanvasRenderingContext2D) {
     const p = this.player;
+    if (this.perch.state === "up") {
+      drawCadetReaching(g, p.x, p.y);
+      return;
+    }
     const sat = this.seat.state === "sat";
     const lower = sat ? 2 : 0;
     if (!drawSprite(g, this.sprites, "cadet", p.x, p.y + lower, { facing: sat ? "down" : p.facing, moving: p.moving, step: p.step })) {
@@ -1052,7 +1302,19 @@ export class Engine {
       this.drawRoom(g, t);
     } else {
       drawChamber(g, t, this.near, this.logRead);
-      this.drawPlayer(g);
+      // Pixel ran down here: on the ladder at first, then about the chamber.
+      const catHere = catPlace(this.cat) === "chamber";
+      const kitty = this.chamberCat;
+      const drawKitty = () => {
+        if (catHere) drawCatAwake(g, kitty, t);
+      };
+      if (catHere && kitty.y + 12 > this.player.y) {
+        this.drawPlayer(g);
+        drawKitty();
+      } else {
+        drawKitty();
+        this.drawPlayer(g);
+      }
     }
 
     const ctx = this.ctx;

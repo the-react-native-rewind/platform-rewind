@@ -201,8 +201,9 @@ function comeBack(cat: Cat) {
 export function stepCat(cat: Cat, dt: number, night: boolean, world: CatWorld) {
   cat.t += dt;
   if (cat.pose === "gone") {
-    // Out of the room. It slinks back in after a while, or as soon as the light goes on.
-    if (!night || cat.t >= AWAY_S) comeBack(cat);
+    // Out of the room. It slinks back in after a while, or as soon as the light goes on; and never
+    // later than the hard limit, whatever happened.
+    if (!night || cat.t >= AWAY_S || cat.t >= CAT_RESPAWN_S) comeBack(cat);
     return;
   }
   if (cat.noclip && cat.target) {
@@ -310,4 +311,82 @@ export function stepCat(cat: Cat, dt: number, night: boolean, world: CatWorld) {
       if (cat.t >= cat.dur) nextAction(cat, world);
     }
   }
+}
+
+// ---------------------------------------------------------------- where it goes, and coming back
+
+/** The scene each way out leads to: the hatch's ladder goes down to the chamber, the vent into the duct, the portal down the hole. */
+export type CatPlace = "room" | "chamber" | "duct" | "portal";
+export const EXIT_LEADS_TO: Record<CatExit, Exclude<CatPlace, "room">> = { hatch: "chamber", vent: "duct", portal: "portal" };
+
+/** Where the cat is right now. */
+export function catPlace(cat: Cat): CatPlace {
+  return cat.pose === "gone" && cat.exit ? EXIT_LEADS_TO[cat.exit] : "room";
+}
+
+/** A hard limit: however it went, the cat is back in the room within an hour of game time. */
+export const CAT_RESPAWN_S = 3600;
+/** Once the cadet climbs back up from the chamber, the cat follows a moment later. */
+export const FOLLOW_UP_S = 2.5;
+
+/** The chamber (its own map): the cat sits on the ladder rungs, then pads between a few clear spots. Artwork top-left. */
+export const CHAMBER_LADDER_SPOT = { x: 70, y: 8 };
+export const CHAMBER_SPOTS: readonly { x: number; y: number }[] = [
+  { x: 72, y: 44 },
+  { x: 18, y: 54 },
+  { x: 30, y: 82 },
+  { x: 60, y: 70 },
+  { x: 90, y: 86 },
+];
+
+/** Down the ladder after it: the cat starts on the rungs, as the cadet arrives at the bottom. */
+export function arriveInChamber(cat: Cat) {
+  cat.x = CHAMBER_LADDER_SPOT.x;
+  cat.y = CHAMBER_LADDER_SPOT.y;
+  cat.face = 1;
+  cat.target = null;
+  cat.noclip = false;
+  cat.frenzy = 0;
+  cat.lift = 0;
+  begin(cat, "sit", 2.6);
+}
+
+/** The cat in the chamber, in the chamber's own coordinates: a sit on the ladder, then a slow wander and a stare at the cadet. */
+export function stepChamberCat(cat: Cat, dt: number, player: { x: number; y: number }, rand: () => number) {
+  cat.t += dt;
+  const facePlayer = () => {
+    cat.face = player.x < cat.x + 11 ? -1 : 1;
+  };
+  if (cat.pose === "walk" && cat.target) {
+    const dx = cat.target.x - cat.x;
+    const dy = cat.target.y - cat.y;
+    const dist = Math.hypot(dx, dy);
+    const step = WALK_SPEED * dt;
+    if (dx) cat.face = dx < 0 ? -1 : 1;
+    if (dist <= step) {
+      cat.x = cat.target.x;
+      cat.y = cat.target.y;
+      cat.target = null;
+      facePlayer();
+      begin(cat, rand() < 0.5 ? "stare" : "sit", 2 + rand() * 2.5);
+    } else {
+      cat.x += (dx / dist) * step;
+      cat.y += (dy / dist) * step;
+    }
+    return;
+  }
+  if (cat.pose === "stare") facePlayer();
+  if (cat.t < cat.dur) return;
+  const here = CHAMBER_SPOTS.findIndex((spot) => Math.abs(spot.x - cat.x) < 1 && Math.abs(spot.y - cat.y) < 1);
+  const onLadder = Math.abs(cat.x - CHAMBER_LADDER_SPOT.x) < 1 && Math.abs(cat.y - CHAMBER_LADDER_SPOT.y) < 1;
+  // Off the ladder first (straight down to its foot), then anywhere but where it is.
+  let next = onLadder ? 0 : Math.floor(rand() * CHAMBER_SPOTS.length);
+  if (next === here) next = (next + 1) % CHAMBER_SPOTS.length;
+  cat.target = { ...CHAMBER_SPOTS[next]! };
+  begin(cat, "walk", 30);
+}
+
+/** It has been away long enough, or the light is on: back into the room through the way it left. */
+export function sendHome(cat: Cat) {
+  if (cat.pose === "gone") comeBack(cat);
 }

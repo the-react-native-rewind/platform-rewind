@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
 import { skipsIntro } from "@/game/arrival";
-import { sound, type SoundName } from "@/game/sound";
+import { nextPetSound, sound, type SoundName } from "@/game/sound";
 import { SoundToggle } from "@/game/SoundToggle";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
@@ -28,6 +28,10 @@ export function Game() {
   const promptRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<Engine | null>(null);
   const zoomFor = useRef<"terminal" | "board">("terminal");
+  /** The last thing Pixel said, so the next pet sounds different. */
+  const lastPet = useRef<SoundName | null>(null);
+  /** The cadet is climbing onto the beanbag to open the vent. */
+  const ventPending = useRef(false);
   const [phase, setPhase] = useState<Phase>("boot");
   const [zoomKind, setZoomKind] = useState<"terminal" | "board">("terminal");
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -40,6 +44,8 @@ export function Game() {
   const closeQuick = useCallback(() => setQuick(false), []);
   const [tape, setTape] = useState<string | null>(null);
   const [near, setNear] = useState<InteractableId | null>(null);
+  /** Where Pixel was when a panel opened (he may be in the duct or down the hole). */
+  const [catPlace, setCatPlace] = useState<"room" | "chamber" | "duct" | "portal">("room");
   const [seated, setSeated] = useState(false);
   const [mapId, setMapId] = useState<MapId>("room");
   const [hatchOpen, setHatchOpen] = useState(false);
@@ -116,6 +122,24 @@ export function Game() {
     [still],
   );
 
+  /** On top of the beanbag: the cover comes off and the cadet crawls out. */
+  const openVent = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    ventPending.current = false;
+    engine.setMode("frozen");
+    sound.play("vent");
+    engine.ventOpen = true;
+    updateGame((current) => ({ ...current, vent: true }));
+    setCatPlace(engine.catPlace);
+    setPanel("vent-exit");
+  }, []);
+
+  const openVentRef = useRef(openVent);
+  useEffect(() => {
+    openVentRef.current = openVent;
+  }, [openVent]);
+
   const interact = useCallback(
     (id: InteractableId) => {
       const engine = engineRef.current;
@@ -123,14 +147,16 @@ export function Game() {
       const say = voice[id];
       if (say) sound.play(say);
       if (id === "cat") {
+        // A different sound each time: mostly purrs, now and then a meow or a chirp.
+        const pet = nextPetSound(lastPet.current, Math.random);
+        lastPet.current = pet;
+        sound.play(pet);
         if (engine?.night) {
           // Petted in the dark: he goes wild, and bolts out of an open exit if there is one.
-          sound.play("purr");
-          window.setTimeout(() => sound.play("zoomies"), 380);
+          window.setTimeout(() => sound.play("zoomies"), 420);
           engine.spookCat();
           return;
         }
-        sound.play("purr");
       }
       if (id === "rig") {
         openTerminal();
@@ -158,16 +184,20 @@ export function Game() {
       }
       if (id === "vent") {
         if (!engine) return;
-        engine.setMode("frozen");
         if (engine.ventReady) {
-          // The beanbag is under it: the cover comes off and the cadet crawls out.
-          sound.play("vent");
-          engine.ventOpen = true;
-          updateGame((current) => ({ ...current, vent: true }));
-          setPanel("vent-exit");
-        } else {
-          setPanel("vent");
+          // The beanbag is under it: the cadet climbs up and stands on it, looking up, then opens the vent.
+          if (ventPending.current) return;
+          if (engine.perched) {
+            openVent();
+            return;
+          }
+          ventPending.current = true;
+          sound.play("step");
+          if (!engine.climbCouch()) ventPending.current = false;
+          return;
         }
+        engine.setMode("frozen");
+        setPanel("vent");
         return;
       }
       if (id === "lamp") {
@@ -181,9 +211,10 @@ export function Game() {
       }
       if (!say && id !== "cat") sound.play("open");
       engine?.setMode("frozen");
+      if (engine) setCatPlace(engine.catPlace);
       setPanel(id);
     },
-    [openTerminal, openBoard, goTo],
+    [openTerminal, openBoard, goTo, openVent],
   );
 
   const closePanel = useCallback(() => {
@@ -227,6 +258,11 @@ export function Game() {
         }, 380);
       },
       onSeat: (seated) => setSeated(seated),
+      onFastPush: () => sound.play("push-fast"),
+      onPerched: () => {
+        // A beat standing on top, looking up at the grille, then it comes off.
+        if (ventPending.current) window.setTimeout(() => openVentRef.current(), engine.reducedMotion ? 0 : 420);
+      },
       onBeanbagPushed: (offset) => {
         // The first shove off the hole lets the portal's light out.
         if (readGame().beanbag === null) window.setTimeout(() => sound.play("portal"), 120);
@@ -396,11 +432,14 @@ export function Game() {
       if (engine.keyDown(event.key)) event.preventDefault();
     };
     const up = (event: KeyboardEvent) => engineRef.current?.keyUp(event.key);
+    const blur = () => engineRef.current?.setPull(false);
     window.addEventListener("keydown", down, true);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
     return () => {
       window.removeEventListener("keydown", down, true);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
     };
   }, [panel, phase, closePanel, quick, closeQuick]);
 
@@ -419,6 +458,15 @@ export function Game() {
   };
   const onPadUp = () => engineRef.current?.setPad(0, 0);
   const onUse = () => engineRef.current?.interactNear();
+  const onPullDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    engineRef.current?.setPull(true);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // the pull still works without capture
+    }
+  };
+  const onPullUp = () => engineRef.current?.setPull(false);
 
   const here = maps[mapId].interactables;
   const nearItem = near ? here.find((item) => item.id === near) : null;
@@ -479,7 +527,7 @@ export function Game() {
 
       {phase === "room" && (
         <p className="hud-help" aria-hidden="true">
-          WASD or arrows to walk · E to use · click to walk there
+          WASD or arrows to walk · E to use or sit · hold Shift or B to pull · click to walk there
         </p>
       )}
 
@@ -516,9 +564,14 @@ export function Game() {
               <span />
             </button>
           </div>
-          <button type="button" className={`touch-a${nearItem ? " is-ready" : ""}`} onClick={onUse} tabIndex={-1}>
-            {nearItem ? "Use" : "A"}
-          </button>
+          <div className="touch-buttons">
+            <button type="button" className="touch-b" onPointerDown={onPullDown} onPointerUp={onPullUp} onPointerCancel={onPullUp} onLostPointerCapture={onPullUp} tabIndex={-1}>
+              Pull
+            </button>
+            <button type="button" className={`touch-a${nearItem ? " is-ready" : ""}`} onClick={onUse} tabIndex={-1}>
+              {nearItem ? (nearItem.id === "beanbag" && !seated ? "Sit" : "Use") : "A"}
+            </button>
+          </div>
         </div>
       )}
 
@@ -531,8 +584,8 @@ export function Game() {
       {panel === "telescope" && <TelescopePanel onClose={closePanel} onShard={showShard} />}
       {panel === "box" && <CratePanel onClose={closePanel} />}
       {panel === "log" && <LogPanel onClose={closePanel} onFound={keepLog} />}
-      {(panel === "cat" || panel === "plant" || panel === "seam" || panel === "hole" || panel === "window" || panel === "vent") && <DialogPanel id={panel} onClose={closePanel} />}
-      {panel === "vent-exit" && <VentExitPanel onClose={closePanel} />}
+      {(panel === "cat" || panel === "plant" || panel === "seam" || panel === "hole" || panel === "window" || panel === "vent") && <DialogPanel id={panel} onClose={closePanel} catPlace={catPlace} />}
+      {panel === "vent-exit" && <VentExitPanel onClose={closePanel} catInDuct={catPlace === "duct"} />}
 
       {toast && (
         <p className="toast" role="status">

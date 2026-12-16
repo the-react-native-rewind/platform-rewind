@@ -3087,3 +3087,33 @@ kbd {
     height: 200px; /* taste-skill-ignore: 5x the native eyepiece */
   }
 }
+
+/* ---------------------------------------------------------------- touch: A sits and uses, Pull drags the beanbag */
+
+.touch-buttons {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.touch-b {
+  width: 60px;
+  height: 60px;
+  margin-bottom: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: #222a3b;
+  color: var(--cream);
+  font-family: var(--pixel);
+  font-size: 12px;
+  touch-action: none;
+}
+
+.touch-b:active {
+  background: var(--g2, #2fbf60);
+  color: var(--void);
+}
+
+.panel-cat {
+  color: var(--g1);
+}

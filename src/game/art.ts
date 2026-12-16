@@ -889,6 +889,35 @@ export type Facing = "up" | "down" | "left" | "right";
 type Part = [number, number, number, number, string];
 
 /** The cadet: big head, orange hoodie. Drawn with a 1 px ink outline so it reads on any floor. */
+/** The cadet from behind, standing on something and reaching up with both arms (to the vent). */
+export function drawCadetReaching(ctx: Ctx, fx: number, fy: number) {
+  drawCadet(ctx, fx, fy, "up", 0, false);
+  const x = Math.round(fx);
+  const y = Math.round(fy);
+  // Both arms straight up past the head, hands open at the top.
+  const arms: [number, number][] = [
+    [x - 7, y - 27],
+    [x + 5, y - 27],
+  ];
+  ctx.fillStyle = C.ink;
+  for (const [ax, ay] of arms) ctx.fillRect(ax - 1, ay - 1, 4, 18);
+  for (const [ax, ay] of arms) {
+    r(ctx, ax, ay + 3, 2, 13, C.hoodie);
+    r(ctx, ax, ay + 3, 1, 13, C.hoodieLo);
+    r(ctx, ax, ay, 2, 3, C.skin);
+  }
+}
+
+/** A beanbag pushed back against the wall: its shadow on the skirting and the sliver of floor behind it. */
+export function drawWallContact(ctx: Ctx, bagX: number, bagY: number) {
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.fillRect(bagX + 1, FLOOR_TOP, 24, bagY + 4 - FLOOR_TOP);
+  // Its shadow up the skirting: solid near the floor, dithered above.
+  ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+  ctx.fillRect(bagX + 2, FLOOR_TOP - 3, 22, 3);
+  for (let yy = FLOOR_TOP - 6; yy < FLOOR_TOP - 3; yy++) for (let xx = bagX + 3 + (yy % 2); xx < bagX + 23; xx += 2) ctx.fillRect(xx, yy, 1, 1);
+}
+
 export function drawCadet(ctx: Ctx, fx: number, fy: number, facing: Facing, step: number, moving: boolean, pushing = false) {
   if (pushing && (facing === "left" || facing === "right")) {
     drawCadetPushing(ctx, fx, fy, facing === "left" ? -1 : 1, step);

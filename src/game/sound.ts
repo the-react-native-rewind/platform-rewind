@@ -25,6 +25,12 @@ export type SoundName =
   | "hatch"
   | "vent"
   | "purr"
+  | "purr-short"
+  | "purr-long"
+  | "purr-deep"
+  | "meow"
+  | "chirp"
+  | "push-fast"
   | "zoomies"
   | "machine"
   | "step"
@@ -90,8 +96,15 @@ export const RECIPES: Record<SoundName, { tones?: Tone[]; noise?: Noise[] }> = {
       { type: "square", from: 784, at: 0.14, dur: 0.14, gain: 0.05 },
     ],
   },
-  // Letters dropping: a falling whistle with a patter.
-  fall: { tones: [{ type: "triangle", from: 1100, to: 140, dur: 0.45, gain: 0.05 }], noise: [{ at: 0.1, dur: 0.3, gain: 0.04, filter: "highpass", freq: 3000 }] },
+  // The letters sliding away as digital rain: a low, eerie downward slide with a hiss that thins out.
+  fall: {
+    tones: [
+      { type: "sawtooth", from: 150, to: 52, dur: 1.7, gain: 0.03 },
+      { type: "square", from: 226, to: 77, at: 0.06, dur: 1.6, gain: 0.012 },
+      { type: "sine", from: 74, to: 41, at: 0.2, dur: 1.5, gain: 0.05 },
+    ],
+    noise: [{ dur: 1.7, gain: 0.045, filter: "bandpass", freq: 1400, q: 2.5, to: 160 }],
+  },
   click: { tones: [{ type: "square", from: 1250, dur: 0.008, gain: 0.04 }], noise: [{ dur: 0.012, gain: 0.05, filter: "highpass", freq: 2500 }] },
   // A wall switch: a crisp snap and a little thump.
   "light-on": { noise: [{ dur: 0.012, gain: 0.2, filter: "highpass", freq: 2200 }], tones: [{ type: "sine", from: 170, to: 120, dur: 0.04, gain: 0.12 }] },
@@ -126,8 +139,31 @@ export const RECIPES: Record<SoundName, { tones?: Tone[]; noise?: Noise[] }> = {
     ],
     noise: [{ at: 0.05, dur: 0.18, gain: 0.08, filter: "bandpass", freq: 3200, q: 3 }],
   },
-  // A purr: a low, buzzing rumble.
-  purr: { tones: [{ type: "sawtooth", from: 46, to: 40, dur: 0.75, gain: 0.05 }], noise: [{ dur: 0.75, gain: 0.05, filter: "lowpass", freq: 180 }] },
+  // Purrs: a low rumble in soft pulses, like breathing in and out. Four of them, different lengths and pitches.
+  purr: { tones: [{ type: "sawtooth", from: 46, to: 41, at: 0.0, dur: 0.066, gain: 0.05 }, { type: "sawtooth", from: 46, to: 41, at: 0.095, dur: 0.066, gain: 0.05 }, { type: "sawtooth", from: 46, to: 41, at: 0.19, dur: 0.066, gain: 0.05 }, { type: "sawtooth", from: 46, to: 41, at: 0.285, dur: 0.066, gain: 0.05 }, { type: "sawtooth", from: 46, to: 41, at: 0.38, dur: 0.066, gain: 0.05 }, { type: "sawtooth", from: 46, to: 41, at: 0.475, dur: 0.066, gain: 0.05 }, { type: "sawtooth", from: 46, to: 41, at: 0.57, dur: 0.066, gain: 0.05 }, { type: "sawtooth", from: 46, to: 41, at: 0.665, dur: 0.066, gain: 0.05 }], noise: [{ dur: 0.76, gain: 0.05, filter: "lowpass", freq: 180 }] },
+  "purr-short": { tones: [{ type: "sawtooth", from: 52, to: 47, at: 0.0, dur: 0.059, gain: 0.05 }, { type: "sawtooth", from: 52, to: 47, at: 0.085, dur: 0.059, gain: 0.05 }, { type: "sawtooth", from: 52, to: 47, at: 0.17, dur: 0.059, gain: 0.05 }, { type: "sawtooth", from: 52, to: 47, at: 0.255, dur: 0.059, gain: 0.05 }], noise: [{ dur: 0.34, gain: 0.05, filter: "lowpass", freq: 200 }] },
+  "purr-long": { tones: [{ type: "sawtooth", from: 43, to: 39, at: 0.0, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 0.1, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 0.2, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 0.3, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 0.4, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 0.5, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 0.6, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 0.7, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 0.8, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 0.9, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 1.0, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 1.1, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 1.2, dur: 0.07, gain: 0.045 }, { type: "sawtooth", from: 43, to: 39, at: 1.3, dur: 0.07, gain: 0.045 }], noise: [{ dur: 1.4, gain: 0.05, filter: "lowpass", freq: 170 }] },
+  "purr-deep": { tones: [{ type: "sawtooth", from: 36, to: 32, at: 0.0, dur: 0.084, gain: 0.06 }, { type: "sawtooth", from: 36, to: 32, at: 0.12, dur: 0.084, gain: 0.06 }, { type: "sawtooth", from: 36, to: 32, at: 0.24, dur: 0.084, gain: 0.06 }, { type: "sawtooth", from: 36, to: 32, at: 0.36, dur: 0.084, gain: 0.06 }, { type: "sawtooth", from: 36, to: 32, at: 0.48, dur: 0.084, gain: 0.06 }, { type: "sawtooth", from: 36, to: 32, at: 0.6, dur: 0.084, gain: 0.06 }, { type: "sawtooth", from: 36, to: 32, at: 0.72, dur: 0.084, gain: 0.06 }, { type: "sawtooth", from: 36, to: 32, at: 0.84, dur: 0.084, gain: 0.06 }, { type: "sawtooth", from: 36, to: 32, at: 0.96, dur: 0.084, gain: 0.06 }], noise: [{ dur: 1.08, gain: 0.055, filter: "lowpass", freq: 140 }] },
+  // A small, soft meow: up, then down.
+  meow: {
+    tones: [
+      { type: "triangle", from: 520, to: 820, dur: 0.14, gain: 0.05 },
+      { type: "triangle", from: 820, to: 430, at: 0.13, dur: 0.24, gain: 0.045 },
+      { type: "sine", from: 1040, to: 860, at: 0.1, dur: 0.18, gain: 0.012 },
+    ],
+  },
+  // A happy chirrup: two quick rising trills.
+  chirp: {
+    tones: [
+      { type: "triangle", from: 700, to: 1250, dur: 0.06, gain: 0.045 },
+      { type: "triangle", from: 760, to: 1400, at: 0.09, dur: 0.07, gain: 0.04 },
+    ],
+  },
+  // The beanbag picking up speed: a quick whoosh and a rising scrape.
+  "push-fast": {
+    noise: [{ dur: 0.32, gain: 0.12, filter: "bandpass", freq: 500, q: 1.2, to: 1600 }],
+    tones: [{ type: "triangle", from: 180, to: 420, dur: 0.28, gain: 0.04 }],
+  },
   // Zoomies: quick rising chirps and scampering.
   zoomies: {
     tones: [0, 0.09, 0.18, 0.27, 0.36].map((at, i) => ({ type: "square" as OscillatorType, from: 600 + i * 120, to: 1400 + i * 160, at, dur: 0.05, gain: 0.03 })),
@@ -242,6 +278,7 @@ class SoundManager {
       const gain = ctx.createGain();
       const start = now + (burst.at ?? 0);
       src.buffer = this.noiseBuffer;
+      src.loop = true;
       filter.type = burst.filter;
       filter.frequency.setValueAtTime(burst.freq, start);
       if (burst.to) filter.frequency.exponentialRampToValueAtTime(burst.to, start + burst.dur);
@@ -256,3 +293,14 @@ class SoundManager {
 }
 
 export const sound = new SoundManager();
+
+/** What Pixel says when petted: mostly purrs, of different lengths and pitches, sometimes a meow or a chirp. */
+export const PET_SOUNDS: readonly SoundName[] = ["purr", "purr-short", "purr-long", "purr-deep", "meow", "chirp"];
+
+/** A pet sound, never the same one twice in a row. */
+export function nextPetSound(last: SoundName | null, rand: () => number): SoundName {
+  const pool = [...new Set(PET_SOUNDS)].filter((name) => name !== last);
+  // Purrs are twice as likely as a meow or a chirp.
+  const weighted = pool.flatMap((name) => (name.startsWith("purr") ? [name, name] : [name]));
+  return weighted[Math.min(weighted.length - 1, Math.floor(rand() * weighted.length))] ?? "purr";
+}

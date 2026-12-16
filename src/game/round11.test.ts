@@ -4,14 +4,21 @@ import { skipsIntro } from "@/game/arrival";
 import {
   CHAR_MS,
   emptyAtMs,
-  fallAt,
-  fallOf,
   GOODBYE_LINES,
   GOODBYE_TEXT,
-  GREEN_FALL_AT_MS,
+  GREEN_LAG_MS,
   HOLD_MS,
+  LAST_START_MS,
   MESSAGE_LENGTH,
+  RAIN_GLITCH_MS,
+  RAIN_SPEED,
+  rainAt,
+  rainChar,
+  rainOf,
+  RAIN_CHARS,
   SNAP,
+  TRAIL,
+  trailAlpha,
   STILL_MS,
   totalMs,
   typedCount,
@@ -47,10 +54,13 @@ describe("goodbye: the message", () => {
 });
 
 describe("goodbye: the timing", () => {
-  it("gives the bright letters a beat alone, then empties the screen, then types", () => {
+  it("glitches first, starts the green right behind the gray, then empties the screen, then types", () => {
+    expect(RAIN_GLITCH_MS).toBeGreaterThanOrEqual(250);
+    // the green letters follow the gray ones without a gap where only they are left on screen
+    expect(GREEN_LAG_MS).toBeGreaterThan(0);
+    expect(GREEN_LAG_MS).toBeLessThanOrEqual(600);
     for (const height of [844, 900, 1366]) {
-      expect(GREEN_FALL_AT_MS).toBeGreaterThan(1200);
-      expect(emptyAtMs(height)).toBeGreaterThan(GREEN_FALL_AT_MS);
+      expect(emptyAtMs(height)).toBeGreaterThan(LAST_START_MS);
       expect(typeStartMs(height)).toBeGreaterThan(emptyAtMs(height));
       expect(totalMs(height)).toBe(typeStartMs(height) + MESSAGE_LENGTH * CHAR_MS + HOLD_MS);
     }
@@ -64,23 +74,38 @@ describe("goodbye: the timing", () => {
   });
 });
 
-describe("goodbye: the fall", () => {
+describe("goodbye: the digital rain", () => {
   const height = 900;
   const spots = Array.from({ length: 80 }, (_, i) => ({ x: i * 9, y: (i % 12) * 60 }));
-  const falls = spots.map((spot, i) => fallOf(spot.x, spot.y, i, height + 60, height));
+  const rains = spots.map((spot, i) => rainOf(spot.x, spot.y, i));
 
-  it("staggers the letters and lets every one leave the bottom of the screen", () => {
-    expect(new Set(falls.map((fall) => Math.round(fall.delay))).size).toBeGreaterThan(20);
-    const done = emptyAtMs(height) - GREEN_FALL_AT_MS;
-    for (const fall of falls) expect(fallAt(fall, done).y).toBeGreaterThanOrEqual(height);
+  it("starts column by column, after the glitch, and every letter and trail leaves the screen", () => {
+    expect(new Set(rains.map((rain) => Math.round(rain.delay))).size).toBeGreaterThan(20);
+    for (const rain of rains) {
+      expect(rain.delay).toBeGreaterThanOrEqual(RAIN_GLITCH_MS);
+      expect(rainAt(rain, emptyAtMs(height), GREEN_LAG_MS).y - TRAIL * 13).toBeGreaterThanOrEqual(height);
+    }
   });
 
-  it("only ever moves down, and stays put until its turn", () => {
-    for (const fall of falls) {
-      expect(fallAt(fall, 0).y).toBe(Math.round(fall.y / SNAP) * SNAP);
+  it("slides at one constant speed, with no gravity, the same for gray and green", () => {
+    const rain = rainOf(100, 40, 3);
+    for (const lag of [0, GREEN_LAG_MS]) {
+      const a = rainAt(rain, rain.delay + lag + 600, lag).y;
+      const b = rainAt(rain, rain.delay + lag + 1100, lag).y;
+      const c = rainAt(rain, rain.delay + lag + 1600, lag).y;
+      expect(Math.abs(b - a - (c - b))).toBeLessThanOrEqual(SNAP);
+      expect(Math.abs(b - a - RAIN_SPEED * 500)).toBeLessThanOrEqual(SNAP);
+    }
+  });
+
+  it("only ever moves straight down, and stays put until its turn", () => {
+    for (const rain of rains) {
+      expect(rainAt(rain, 0).y).toBe(Math.round(rain.y / SNAP) * SNAP);
+      expect(rainAt(rain, 0).moving).toBe(false);
       let last = -Infinity;
       for (let t = 0; t <= 2400; t += 50) {
-        const at = fallAt(fall, t);
+        const at = rainAt(rain, t);
+        expect(at.x).toBe(Math.round(rain.x / SNAP) * SNAP);
         expect(at.y).toBeGreaterThanOrEqual(last);
         last = at.y;
       }
@@ -88,12 +113,20 @@ describe("goodbye: the fall", () => {
   });
 
   it("keeps every position on the pixel grid so it stays crisp", () => {
-    const fall = fallOf(103, 41, 5, 960, 900);
+    const rain = rainOf(103, 41, 5);
     for (let t = 0; t < 2000; t += 37) {
-      const at = fallAt(fall, t);
+      const at = rainAt(rain, t, GREEN_LAG_MS);
       expect(at.x % SNAP).toBe(0);
       expect(at.y % SNAP).toBe(0);
     }
+  });
+
+  it("drags a fading trail of flickering characters", () => {
+    for (let k = 1; k < TRAIL; k++) expect(trailAlpha(k + 1)).toBeLessThan(trailAlpha(k));
+    const seen = new Set<string>();
+    for (let t = 0; t < 3000; t += 110) seen.add(rainChar(7, 2, t));
+    expect(seen.size).toBeGreaterThan(4);
+    for (const ch of seen) expect(RAIN_CHARS).toContain(ch);
   });
 });
 
@@ -126,9 +159,11 @@ describe("goodbye: wiring", () => {
     expect(css).toMatch(/\.term-crt\.is-bye-still \.term-head/);
   });
 
-  it("lets the gray letters fall first and the bright key words after a beat", () => {
+  it("rains the gray letters first and the bright key words right after", () => {
     expect(goodbye).toContain('parent.closest(".term-key")');
-    expect(goodbye).toContain("glyph.key ? GREEN_FALL_AT_MS : 0");
+    expect(goodbye).toContain("glyph.key ? GREEN_LAG_MS : 0");
+    expect(goodbye).toContain("rainChar(rain.seed, k, t)");
+    expect(goodbye).not.toMatch(/explod|gravity/i);
     expect(goodbye).not.toMatch(/assignGlyphs|gather|reassembl/i);
   });
 

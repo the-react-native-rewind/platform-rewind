@@ -3,14 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 import { sound } from "@/game/sound";
 import {
-  fallAt,
-  fallOf,
   GLITCH_LEAD_MS,
   GOODBYE_LINES,
   GOODBYE_TEXT,
-  GREEN_FALL_AT_MS,
+  GREEN_LAG_MS,
   MESSAGE_LENGTH,
+  RAIN_GLITCH_MS,
+  rainAt,
+  rainChar,
+  rainOf,
+  snap,
   STILL_MS,
+  TRAIL,
+  TRAIL_GAP,
+  trailAlpha,
+  unit,
   totalMs,
   typedCount,
   typedLines,
@@ -73,7 +80,8 @@ function snapshot(root: HTMLElement, ctx: CanvasRenderingContext2D): Glyph[] {
 }
 
 /**
- * The goodbye: the screen glitches, the gray letters fall, then the bright green ones, and from the
+ * The goodbye: the screen glitches, then every letter slides down as digital rain with a fading,
+ * flickering trail (gray first, the bright green right after at the same speed), and from the
  * empty screen the Mothership types a short message. Any key, a tap or the button skips it. With
  * reduced motion the screen simply clears and shows the message.
  */
@@ -115,8 +123,7 @@ export function Goodbye({ still, onDone }: { still: boolean; onDone: () => void 
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const glyphs = snapshot(root, ctx);
-      const gone = height + 60;
-      const falls = glyphs.map((glyph, index) => fallOf(glyph.x, glyph.y, index, gone, height));
+      const rains = glyphs.map((glyph, index) => rainOf(glyph.x, glyph.y, index));
       const typeAt = typeStartMs(height);
       const begin = performance.now() + GLITCH_LEAD_MS;
       let last = 0;
@@ -127,21 +134,41 @@ export function Goodbye({ still, onDone }: { still: boolean; onDone: () => void 
         ctx.clearRect(0, 0, width, height);
         if (t >= 0) {
           ctx.textBaseline = "alphabetic";
+          // The letters glitch where they stand: bands of the screen slip sideways for a few frames.
+          const tick = Math.floor(t / 60);
           glyphs.forEach((glyph, index) => {
-            const fall = falls[index];
-            if (!fall) return;
-            // Gray letters fall first; the bright key words wait, alone, for a beat.
-            const at = fallAt(fall, t - (glyph.key ? GREEN_FALL_AT_MS : 0));
-            if (at.y >= height + 8) return;
+            const rain = rains[index];
+            if (!rain) return;
+            const lag = glyph.key ? GREEN_LAG_MS : 0;
+            const at = rainAt(rain, t, lag);
+            if (at.y - TRAIL * TRAIL_GAP >= height + 8) return;
             ctx.font = glyph.font;
-            ctx.fillStyle = glyph.color;
-            ctx.fillText(glyph.ch, at.x, at.y);
+            let x = at.x;
+            if (t < RAIN_GLITCH_MS) {
+              const band = Math.floor(rain.y / 18);
+              if (unit(band * 7 + tick * 13) > 0.72) x = snap(x + (unit(band + tick * 5) - 0.5) * 28);
+            }
+            if (at.moving) {
+              // The trail: fading, flickering characters in the letter's colour, behind it in its column.
+              ctx.fillStyle = glyph.color;
+              for (let k = 1; k <= TRAIL; k += 1) {
+                const ty = at.y - k * TRAIL_GAP;
+                if (ty < rain.y - TRAIL_GAP * 2 || ty > height + 8) continue;
+                ctx.globalAlpha = trailAlpha(k);
+                ctx.fillText(rainChar(rain.seed, k, t), x, ty);
+              }
+              ctx.globalAlpha = 1;
+            }
+            // The head: the letter itself, which starts to flicker into rain once it is sliding.
+            const flicker = at.moving && t - rain.delay - lag > 220 && unit(rain.seed * 3 + Math.floor(t / 90)) > 0.55;
+            ctx.fillStyle = at.moving ? (glyph.key ? "#d8ffe4" : "#e6ece8") : glyph.color;
+            if (at.y < height + 8) ctx.fillText(flicker ? rainChar(rain.seed, 0, t) : glyph.ch, x, at.y);
           });
-          // A whistle as each group lets go: the gray letters, then the green ones.
-          const groups = t >= GREEN_FALL_AT_MS ? 2 : 1;
+          // A low digital slide as each group lets go: the gray letters, then the green ones.
+          const groups = t >= RAIN_GLITCH_MS + GREEN_LAG_MS ? 2 : t >= RAIN_GLITCH_MS ? 1 : 0;
           if (groups > fell) {
             fell = groups;
-            sound.play("fall", { pitch: groups === 2 ? 1.25 : 1 });
+            sound.play("fall", { pitch: groups === 2 ? 0.84 : 1 });
           }
           const count = typedCount(t, typeAt);
           if (count !== last) {

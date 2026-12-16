@@ -323,13 +323,41 @@ export function drawPortalLeak(ctx: Ctx, bagX: number, bagY: number, t: number, 
   ctx.globalCompositeOperation = "source-over";
 }
 
+/** A blocker's shadow: its footprint pushed away from the light, spreading a little as it goes. */
+function sweep(c: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, ux: number, uy: number, length: number) {
+  for (let step = 0; step <= length; step++) {
+    const grow = Math.floor(step / 4);
+    c.fillRect(Math.round(rect.x + ux * step) - grow, Math.round(rect.y + uy * step) - grow, rect.w + grow * 2, rect.h + grow * 2);
+  }
+}
+
 /** The revealed portal's light on the boards around it, at full strength with the room dark. */
-export function drawPortalHalo(ctx: Ctx, t: number, still: boolean) {
+let haloScratch: { light: CanvasRenderingContext2D; shade: CanvasRenderingContext2D } | null = null;
+
+/**
+ * The portal's glow on the floor round the hole. Anything standing in it (the cadet, the cat, the
+ * beanbag) blocks it: the glow stops at them, and a dithered shadow runs away from the hole, on just
+ * the pixels the glow would have lit.
+ */
+export function drawPortalHalo(ctx: Ctx, t: number, still: boolean, blockers: { rect: { x: number; y: number; w: number; h: number }; length: number }[] = []) {
   const { x, y, w, h } = HOLE_RECT;
   const cx = x + w / 2;
   const cy = y + h / 2;
   const pulse = still ? 0.05 : (Math.floor(t * 3) % 3) * 0.04;
-  ctx.globalCompositeOperation = "lighter";
+  const W = ctx.canvas.width;
+  const H = ctx.canvas.height;
+  if (!haloScratch || haloScratch.light.canvas.width !== W || haloScratch.light.canvas.height !== H) {
+    const make = () => {
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      return c.getContext("2d")!;
+    };
+    haloScratch = { light: make(), shade: make() };
+  }
+  const { light, shade } = haloScratch;
+  light.globalCompositeOperation = "source-over";
+  light.clearRect(0, 0, W, H);
   for (let ry = -14; ry <= 14; ry++) {
     for (let rx = -36; rx <= 36; rx++) {
       const px0 = Math.round(cx + rx);
@@ -338,12 +366,43 @@ export function drawPortalHalo(ctx: Ctx, t: number, still: boolean) {
       const d = Math.hypot(rx / 36, ry / 14);
       if (d > 1) continue;
       if (bayer(px0, py0) < (1 - d) * 1.1 + pulse) {
-        ctx.fillStyle = d < 0.4 ? "#2fd8ff" : "#1f6bff";
-        ctx.globalAlpha = d < 0.4 ? 0.8 : 0.55;
-        ctx.fillRect(px0, py0, 1, 1);
+        light.fillStyle = d < 0.4 ? "#2fd8ff" : "#1f6bff";
+        light.globalAlpha = d < 0.4 ? 0.8 : 0.55;
+        light.fillRect(px0, py0, 1, 1);
       }
     }
   }
-  ctx.globalAlpha = 1;
+  light.globalAlpha = 1;
+  // Shadows: each blocker swept straight away from the hole's centre.
+  shade.globalCompositeOperation = "source-over";
+  shade.clearRect(0, 0, W, H);
+  shade.fillStyle = "#000";
+  for (const { rect, length } of blockers) {
+    const dx = rect.x + rect.w / 2 - cx;
+    const dy = rect.y + rect.h / 2 - cy;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    sweep(shade, rect, dx / len, dy / len, length);
+  }
+  // The shadow, only where the glow would have been.
+  shade.globalCompositeOperation = "source-in";
+  shade.drawImage(light.canvas, 0, 0);
+  // The glow minus the shadow, added to the floor.
+  light.globalCompositeOperation = "destination-out";
+  for (const { rect, length } of blockers) {
+    const dx = rect.x + rect.w / 2 - cx;
+    const dy = rect.y + rect.h / 2 - cy;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    light.fillStyle = "#000";
+    sweep(light, rect, dx / len, dy / len, length);
+  }
+  light.globalCompositeOperation = "source-over";
+  ctx.globalCompositeOperation = "lighter";
+  ctx.drawImage(light.canvas, 0, 0);
   ctx.globalCompositeOperation = "source-over";
+  // Darken the shaded pixels a touch below the room's own darkness, so the shadow reads.
+  shade.globalCompositeOperation = "source-in";
+  shade.fillStyle = "rgba(1, 2, 8, 0.7)";
+  shade.fillRect(0, 0, W, H);
+  shade.globalCompositeOperation = "source-over";
+  ctx.drawImage(shade.canvas, 0, 0);
 }

@@ -79,7 +79,11 @@ const dialogs: Partial<Record<InteractableId, { title: string; lines: string[] }
   },
 };
 
-export function DialogPanel({ id, onClose }: { id: InteractableId; onClose: () => void }) {
+/** What you see of Pixel when he has run into the scene behind an exit. */
+export const CAT_IN_PORTAL = "Two green eyes blink up at you from between the turning rings. Pixel is down there, quite calm, washing a paw. He will come back up when he is ready.";
+export const CAT_IN_DUCT = "Pixel is already in here, a little way ahead. He looks back at you over his shoulder, tail up, and waits.";
+
+export function DialogPanel({ id, onClose, catPlace = "room" }: { id: InteractableId; onClose: () => void; catPlace?: string }) {
   const dialog = dialogs[id];
   if (!dialog) return null;
   return (
@@ -89,6 +93,7 @@ export function DialogPanel({ id, onClose }: { id: InteractableId; onClose: () =
           {line}
         </p>
       ))}
+      {id === "hole" && catPlace === "portal" && <p className="panel-text panel-cat">{CAT_IN_PORTAL}</p>}
     </Frame>
   );
 }
@@ -96,7 +101,7 @@ export function DialogPanel({ id, onClose }: { id: InteractableId; onClose: () =
 // ---------------------------------------------------------------- out through the vent
 
 /** A short pixel scene: the duct, seen from inside, and the cadet's back crawling away down it. */
-function DuctScene() {
+function DuctScene({ cat = false }: { cat?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const g = ref.current?.getContext("2d");
@@ -123,14 +128,27 @@ function DuctScene() {
     g.fillStyle = "#1b1428";
     g.fillRect(41, 37, 5, 3);
     g.fillRect(50, 37, 5, 3);
-  }, []);
-  return <canvas ref={ref} width={96} height={40} className="duct-scene" role="img" aria-label="The cadet crawling away down a narrow metal duct" />;
+    if (cat) {
+      // Pixel, further down the duct, looking back: a small gray cat with green eyes.
+      g.fillStyle = "#8b90a0";
+      g.fillRect(52, 15, 9, 5);
+      g.fillRect(58, 12, 5, 5);
+      g.fillRect(58, 11, 1, 1);
+      g.fillRect(62, 11, 1, 1);
+      g.fillRect(50, 12, 1, 4);
+      g.fillStyle = "#5dff8a";
+      g.fillRect(59, 14, 1, 1);
+      g.fillRect(61, 14, 1, 1);
+    }
+  }, [cat]);
+  return <canvas ref={ref} width={96} height={40} className="duct-scene" role="img" aria-label={cat ? "The cadet crawling down a narrow metal duct, with Pixel the cat a little way ahead" : "The cadet crawling away down a narrow metal duct"} />;
 }
 
-export function VentExitPanel({ onClose }: { onClose: () => void }) {
+export function VentExitPanel({ onClose, catInDuct = false }: { onClose: () => void; catInDuct?: boolean }) {
   return (
     <Frame title="Out through the vent" tone="room" onClose={onClose}>
-      <DuctScene />
+      <DuctScene cat={catInDuct} />
+      {catInDuct && <p className="panel-text panel-cat">{CAT_IN_DUCT}</p>}
       <p className="panel-text">The grille comes off after two turns of each screw. Behind it is a narrow duct, just wide enough for you and a hoodie.</p>
       <p className="panel-text">You crawl through it on your elbows and come out the other side, out of the room. There is nothing out here yet. The way back is the way you came.</p>
       <button type="button" className="quick-submit" onClick={onClose} autoFocus>
