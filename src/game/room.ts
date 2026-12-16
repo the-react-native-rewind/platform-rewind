@@ -191,15 +191,20 @@ export const ELEVATOR_SILL: Rect = { x: 366, y: 68, w: 16, h: 14 };
 /** Where the cadet stands after stepping back out, clear of the sill. */
 export const ELEVATOR_RETURN = { x: 346, y: 76 };
 
-/** A little pad on the left wall. The middle of the floor stays clear. */
-export const ELEVATOR_PAD: Rect = { x: 8, y: 109, w: 26, h: 31 };
-export const ELEVATOR_DISPLAY: Rect = { x: 10, y: 100, w: 22, h: 8 };
+/**
+ * A little pad mounted on the left wall, above the floor. The cadet stands on the
+ * planks in front of it and never on the keys.
+ */
+/** The wall band ends here. Floor planks start on the next row, so the pad must stay above it. */
+export const ELEVATOR_WALL_H = 48;
+export const ELEVATOR_PAD: Rect = { x: 8, y: 6, w: 32, h: 40 };
+export const ELEVATOR_DISPLAY: Rect = { x: 10, y: 8, w: 28, h: 8 };
 export const ELEVATOR_KEY_SIZE = { w: 8, h: 6 };
 
 export type ElevatorKeyId = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "clear" | "call" | "backspace";
 
-const ELEVATOR_KEY_COLS = [8, 17, 26];
-const ELEVATOR_KEY_ROWS = [110, 117, 124, 131];
+const ELEVATOR_KEY_COLS = [10, 19, 28];
+const ELEVATOR_KEY_ROWS = [18, 25, 32, 39];
 const ELEVATOR_KEY_LABELS: ElevatorKeyId[][] = [
   ["1", "2", "3"],
   ["4", "5", "6"],
@@ -231,7 +236,7 @@ export function destinationForCode(code: string): null {
 export const MAX_FLOOR_DIGITS = 4;
 
 const elevatorInteractables: Interactable[] = [
-  { id: "keypad", name: "Number pad", verb: "Use the number pad", anchor: { x: 48, y: 120 }, promptAt: { x: 48, y: 96 }, radius: 16, bounds: ELEVATOR_PAD },
+  { id: "keypad", name: "Number pad", verb: "Use the number pad", anchor: { x: 24, y: 112 }, promptAt: { x: 24, y: 86 }, radius: 18, bounds: ELEVATOR_PAD },
   { id: "car-door", name: "Elevator doors", verb: "Step out", anchor: { x: 88, y: 136 }, promptAt: { x: 88, y: 116 }, radius: 14, bounds: { x: 64, y: 142, w: 48, h: 18 } },
 ];
 

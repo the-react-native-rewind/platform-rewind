@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, ELEVATOR_EXIT_SILL, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_RETURN, ELEVATOR_SILL, ELEVATOR_START, ELEVATOR_W, ELEVATOR_H, HATCH, HOLE_ITEM, HOLE_SOLID, canPlaceBeanbag, destinationForCode, elevatorKeyAt, feetAllowed, feetBox, maps, overlaps, placeBeanbag, type GameMap } from "./room";
+import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, ELEVATOR_DISPLAY, ELEVATOR_EXIT_SILL, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_RETURN, ELEVATOR_SILL, ELEVATOR_START, ELEVATOR_WALK, ELEVATOR_WALL_H, ELEVATOR_W, ELEVATOR_H, HATCH, HOLE_ITEM, HOLE_SOLID, canPlaceBeanbag, destinationForCode, elevatorKeyAt, feetAllowed, feetBox, maps, overlaps, placeBeanbag, type GameMap } from "./room";
 import { activeFlash, ALIEN_FLICKER, alienFlashes, bayer, nextWindowGlitch } from "./sim";
 
 function free(map: GameMap, x: number, y: number): boolean {
@@ -56,9 +56,15 @@ it("sends no floor code anywhere", () => {
 });
 
 it("mounts a little pad on the car wall and leaves the middle clear", () => {
-  expect(ELEVATOR_PAD.w).toBeLessThanOrEqual(32);
-  expect(ELEVATOR_PAD.h).toBeLessThanOrEqual(48);
+  expect(ELEVATOR_PAD.w).toBeLessThanOrEqual(36);
+  expect(ELEVATOR_PAD.h).toBeLessThanOrEqual(64);
   expect(ELEVATOR_PAD.x + ELEVATOR_PAD.w).toBeLessThan(50);
+  expect(ELEVATOR_PAD.y + ELEVATOR_PAD.h).toBeLessThan(ELEVATOR_WALL_H);
+  expect(ELEVATOR_PAD.y + ELEVATOR_PAD.h).toBeLessThan(ELEVATOR_WALK.y);
+  expect(ELEVATOR_DISPLAY.y).toBeGreaterThanOrEqual(ELEVATOR_PAD.y);
+  expect(ELEVATOR_DISPLAY.y + ELEVATOR_DISPLAY.h).toBeLessThanOrEqual(ELEVATOR_PAD.y + ELEVATOR_PAD.h);
+  expect(ELEVATOR_KEYS.every((key) => key.bounds.y >= ELEVATOR_PAD.y && key.bounds.y + key.bounds.h <= ELEVATOR_PAD.y + ELEVATOR_PAD.h)).toBe(true);
+  expect(ELEVATOR_KEYS.every((key) => key.bounds.y + key.bounds.h < ELEVATOR_WALL_H)).toBe(true);
   expect(overlaps(feetBox(ELEVATOR_START.x, ELEVATOR_START.y), ELEVATOR_PAD)).toBe(false);
   expect(maps.room.solids.some((solid) => overlaps(solid, { x: 350, y: 64, w: 24, h: 24 }))).toBe(false);
 });

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   FIELD_H,
   FIELD_W,
+  POWER_BLURB,
   POWER_LABEL,
   alienBox,
   choosePower,
@@ -23,6 +24,33 @@ const BUGS = [
 ];
 
 const COLOURS = ["#61dafb", "#5dff8a", "#ffc23d", "#ff7a33", "#d8c6ff"];
+
+const SHIELD_FULL = ["..##########..", ".############.", "###..####..###", "##....##....##", "#............#", "##....##....##", "###..####..###", ".############.", "..##########.."];
+const SHIELD_CHIPPED = ["..######..##..", ".#####...####.", "###..##..##.##", "##....##....#.", "#............#", "##....#.....##", "###....##..###", ".########.###.", "..######..##.."];
+const SHIELD_CRACKED = ["..####....##..", ".###...##.###.", "##.....#....##", "#............#", "#......##....#", "##..#........#", "#.....##...##.", ".####....###..", "..##....####.."];
+
+function paintShield(ctx: CanvasRenderingContext2D, x: number, y: number, pattern: string[], color: string) {
+  pattern.forEach((row, py) => {
+    for (let px = 0; px < row.length; px++) {
+      if (row[px] === "#") ctx.fillRect(x + px, y + py, 1, 1);
+    }
+  });
+  ctx.fillStyle = color;
+  pattern.forEach((row, py) => {
+    for (let px = 0; px < row.length; px++) {
+      if (row[px] === "#") ctx.fillRect(x + px, y + py, 1, 1);
+    }
+  });
+}
+
+function paintRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, color: string) {
+  const steps = Math.max(16, Math.floor(radius * 5));
+  ctx.fillStyle = color;
+  for (let i = 0; i < steps; i++) {
+    const angle = (i / steps) * Math.PI * 2;
+    ctx.fillRect(Math.round(cx + Math.cos(angle) * radius), Math.round(cy + Math.sin(angle) * radius), 1, 1);
+  }
+}
 
 function paint(ctx: CanvasRenderingContext2D, state: InvaderState) {
   ctx.fillStyle = "#070b12";
@@ -66,11 +94,22 @@ function paint(ctx: CanvasRenderingContext2D, state: InvaderState) {
       }
     });
     if (alien.shield > 0) {
-      ctx.fillStyle = "#9ad7ff";
-      ctx.fillRect(box.x, box.y - 2, box.w, 1);
-      ctx.fillRect(box.x, box.y - 1, 1, box.h + 1);
-      ctx.fillRect(box.x + box.w - 1, box.y - 1, 1, box.h + 1);
+      const full = alien.shield === alien.shieldMax;
+      const cracked = alien.shield === 1 && alien.shieldMax > 1;
+      const pattern = full ? SHIELD_FULL : cracked ? SHIELD_CRACKED : SHIELD_CHIPPED;
+      const color = full ? "#e7f7ff" : cracked ? "#6f9bb8" : "#9ad7ff";
+      ctx.fillStyle = "#16324a";
+      paintShield(ctx, box.x - 1, box.y - 1, pattern, color);
     }
+  }
+
+  if (state.pulseFx) {
+    const ship = playerBox(state);
+    const cx = ship.x + ship.w / 2;
+    const cy = ship.y + ship.h / 2;
+    const grown = Math.max(4, state.pulseFx.radius * (state.pulseFx.life / 0.36));
+    paintRing(ctx, cx, cy, grown, "#e7f7ff");
+    paintRing(ctx, cx, cy, grown * 0.62, "#7ee0ff");
   }
 
   for (const shot of state.shots) {
@@ -85,10 +124,14 @@ function paint(ctx: CanvasRenderingContext2D, state: InvaderState) {
   ctx.fillRect(ship.x, ship.y + 4, ship.w, 2);
   ctx.fillStyle = "#f4f1e8";
   ctx.fillRect(ship.x + 6, ship.y + 4, 2, 1);
-  if (state.plates > 0) {
-    ctx.fillStyle = "#9ad7ff";
-    ctx.fillRect(ship.x - 1, ship.y + 1, ship.w + 2, 1);
+  ctx.fillStyle = "#9ad7ff";
+  if (state.plates >= 1) ctx.fillRect(ship.x - 1, ship.y - 2, ship.w + 2, 1);
+  if (state.plates >= 2) {
+    ctx.fillRect(ship.x - 2, ship.y - 1, 1, ship.h + 1);
+    ctx.fillRect(ship.x + ship.w + 1, ship.y - 1, 1, ship.h + 1);
   }
+  if (state.plates >= 3) ctx.fillRect(ship.x - 1, ship.y + ship.h + 1, ship.w + 2, 1);
+  if (state.plates >= 4) ctx.fillRect(ship.x + 1, ship.y - 4, ship.w - 2, 1);
 }
 
 type Hud = {
@@ -114,14 +157,14 @@ function readHud(state: InvaderState): Hud {
 }
 
 /**
- * The cabinet fills the screen. Arrows or A and D move, Space shoots, E fires the pulse.
+ * The cabinet fills the screen. The ship fires on its own. Arrows or A and D move, E fires the pulse.
  * The buttons do the same for a finger. Esc is handled by the room, which leaves the cabinet.
  */
 export function Invaders({ onClose }: { onClose: () => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef<InvaderState>(createInvaders());
-  const inputRef = useRef<InvaderInput>({ left: false, right: false, fire: false, pulse: false });
+  const inputRef = useRef<InvaderInput>({ left: false, right: false, pulse: false });
   const pulseHeld = useRef(false);
   const [hud, setHud] = useState<Hud>({ score: 0, lives: 3, plates: 0, pulse: 2, wave: 1, status: "play", offers: [] });
 
@@ -141,7 +184,7 @@ export function Invaders({ onClose }: { onClose: () => void }) {
       last = now;
       const next = tickInvaders(stateRef.current, dt, inputRef.current);
       stateRef.current = next;
-      if (dt > 0) inputRef.current = { ...inputRef.current, fire: false, pulse: false };
+      if (dt > 0) inputRef.current = { ...inputRef.current, pulse: false };
       paint(ctx, next);
       setHud((current) => {
         const incoming = readHud(next);
@@ -172,10 +215,6 @@ export function Invaders({ onClose }: { onClose: () => void }) {
         event.preventDefault();
       } else if (key === "arrowright" || key === "d") {
         inputRef.current.right = true;
-        event.preventDefault();
-      } else if (key === " " || key === "arrowup" || key === "w") {
-        if (onCabinetButton) return;
-        inputRef.current.fire = true;
         event.preventDefault();
       } else if (key === "e") {
         if (onCabinetButton || pulseHeld.current) return;
@@ -223,9 +262,19 @@ export function Invaders({ onClose }: { onClose: () => void }) {
       <p className="invaders-hud" role="status">
         <span>Score {hud.score}</span>
         <span>Wave {hud.wave}</span>
-        <span>Ships {hud.lives}</span>
-        <span>Plate {hud.plates}</span>
-        <span>Pulse {hud.pulse}</span>
+        <span className="invaders-ships" aria-label={`${hud.lives} ships`}>
+          {Array.from({ length: Math.max(hud.lives, 1) }, (_, index) => (
+            <i key={index} className={index < hud.lives ? undefined : "is-empty"} />
+          ))}
+        </span>
+        <span className="invaders-plates" aria-label={`${hud.plates} plates`}>
+          {hud.plates === 0 ? <i className="is-empty" /> : Array.from({ length: hud.plates }, (_, index) => <i key={index} />)}
+        </span>
+        <span className="invaders-pulses" aria-label={`${hud.pulse} pulses`}>
+          {Array.from({ length: Math.max(hud.pulse, 1) }, (_, index) => (
+            <i key={index} className={index < hud.pulse ? undefined : "is-empty"} />
+          ))}
+        </span>
       </p>
       <button type="button" className="arcade-close" onClick={onClose}>
         Close
@@ -234,7 +283,10 @@ export function Invaders({ onClose }: { onClose: () => void }) {
         <div className="invaders-choices" role="group" aria-label="Choose a power">
           {hud.offers.map((id, index) => (
             <button key={id} type="button" onClick={() => take(id)}>
-              {index + 1} {POWER_LABEL[id]}
+              <span>
+                {index + 1} {POWER_LABEL[id]}
+              </span>
+              <small>{POWER_BLURB[id]}</small>
             </button>
           ))}
         </div>
@@ -250,9 +302,6 @@ export function Invaders({ onClose }: { onClose: () => void }) {
         </button>
         <button type="button" aria-label="Pulse" onPointerDown={() => (inputRef.current.pulse = true)}>
           Pulse
-        </button>
-        <button type="button" className="is-fire" aria-label="Shoot" onPointerDown={() => (inputRef.current.fire = true)}>
-          Fire
         </button>
         <button type="button" aria-label="Move right" onPointerDown={() => hold("right", true)} onPointerUp={() => hold("right", false)} onPointerCancel={() => hold("right", false)} onPointerLeave={() => hold("right", false)}>
           Right

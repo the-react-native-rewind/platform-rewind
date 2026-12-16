@@ -4,7 +4,7 @@
  * Waves get faster, shoot more, and field more shielded aliens. From wave 4 a mothership
  * patrols the top and has to fall before the wave is clear. Clearing a wave offers three
  * power-ups; the run keeps the ones you take. Pulse (a separate button) spends a charge
- * to wipe the front rows.
+ * to blast whatever is close to the ship.
  *
  * No canvas in here, so the rules can be tested on their own.
  */
@@ -30,7 +30,7 @@ const SHOT_H = 5;
 const MOTHER_W = 36;
 const MOTHER_H = 10;
 
-export const POWER_IDS = ["rapid", "twin", "spread", "pierce", "hull", "plate", "autofire", "pulse", "swift", "nova"] as const;
+export const POWER_IDS = ["rapid", "twin", "spread", "pierce", "hull", "plate", "burst", "pulse", "swift", "nova"] as const;
 export type PowerId = (typeof POWER_IDS)[number];
 
 export const POWER_LABEL: Record<PowerId, string> = {
@@ -40,14 +40,28 @@ export const POWER_LABEL: Record<PowerId, string> = {
   pierce: "Piercing shot",
   hull: "Extra ship",
   plate: "Hull plate",
-  autofire: "Free fire",
+  burst: "Burst",
   pulse: "Pulse charge",
   swift: "Swift shots",
   nova: "Wider pulse",
 };
 
+export const POWER_BLURB: Record<PowerId, string> = {
+  rapid: "The ship fires on its own, faster.",
+  twin: "A second barrel, side by side.",
+  spread: "Shots fan out to the sides.",
+  pierce: "Shots pass through one more target.",
+  hull: "One more ship.",
+  plate: "A plate that soaks the next hit.",
+  burst: "Each automatic shot is a quick pair.",
+  pulse: "One more pulse charge.",
+  swift: "Those shots cross the field faster.",
+  nova: "The pulse reaches farther from the ship.",
+};
+
 export type Shot = { x: number; y: number; vx: number; vy: number; kind: "player" | "alien"; pierce: number };
-export type Alien = { col: number; row: number; alive: boolean; hp: number; shield: number };
+export type Alien = { col: number; row: number; alive: boolean; hp: number; shield: number; shieldMax: number };
+export type PulseFx = { life: number; radius: number };
 export type Mothership = { x: number; y: number; dir: 1 | -1; hp: number; w: number; h: number; fire: number };
 
 export type InvaderState = {
@@ -73,20 +87,21 @@ export type InvaderState = {
   spread: boolean;
   pierce: number;
   shotSpeed: number;
-  autofire: boolean;
+  burst: number;
   pulseCharges: number;
-  pulseRows: number;
+  pulseRadius: number;
+  pulseFx: PulseFx | null;
   offers: PowerId[];
   status: "play" | "choose" | "lost";
 };
 
-export type InvaderInput = { left: boolean; right: boolean; fire: boolean; pulse: boolean };
+export type InvaderInput = { left: boolean; right: boolean; pulse: boolean };
 export type Box = { x: number; y: number; w: number; h: number };
 
 function tune(wave: number) {
   const rows = Math.min(6, 2 + wave);
   const shielded = wave <= 1 ? 0 : wave === 2 ? 4 : wave === 3 ? 3 : 2;
-  const armor = wave >= 6 ? 2 : 1;
+  const armor = wave >= 6 ? 3 : 2;
   return {
     rows,
     shielded,
@@ -125,9 +140,10 @@ function blank(): InvaderState {
     spread: false,
     pierce: 0,
     shotSpeed: 140,
-    autofire: false,
+    burst: 1,
     pulseCharges: 2,
-    pulseRows: 2,
+    pulseRadius: 48,
+    pulseFx: null,
     offers: [],
     status: "play",
   };
@@ -140,7 +156,7 @@ function beginWave(prev: InvaderState, wave: number): InvaderState {
     for (let col = 0; col < COLS; col++) {
       const n = row * COLS + col;
       const shield = next.shielded > 0 && n % next.shielded === 0 ? next.armor : 0;
-      aliens.push({ col, row, alive: true, hp: 1, shield });
+      aliens.push({ col, row, alive: true, hp: 1, shield, shieldMax: shield });
     }
   }
   return {
@@ -201,6 +217,7 @@ function copyState(prev: InvaderState): InvaderState {
     shots: prev.shots.map((shot) => ({ ...shot })),
     formation: { ...prev.formation },
     mothership: prev.mothership ? { ...prev.mothership } : null,
+    pulseFx: prev.pulseFx ? { ...prev.pulseFx } : null,
     offers: [...prev.offers],
   };
 }
@@ -212,10 +229,10 @@ function maxed(state: InvaderState, id: PowerId): boolean {
   if (id === "pierce") return state.pierce >= 3;
   if (id === "hull") return state.lives >= 6;
   if (id === "plate") return state.plates >= 4;
-  if (id === "autofire") return state.autofire;
+  if (id === "burst") return state.burst >= 3;
   if (id === "pulse") return state.pulseCharges >= 5;
   if (id === "swift") return state.shotSpeed >= 240;
-  return state.pulseRows >= 4;
+  return state.pulseRadius >= 76;
 }
 
 function rollOffers(state: InvaderState, rng: () => number): PowerId[] {
@@ -238,10 +255,10 @@ function grant(state: InvaderState, id: PowerId): InvaderState {
   if (id === "pierce") next.pierce = Math.min(3, state.pierce + 1);
   if (id === "hull") next.lives = Math.min(6, state.lives + 1);
   if (id === "plate") next.plates = Math.min(4, state.plates + 1);
-  if (id === "autofire") next.autofire = true;
+  if (id === "burst") next.burst = Math.min(3, state.burst + 1);
   if (id === "pulse") next.pulseCharges = Math.min(5, state.pulseCharges + 1);
   if (id === "swift") next.shotSpeed = Math.min(260, state.shotSpeed + 40);
-  if (id === "nova") next.pulseRows = Math.min(4, state.pulseRows + 1);
+  if (id === "nova") next.pulseRadius = Math.min(76, state.pulseRadius + 14);
   return next;
 }
 
@@ -289,40 +306,55 @@ function lowestInColumn(state: InvaderState, col: number): Alien | null {
 
 function firePlayer(state: InvaderState) {
   const ship = playerBox(state);
-  const y = ship.y - SHOT_H;
   const offsets = state.barrels === 1 ? [0] : state.barrels === 2 ? [-5, 5] : [-8, 0, 8];
-  for (const offset of offsets) {
-    const x = ship.x + Math.floor(ship.w / 2) - 1 + offset;
-    state.shots.push({ x, y, vx: 0, vy: -state.shotSpeed, kind: "player", pierce: state.pierce });
-    if (state.spread) {
-      state.shots.push({ x, y, vx: -40, vy: -state.shotSpeed, kind: "player", pierce: state.pierce });
-      state.shots.push({ x, y, vx: 40, vy: -state.shotSpeed, kind: "player", pierce: state.pierce });
+  for (let round = 0; round < state.burst; round++) {
+    const y = ship.y - SHOT_H - round * 7;
+    for (const offset of offsets) {
+      const x = ship.x + Math.floor(ship.w / 2) - 1 + offset;
+      state.shots.push({ x, y, vx: 0, vy: -state.shotSpeed, kind: "player", pierce: state.pierce });
+      if (state.spread) {
+        state.shots.push({ x, y, vx: -40, vy: -state.shotSpeed, kind: "player", pierce: state.pierce });
+        state.shots.push({ x, y, vx: 40, vy: -state.shotSpeed, kind: "player", pierce: state.pierce });
+      }
     }
   }
   state.fireCooldown = state.cooldownMax;
 }
 
-/** Wipes the front rows, strips a layer of shielding, and bites the mothership. */
+function shipCenter(state: InvaderState) {
+  const ship = playerBox(state);
+  return { x: ship.x + ship.w / 2, y: ship.y + ship.h / 2 };
+}
+
+function inPulse(state: InvaderState, x: number, y: number): boolean {
+  const ship = shipCenter(state);
+  const dx = x - ship.x;
+  const dy = y - ship.y;
+  return dx * dx + dy * dy <= state.pulseRadius * state.pulseRadius;
+}
+
+/** Kills invaders inside a circle around the ship and starts the ring. */
 function pulse(state: InvaderState) {
   if (state.pulseCharges <= 0) return;
   state.pulseCharges -= 1;
-  const rows = [...new Set(alive(state).map((alien) => alien.row))].sort((a, b) => b - a).slice(0, state.pulseRows);
-  const front = new Set(rows);
+  state.pulseFx = { life: 0, radius: state.pulseRadius };
   for (const alien of state.aliens) {
     if (!alien.alive) continue;
-    if (front.has(alien.row)) {
-      alien.alive = false;
-      state.score += 10;
-      continue;
-    }
-    if (alien.shield > 0) alien.shield -= 1;
+    const box = alienBox(state, alien);
+    if (!inPulse(state, box.x + box.w / 2, box.y + box.h / 2)) continue;
+    alien.alive = false;
+    alien.shield = 0;
+    state.score += 10;
   }
   if (state.mothership) {
-    state.mothership.hp -= 2;
-    state.score += 20;
-    if (state.mothership.hp <= 0) {
-      state.score += 100;
-      state.mothership = null;
+    const box = mothershipBox(state.mothership);
+    if (inPulse(state, box.x + box.w / 2, box.y + box.h / 2)) {
+      state.mothership.hp -= 2;
+      state.score += 20;
+      if (state.mothership.hp <= 0) {
+        state.score += 100;
+        state.mothership = null;
+      }
     }
   }
 }
@@ -330,7 +362,9 @@ function pulse(state: InvaderState) {
 function hurtAlien(alien: Alien): boolean {
   if (alien.shield > 0) {
     alien.shield -= 1;
-    return false;
+    if (alien.shield > 0) return false;
+    alien.alive = false;
+    return true;
   }
   alien.hp -= 1;
   if (alien.hp <= 0) {
@@ -350,11 +384,13 @@ export function tickInvaders(prev: InvaderState, dt: number, input: InvaderInput
   movePlayer(state, dt, input);
 
   if (input.pulse) pulse(state);
+  if (state.pulseFx) {
+    state.pulseFx.life += dt;
+    if (state.pulseFx.life >= 0.36) state.pulseFx = null;
+  }
 
-  const wantsFire = input.fire || state.autofire;
   state.fireCooldown = Math.max(0, state.fireCooldown - dt);
-  const playerShot = state.shots.some((shot) => shot.kind === "player");
-  if (wantsFire && state.fireCooldown <= 0 && !playerShot) firePlayer(state);
+  if (state.fireCooldown <= 0) firePlayer(state);
 
   state.march += dt;
   let steps = 0;

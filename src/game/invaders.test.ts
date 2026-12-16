@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   FIELD_W,
   PLAYER_W,
+  PLAYER_Y,
+  POWER_BLURB,
+  POWER_IDS,
+  POWER_LABEL,
   alienBox,
   choosePower,
   createInvaders,
@@ -12,7 +16,7 @@ import {
   type InvaderState,
 } from "./invaders";
 
-const still: InvaderInput = { left: false, right: false, fire: false, pulse: false };
+const still: InvaderInput = { left: false, right: false, pulse: false };
 const rng = () => 0;
 
 function at(state: InvaderState, patch: Partial<InvaderState>): InvaderState {
@@ -47,11 +51,21 @@ describe("invaders", () => {
     expect(right.playerX + PLAYER_W).toBeLessThanOrEqual(FIELD_W);
   });
 
-  it("fires one shot at a time until the cooldown ends", () => {
-    const fired = tickInvaders(createInvaders(), 0.05, { ...still, fire: true }, rng);
+  it("fires on its own and waits out the cooldown", () => {
+    const fired = tickInvaders(createInvaders(), 0.05, still, rng);
     expect(fired.shots.filter((shot) => shot.kind === "player")).toHaveLength(1);
-    const held = tickInvaders(fired, 0.05, { ...still, fire: true }, rng);
+    const held = tickInvaders(fired, 0.05, still, rng);
     expect(held.shots.filter((shot) => shot.kind === "player")).toHaveLength(1);
+    const again = tickInvaders(held, 0.4, still, rng);
+    expect(again.shots.filter((shot) => shot.kind === "player").length).toBeGreaterThan(1);
+  });
+
+  it("names every power and gives it a description", () => {
+    expect(POWER_IDS).not.toContain("autofire");
+    for (const id of POWER_IDS) {
+      expect(POWER_LABEL[id].length).toBeGreaterThan(3);
+      expect(POWER_BLURB[id].length).toBeGreaterThan(12);
+    }
   });
 
   it("removes an unshielded invader a shot lands on and scores it", () => {
@@ -61,17 +75,21 @@ describe("invaders", () => {
     const hit = tickInvaders(at(start, { shots: [{ x: box.x + 2, y: box.y + 1, vx: 0, vy: -1, kind: "player", pierce: 0 }] }), 0.01, still, rng);
     expect(hit.aliens[0]?.alive).toBe(false);
     expect(hit.score).toBe(10);
-    expect(hit.shots.some((shot) => shot.kind === "player")).toBe(false);
   });
 
-  it("makes a shielded invader soak the first shot", () => {
+  it("cracks a shield on the first hit and breaks the invader on the next", () => {
     const start = createInvaders();
-    const aliens = start.aliens.map((alien, index) => (index === 0 ? { ...alien, shield: 1 } : alien));
+    const aliens = start.aliens.map((alien, index) => (index === 0 ? { ...alien, shield: 2, shieldMax: 2 } : alien));
     const box = alienBox(start, aliens[0]!);
-    const hit = tickInvaders(at(start, { aliens, shots: [{ x: box.x + 2, y: box.y + 1, vx: 0, vy: -1, kind: "player", pierce: 0 }] }), 0.01, still, rng);
-    expect(hit.aliens[0]?.alive).toBe(true);
-    expect(hit.aliens[0]?.shield).toBe(0);
-    expect(hit.score).toBe(0);
+    const shot = { x: box.x + 2, y: box.y + 1, vx: 0, vy: -1, kind: "player" as const, pierce: 0 };
+    const cracked = tickInvaders(at(start, { aliens, shots: [{ ...shot }] }), 0.01, still, rng);
+    expect(cracked.aliens[0]?.alive).toBe(true);
+    expect(cracked.aliens[0]?.shield).toBe(1);
+    expect(cracked.score).toBe(0);
+    const broken = tickInvaders(at(cracked, { shots: [{ ...shot }] }), 0.01, still, rng);
+    expect(broken.aliens[0]?.alive).toBe(false);
+    expect(broken.aliens[0]?.shield).toBe(0);
+    expect(broken.score).toBe(10);
   });
 
   it("offers three powers when a wave falls, and the choice starts a harder wave", () => {
@@ -115,30 +133,33 @@ describe("invaders", () => {
     expect(wounded.score).toBe(120);
   });
 
-  it("spends a pulse charge to clear the front rows, and does nothing when empty", () => {
+  it("spends a pulse charge only on invaders near the ship", () => {
     const start = createInvaders();
-    const pulsed = tickInvaders(start, 0.05, { ...still, pulse: true }, rng);
+    const formation = { x: start.playerX - 4, y: PLAYER_Y - 18, dir: 1 as const };
+    const pulsed = tickInvaders(at(start, { formation, march: 0 }), 0.05, { ...still, pulse: true }, rng);
     expect(pulsed.pulseCharges).toBe(1);
-    expect(pulsed.aliens.filter((alien) => alien.alive).length).toBeLessThan(start.aliens.filter((alien) => alien.alive).length);
-    const empty = tickInvaders(at(start, { pulseCharges: 0 }), 0.05, { ...still, pulse: true }, rng);
+    expect(pulsed.pulseFx?.radius).toBe(48);
+    expect(pulsed.pulseFx?.life).toBeGreaterThan(0);
+    expect(pulsed.aliens.find((alien) => alien.col === 0 && alien.row === 0)?.alive).toBe(false);
+    expect(pulsed.aliens.find((alien) => alien.col === 7 && alien.row === 0)?.alive).toBe(true);
+    const empty = tickInvaders(at(start, { formation, pulseCharges: 0, fireCooldown: 1, shots: [] }), 0.05, { ...still, pulse: true }, rng);
     expect(empty.pulseCharges).toBe(0);
-    expect(empty.aliens.filter((alien) => alien.alive).length).toBe(start.aliens.filter((alien) => alien.alive).length);
+    expect(empty.pulseFx).toBeNull();
+    expect(empty.aliens.every((alien) => alien.alive)).toBe(true);
   });
 
-  it("lets a hull plate soak a hit, and free fire shoots on its own", () => {
+  it("lets a hull plate soak a hit", () => {
     const start = at(createInvaders(), { plates: 1, lives: 2 });
     const ship = playerBox(start);
     const soaked = tickInvaders(at(start, { shots: [{ x: ship.x + 2, y: ship.y + 1, vx: 0, vy: 1, kind: "alien", pierce: 0 }] }), 0.01, still, rng);
     expect(soaked.lives).toBe(2);
     expect(soaked.plates).toBe(0);
-    const free = tickInvaders(at(createInvaders(), { autofire: true }), 0.05, still, rng);
-    expect(free.shots.some((shot) => shot.kind === "player")).toBe(true);
   });
 
   it("keeps escalating well past the opening waves", () => {
     const late = choosePower(at(createInvaders(), { status: "choose", wave: 7, offers: ["rapid", "plate", "nova"] }), "nova");
     expect(late.wave).toBe(8);
-    expect(late.pulseRows).toBe(3);
+    expect(late.pulseRadius).toBe(62);
     expect(late.mothership).not.toBeNull();
     expect(late.marchEvery).toBeLessThan(createInvaders().marchEvery);
     expect(late.aliens.filter((alien) => alien.shield > 0).length).toBeGreaterThan(8);
@@ -169,7 +190,7 @@ describe("invaders", () => {
 
   it("does not keep playing after the ship is lost", () => {
     const lost = at(createInvaders(), { status: "lost", score: 40 });
-    const next = tickInvaders(lost, 1, { ...still, left: true, fire: true, pulse: true }, rng);
+    const next = tickInvaders(lost, 1, { ...still, left: true, pulse: true }, rng);
     expect(next).toBe(lost);
   });
 });

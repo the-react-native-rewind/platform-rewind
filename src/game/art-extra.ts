@@ -1,6 +1,6 @@
 import { C, cabinet, px, r, rand } from "@/game/art";
 import { drawText, textWidth } from "@/game/font";
-import { CHAMBER_H, CHAMBER_W, ELEVATOR_DISPLAY, ELEVATOR_H, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_W, HATCH, HOLE_RECT } from "@/game/room";
+import { CHAMBER_H, CHAMBER_W, ELEVATOR_DISPLAY, ELEVATOR_H, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_W, ELEVATOR_WALL_H, HATCH, HOLE_RECT } from "@/game/room";
 import { bayer } from "@/game/sim";
 import { shade, type PartnerCabinet } from "@/data/partnerCabinets";
 
@@ -350,30 +350,30 @@ export function drawElevator(ctx: Ctx, t: number, near: string | null, readout: 
   const W = ELEVATOR_W;
   const H = ELEVATOR_H;
   r(ctx, 0, 0, W, H, "#141820");
-  // Back wall.
-  r(ctx, 0, 0, W, 28, "#232a38");
+  // The wall band. The floor starts under it, so anything drawn here is on the wall.
+  const wall = ELEVATOR_WALL_H;
+  r(ctx, 0, 0, W, wall, "#232a38");
   r(ctx, 0, 0, W, 2, "#343c4e");
-  for (let x = 6; x < W; x += 28) {
-    r(ctx, x, 4, 22, 18, "#1c2330");
-    r(ctx, x, 4, 22, 1, "#121820");
+  for (let x = 52; x < W; x += 28) {
+    r(ctx, x, 8, 22, 28, "#1c2330");
+    r(ctx, x, 8, 22, 1, "#121820");
   }
-  r(ctx, 0, 26, W, 4, "#0e1218");
-  // Plate floor.
-  for (let y = 36; y < H; y += 8) {
+  r(ctx, 0, wall - 2, W, 2, "#0e1218");
+  // Plate floor, strictly below the wall.
+  for (let y = wall; y < H; y += 8) {
     r(ctx, 0, y, W, 8, (y / 8) % 2 === 0 ? "#3a4254" : "#313848");
     r(ctx, 0, y + 7, W, 1, "#1a1e28");
     for (let x = (y / 8) % 2 === 0 ? 0 : 8; x < W; x += 16) r(ctx, x, y + 2, 1, 4, "#232838");
   }
-  // Side rails.
-  r(ctx, 4, 36, 3, H - 52, "#5a6884");
-  r(ctx, 4, 36, 1, H - 52, "#8b97ad");
-  r(ctx, W - 7, 36, 3, H - 52, "#5a6884");
-  r(ctx, W - 5, 36, 1, H - 52, "#2c3344");
+  r(ctx, 4, wall, 3, H - wall - 16, "#5a6884");
+  r(ctx, 4, wall, 1, H - wall - 16, "#8b97ad");
+  r(ctx, W - 7, wall, 3, H - wall - 16, "#5a6884");
+  r(ctx, W - 5, wall, 1, H - wall - 16, "#2c3344");
   // A ceiling lamp.
   r(ctx, 78, 0, 20, 3, "#2c3344");
   const flick = Math.floor(t * 8) % 31 === 0;
   r(ctx, 80, 3, 16, 3, flick ? "#8a7a48" : C.lamp);
-  // The pad housing, on the left wall. The readout sits just above it, not under it.
+  // The pad housing, screwed to the wall above the floor.
   const pad = ELEVATOR_PAD;
   r(ctx, pad.x, pad.y, pad.w, pad.h, near === "keypad" ? "#2a3348" : "#1a2030");
   r(ctx, pad.x, pad.y, pad.w, 1, C.metalHi);
@@ -391,7 +391,7 @@ export function drawElevator(ctx: Ctx, t: number, near: string | null, readout: 
     r(ctx, key.bounds.x, key.bounds.y, key.bounds.w, 1, hot ? C.g1 : C.metalLo);
     const label = KEY_GLYPH[key.id] ?? key.id;
     const lw = textWidth(label);
-    drawText(ctx, label, key.bounds.x + Math.floor((key.bounds.w - lw) / 2), key.bounds.y + Math.floor((key.bounds.h - 5) / 2), hot ? "#04140a" : go ? C.g1 : C.cream);
+    drawText(ctx, label, key.bounds.x + Math.floor((key.bounds.w - lw) / 2), key.bounds.y + Math.max(1, Math.floor((key.bounds.h - 5) / 2)), hot ? "#04140a" : go ? C.g1 : C.cream);
   }
   // The doors behind the cadet, still open.
   r(ctx, 62, H - 18, 52, 18, "#07090e");
