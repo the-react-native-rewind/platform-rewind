@@ -33,7 +33,8 @@ export type InteractableId =
   | "hatch"
   | "ladder"
   | "log"
-  | "seam";
+  | "seam"
+  | "shelf";
 
 export type Interactable = {
   id: InteractableId;
@@ -156,6 +157,7 @@ export const chamberInteractables: Interactable[] = [
   { id: "ladder", name: "Ladder up to the room", verb: "Climb back up", anchor: { x: 80, y: 50 }, promptAt: { x: 80, y: 2 }, radius: 18, bounds: { x: 70, y: 0, w: 20, h: 44 } },
   { id: "log", name: "An old console", verb: "Read the console", anchor: { x: 128, y: 82 }, promptAt: { x: 132, y: 44 }, radius: 18, bounds: { x: 114, y: 48, w: 34, h: 30 } },
   { id: "seam", name: "The unfinished wall", verb: "Touch the unfinished wall", anchor: { x: 28, y: 82 }, promptAt: { x: 24, y: 44 }, radius: 18, bounds: { x: 4, y: 40, w: 30, h: 50 } },
+  { id: "shelf", name: "The archive shelf", verb: "Study the archive shelf", anchor: { x: 57, y: 46 }, promptAt: { x: 57, y: 2 }, radius: 16, bounds: { x: 44, y: 8, w: 25, h: 28 } },
 ];
 
 export const chamberSolids: Rect[] = [

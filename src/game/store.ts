@@ -20,6 +20,8 @@ export type GameState = {
   signedUp: boolean;
   /** Read LOG 000 in the chamber under the floor. A bonus: it does not count as a shard. */
   foundLog: boolean;
+  /** Numbered logs kept beyond LOG 000 (only LOG 005 exists so far; 001 to 004 land with the era floors). */
+  logs: number[];
   /** Where the beanbag was shoved to (revealing the hole), or null if it still sits at home. */
   beanbag: { dx: number; dy: number } | null;
 };
@@ -27,7 +29,7 @@ export type GameState = {
 const KEY = "tpr.v1";
 const EVENT = "tpr:state";
 
-const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false, beanbag: null };
+const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false, logs: [], beanbag: null };
 
 let cachedRaw: string | null | undefined;
 let cached: GameState = empty;
@@ -39,6 +41,12 @@ const SHOVES = [
   { dx: 0, dy: -24 },
   { dx: 0, dy: 24 },
 ];
+
+/** Only log numbers that exist can be kept, so a hand-edited save cannot hold LOG 999. */
+export function parseLogs(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return Array.from(new Set(value.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= 5))).sort((a, b) => a - b);
+}
 
 function parseBeanbag(value: unknown): GameState["beanbag"] {
   if (!value || typeof value !== "object") return null;
@@ -62,6 +70,7 @@ function parse(raw: string | null): GameState {
         : [],
       signedUp: value.signedUp === true,
       foundLog: value.foundLog === true,
+      logs: parseLogs(value.logs),
       beanbag: parseBeanbag(value.beanbag),
       source: value.source === "trnr" || value.source === "tar" || value.source === "site" ? value.source : null,
     };
@@ -98,6 +107,10 @@ export function updateGame(change: (state: GameState) => GameState) {
 
 export function addShard(shard: number) {
   updateGame((state) => (state.shards.includes(shard) ? state : { ...state, shards: [...state.shards, shard].sort() }));
+}
+
+export function addLog(n: number) {
+  updateGame((state) => (state.logs.includes(n) ? state : { ...state, logs: [...state.logs, n].sort((a, b) => a - b) }));
 }
 
 function subscribe(callback: () => void) {

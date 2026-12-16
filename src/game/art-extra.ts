@@ -170,10 +170,54 @@ function chamberStatic(): HTMLCanvasElement | null {
   return canvas;
 }
 
-/** The hidden chamber: a ladder up, an old console with LOG 000, and a bulb. */
+/**
+ * The archive shelf on the chamber's back wall: two planks of Earth software history. Top plank,
+ * left to right: the framed punch card, the moth under glass, the left-pad jar. Bottom plank: the
+ * desert diorama, the Apollo listings stack, the terminal that only ever said LO.
+ */
+function drawArchiveShelf(ctx: Ctx, t: number, near: boolean) {
+  const x = 45;
+  for (const y of [21, 34]) {
+    r(ctx, x, y, 24, 2, "#3a3242");
+    r(ctx, x, y + 2, 24, 1, "#1d1826");
+    px(ctx, x + 1, y + 2, "#120e1a");
+    px(ctx, x + 22, y + 2, "#120e1a");
+  }
+  // The punch card in its frame.
+  r(ctx, x + 1, 13, 7, 8, "#6b5a2e");
+  r(ctx, x + 2, 14, 5, 6, "#d8cfa8");
+  px(ctx, x + 3, 15, "#1d1826");
+  px(ctx, x + 5, 17, "#1d1826");
+  px(ctx, x + 4, 18, "#1d1826");
+  // The moth under glass.
+  r(ctx, x + 10, 14, 6, 7, "#2a3442");
+  r(ctx, x + 11, 15, 4, 5, "#3e4e62");
+  r(ctx, x + 12, 17, 2, 1, "#8a7a5a");
+  // The left-pad jar, its eleven threads reduced to a few pale stitches.
+  r(ctx, x + 18, 14, 5, 7, "#32505a");
+  r(ctx, x + 19, 13, 3, 1, "#1d3038");
+  px(ctx, x + 19, 16, "#c8d8da");
+  px(ctx, x + 21, 17, "#c8d8da");
+  px(ctx, x + 20, 18, "#c8d8da");
+  // The desert diorama.
+  r(ctx, x + 1, 27, 7, 7, "#4a3828");
+  r(ctx, x + 2, 28, 5, 3, "#b89a5e");
+  px(ctx, x + 4, 29, "#6e5a3a");
+  // The listings, stacked.
+  for (let k = 0; k < 7; k++) r(ctx, x + 10, 33 - k, 5, 1, k % 2 ? "#cfc9b4" : "#a39d8a");
+  // The LO terminal, its two green letters reduced to two stubborn pixels.
+  r(ctx, x + 17, 27, 6, 7, "#1a2130");
+  r(ctx, x + 18, 28, 4, 4, "#061208");
+  px(ctx, x + 18, 29, C.g1);
+  px(ctx, x + 20, 29, Math.floor(t * 2) % 2 === 0 ? C.g1 : C.g4);
+  if (near) px(ctx, x + 23, 12, C.amber);
+}
+
+/** The hidden chamber: a ladder up, an old console with LOG 000, the archive shelf, and a bulb. */
 export function drawChamber(ctx: Ctx, t: number, near: string | null, read: boolean) {
   const base = chamberStatic();
   if (base) ctx.drawImage(base, 0, 0);
+  drawArchiveShelf(ctx, t, near === "shelf");
   // The shaft of light from the hatch, and the ladder.
   ctx.fillStyle = "rgba(255, 216, 138, 0.06)";
   ctx.fillRect(68, 0, 24, 60);
