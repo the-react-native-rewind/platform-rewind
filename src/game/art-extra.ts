@@ -1,6 +1,6 @@
 import { C, cabinet, px, r, rand } from "@/game/art";
 import { drawText, textWidth } from "@/game/font";
-import { CHAMBER_H, CHAMBER_W, HATCH, HOLE_RECT } from "@/game/room";
+import { CHAMBER_H, CHAMBER_W, ELEVATOR_DISPLAY, ELEVATOR_H, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_W, HATCH, HOLE_RECT } from "@/game/room";
 import { bayer } from "@/game/sim";
 import { shade, type PartnerCabinet } from "@/data/partnerCabinets";
 
@@ -310,4 +310,126 @@ export function drawPortalLeak(ctx: Ctx, bagX: number, bagY: number, t: number, 
     }
   }
   ctx.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------- the elevator, in the front doorway
+
+/** Metal doors, parted, with a floor light. The cadet walks through the gap. */
+export function drawElevatorBay(ctx: Ctx, t: number, near: boolean) {
+  const x = 156;
+  const y = 180;
+  const w = 64;
+  r(ctx, x, y, w, 16, C.metalDark);
+  r(ctx, x, y, w, 1, C.metalHi);
+  r(ctx, x, y + 15, w, 1, C.ink);
+  r(ctx, x + 22, y + 4, 20, 8, "#010803");
+  drawText(ctx, "0", x + 30, y + 5, near && Math.floor(t * 2) % 2 === 0 ? C.g1 : C.g3);
+  r(ctx, x, y + 16, 8, 28, C.metal);
+  r(ctx, x + w - 8, y + 16, 8, 28, C.metal);
+  r(ctx, x, y + 16, 1, 28, C.metalHi);
+  r(ctx, x + w - 1, y + 16, 1, 28, C.metalHi);
+  r(ctx, x + 8, y + 16, w - 16, 28, "#07090e");
+  r(ctx, x + 8, y + 36, w - 16, 8, "#141820");
+  // Doors parked open against the posts, leaving a wide gap to walk through.
+  r(ctx, x + 8, y + 16, 4, 26, C.metalLo);
+  r(ctx, x + w - 12, y + 16, 4, 26, C.metalLo);
+  r(ctx, x + 8, y + 16, 1, 26, C.metalHi);
+  r(ctx, x + w - 12, y + 16, 1, 26, "#1c2433");
+  const blink = near && Math.floor(t * 3) % 2 === 0;
+  r(ctx, x + w - 6, y + 22, 4, 4, C.ink);
+  r(ctx, x + w - 5, y + 23, 2, 2, blink ? C.amber : "#6b5418");
+}
+
+/** Three treads in the lower right. The arcade cabinet sits at the bottom of them. */
+export function drawStairs(ctx: Ctx) {
+  const steps = [
+    { x: 314, y: 150, w: 22 },
+    { x: 312, y: 158, w: 24 },
+    { x: 310, y: 166, w: 26 },
+  ];
+  for (const step of steps) {
+    r(ctx, step.x, step.y, step.w, 8, "#4a382c");
+    r(ctx, step.x, step.y, step.w, 1, "#6b5140");
+    r(ctx, step.x, step.y + 6, step.w, 2, "#2a1c14");
+    r(ctx, step.x, step.y + 2, 1, 5, "#24160f");
+    r(ctx, step.x + step.w - 1, step.y + 2, 1, 5, "#24160f");
+    r(ctx, step.x + 2, step.y + 3, step.w - 4, 1, C.metalLo);
+  }
+}
+
+/** A cabinet at the foot of the stairs. Its screen keeps a little invader marching. */
+export function drawArcade(ctx: Ctx, t: number, near: boolean) {
+  const x = 308;
+  const y = 168;
+  cabinet(ctx, x, y, "#16324a", "#0e2236", "#071422", near ? C.cyan : "#7eb6d4", "#041018", "ARCADE");
+  const hop = Math.floor(t * 2) % 2;
+  const sx = x + 8 + hop;
+  const sy = y + 17;
+  r(ctx, sx + 1, sy, 8, 2, C.g1);
+  r(ctx, sx, sy + 2, 10, 3, C.g2);
+  px(ctx, sx + 2, sy + 3, "#04140a");
+  px(ctx, sx + 7, sy + 3, "#04140a");
+  r(ctx, sx + 1, sy + 5, 2, 2, C.g1);
+  r(ctx, sx + 7, sy + 5, 2, 2, C.g1);
+}
+
+// ---------------------------------------------------------------- inside the car
+
+const KEY_GLYPH: Record<string, string> = { clear: "C", call: "GO" };
+
+/** The car: metal walls, a readout, a pad, and the doors the cadet came through. */
+export function drawElevator(ctx: Ctx, t: number, near: string | null, readout: string, flashId: string | null) {
+  const W = ELEVATOR_W;
+  const H = ELEVATOR_H;
+  r(ctx, 0, 0, W, H, "#141820");
+  // Back wall.
+  r(ctx, 0, 0, W, 28, "#232a38");
+  r(ctx, 0, 0, W, 2, "#343c4e");
+  for (let x = 6; x < W; x += 28) {
+    r(ctx, x, 4, 22, 18, "#1c2330");
+    r(ctx, x, 4, 22, 1, "#121820");
+  }
+  r(ctx, 0, 26, W, 4, "#0e1218");
+  // Plate floor.
+  for (let y = 36; y < H; y += 8) {
+    r(ctx, 0, y, W, 8, (y / 8) % 2 === 0 ? "#3a4254" : "#313848");
+    r(ctx, 0, y + 7, W, 1, "#1a1e28");
+    for (let x = (y / 8) % 2 === 0 ? 0 : 8; x < W; x += 16) r(ctx, x, y + 2, 1, 4, "#232838");
+  }
+  // Side rails.
+  r(ctx, 4, 36, 3, H - 52, "#5a6884");
+  r(ctx, 4, 36, 1, H - 52, "#8b97ad");
+  r(ctx, W - 7, 36, 3, H - 52, "#5a6884");
+  r(ctx, W - 5, 36, 1, H - 52, "#2c3344");
+  // A ceiling lamp.
+  r(ctx, 78, 0, 20, 3, "#2c3344");
+  const flick = Math.floor(t * 8) % 31 === 0;
+  r(ctx, 80, 3, 16, 3, flick ? "#8a7a48" : C.lamp);
+  // Readout.
+  const display = ELEVATOR_DISPLAY;
+  r(ctx, display.x - 2, display.y - 2, display.w + 4, display.h + 4, C.ink);
+  r(ctx, display.x, display.y, display.w, display.h, "#010803");
+  const text = readout || "----";
+  const stay = readout === "STAY";
+  drawText(ctx, text, display.x + Math.floor((display.w - textWidth(text)) / 2), display.y + 5, stay ? C.amber : readout ? C.g1 : C.g4);
+  // The pad housing.
+  const pad = ELEVATOR_PAD;
+  r(ctx, pad.x, pad.y, pad.w, pad.h, near === "keypad" ? "#2a3348" : "#1a2030");
+  r(ctx, pad.x, pad.y, pad.w, 1, C.metalHi);
+  r(ctx, pad.x, pad.y + pad.h - 1, pad.w, 1, C.ink);
+  for (const key of ELEVATOR_KEYS) {
+    const hot = flashId === key.id;
+    const go = key.id === "call";
+    r(ctx, key.bounds.x, key.bounds.y, key.bounds.w, key.bounds.h, hot ? C.g2 : go ? "#0b4a1f" : "#121820");
+    r(ctx, key.bounds.x, key.bounds.y, key.bounds.w, 1, hot ? C.g1 : C.metalLo);
+    const label = KEY_GLYPH[key.id] ?? key.id;
+    const lw = textWidth(label);
+    drawText(ctx, label, key.bounds.x + Math.floor((key.bounds.w - lw) / 2), key.bounds.y + 3, hot ? "#04140a" : go ? C.g1 : C.cream);
+  }
+  // The doors behind the cadet, still open.
+  r(ctx, 62, H - 18, 52, 18, "#07090e");
+  r(ctx, 62, H - 18, 6, 18, C.metalLo);
+  r(ctx, 108, H - 18, 6, 18, C.metalLo);
+  r(ctx, 62, H - 18, 52, 1, C.metal);
+  if (near === "car-door" && Math.floor(t * 2) % 2 === 0) px(ctx, 88, H - 8, C.amber);
 }

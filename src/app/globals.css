@@ -2598,3 +2598,116 @@ kbd {
     padding: 18px 16px 18px;
   }
 }
+
+/* ---------------------------------------------------------------- elevator pad and arcade */
+
+.toast-stay {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.panel-elevator {
+  --panel-bg: #12161f;
+  --panel-ink: var(--cream);
+  --panel-edge: #5a6884;
+  --panel-accent: var(--g1);
+  width: min(100%, 420px);
+}
+
+.elevator-readout {
+  margin: 0 0 14px;
+  padding: 12px 8px 10px;
+  background: #010803;
+  color: var(--g1);
+  border: 3px solid var(--g4);
+  font-family: var(--pixel);
+  font-size: 22px;
+  letter-spacing: 0.28em;
+  text-align: center;
+}
+
+.elevator-readout.is-stay {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.elevator-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.elevator-pad button {
+  padding: 14px 0 12px;
+  background: #1a2232;
+  color: var(--cream);
+  border: 3px solid #3b455b;
+  font-family: var(--pixel);
+  font-size: 18px;
+}
+
+.elevator-pad button:hover,
+.elevator-pad button:focus-visible {
+  border-color: var(--g1);
+  color: var(--g1);
+}
+
+.elevator-pad .is-call {
+  background: var(--g5);
+  color: var(--g1);
+  border-color: var(--g2);
+}
+
+.panel-arcade {
+  --panel-bg: #101820;
+  --panel-ink: var(--cream);
+  --panel-edge: #7eb6d4;
+  --panel-accent: var(--cyan, #61dafb);
+  width: min(100%, 520px);
+}
+
+.invaders-screen {
+  display: block;
+  width: min(100%, 420px);
+  height: auto;
+  margin: 0 auto;
+  background: #070b12;
+  border: 4px solid #1a2232;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.invaders-hud {
+  display: flex;
+  justify-content: space-between;
+  margin: 10px 0 0;
+  font-family: var(--pixel);
+  font-size: 14px;
+  color: var(--g1);
+}
+
+.invaders-controls {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.invaders-controls button {
+  padding: 12px 8px 10px;
+  background: #222a3b;
+  color: var(--cream);
+  border: 0;
+  font-family: var(--pixel);
+  font-size: 14px;
+  touch-action: none;
+}
+
+.invaders-controls .is-fire {
+  background: #3b2a1c;
+  color: var(--hoodie);
+}
+
+.invaders-controls button:active {
+  background: #39445e;
+}
