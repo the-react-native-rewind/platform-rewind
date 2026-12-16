@@ -3,8 +3,9 @@
  * The terminal's "Signal reaching N Earthlings" line adds up the sources whose number is verified.
  * A source whose number we could not verify has `count: null` and is left out (never guessed).
  *
- * Email counts can also be read live (see src/lib/readers/live.ts and /api/readers) when a Resend
- * key is set; these numbers are the fallback and are what the page shows first.
+ * Email counts are read live from Resend by /api/readers (src/lib/readers/live.ts), which the terminal
+ * fetches on every visit; the email numbers here are only the fallback. The LinkedIn numbers have no
+ * API: update them here by hand (count and asOf).
  */
 export type ReaderSource = {
   id: "trnr-email" | "tar-email" | "trnr-linkedin" | "tar-linkedin" | "medium";
@@ -39,18 +40,18 @@ export const READER_SOURCES: readonly ReaderSource[] = [
   {
     id: "trnr-linkedin",
     label: "The React Native Rewind, LinkedIn",
-    count: null,
-    asOf: null,
-    source: "Not public: the LinkedIn newsletter page shows no subscriber count without signing in. Needs the number from the page admin.",
-    include: false,
+    count: 1150,
+    asOf: "2026-12-16",
+    source: "LinkedIn newsletter subscribers, read by Franz from the page admin. Updated by hand (LinkedIn has no public count).",
+    include: true,
   },
   {
     id: "tar-linkedin",
     label: "The Agentic Rewind, LinkedIn",
-    count: null,
-    asOf: null,
-    source: "Not found: no public page or count. Needs the page URL and the number from the page admin.",
-    include: false,
+    count: 622,
+    asOf: "2026-12-16",
+    source: "LinkedIn newsletter subscribers, read by Franz from the page admin. Updated by hand (LinkedIn has no public count).",
+    include: true,
   },
   {
     id: "medium",

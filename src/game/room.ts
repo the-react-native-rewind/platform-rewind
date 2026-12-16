@@ -271,17 +271,24 @@ export const VENT_ITEM: Interactable = {
   bounds: { x: VENT.x - 2, y: VENT.y - 2, w: VENT.w + 4, h: VENT.h + 4 },
 };
 
-/** Where the cat sleeps by day (top-left of its artwork), and its footprint there. */
-export const CAT_HOME = { x: 178, y: 134 };
-export const CAT_SOLID: Rect = { x: 180, y: 136, w: 18, h: 6 };
-const CAT_ITEM_HOME = { anchor: { x: 192, y: 150 }, promptAt: { x: 192, y: 118 }, bounds: { x: 172, y: 124, w: 28, h: 20 } };
+/**
+ * Where the cat sleeps by day (top-left of its artwork), and its footprint there. On the rug, a little
+ * left of centre: beside the cadet's walk up to the screen (INTRO_FROM -> INTRO_TO, x 192), never on it.
+ */
+export const CAT_HOME = { x: 152, y: 134 };
+export const CAT_SOLID: Rect = { x: CAT_HOME.x + 2, y: CAT_HOME.y + 2, w: 18, h: 6 };
+const CAT_ITEM_HOME = {
+  anchor: { x: CAT_HOME.x + 14, y: CAT_HOME.y + 16 },
+  promptAt: { x: CAT_HOME.x + 14, y: CAT_HOME.y - 16 },
+  bounds: { x: CAT_HOME.x - 6, y: CAT_HOME.y - 10, w: 28, h: 20 },
+};
 
 /** Moves the cat's footprint and its interactable to where the cat is (artwork top-left). */
 export function placeCat(x: number, y: number) {
   const dx = Math.round(x) - CAT_HOME.x;
   const dy = Math.round(y) - CAT_HOME.y;
-  CAT_SOLID.x = 180 + dx;
-  CAT_SOLID.y = 136 + dy;
+  CAT_SOLID.x = CAT_HOME.x + 2 + dx;
+  CAT_SOLID.y = CAT_HOME.y + 2 + dy;
   const item = interactables.find((entry) => entry.id === "cat");
   if (!item) return;
   item.anchor = { x: CAT_ITEM_HOME.anchor.x + dx, y: CAT_ITEM_HOME.anchor.y + dy };
@@ -295,7 +302,7 @@ export const interactables: Interactable[] = [
   { id: "tar", name: "The Agentic Rewind machine", verb: "Use The Agentic Rewind", anchor: { x: 346, y: 158 }, promptAt: { x: 354, y: 80 }, radius: 24, bounds: { x: 338, y: 86, w: 34, h: 64 } },
   { id: "trnr", name: "The React Native Rewind machine", verb: "Use The React Native Rewind", anchor: { x: 30, y: 206 }, promptAt: { x: 26, y: 120 }, radius: 22, bounds: { x: 10, y: 126, w: 34, h: 70 } },
   { id: "corkboard", name: "Corkboard", verb: "Read the corkboard", anchor: { x: 52, y: 58 }, promptAt: { x: 52, y: 4 }, radius: 24, bounds: { x: 20, y: 6, w: 64, h: 36 } },
-  { id: "cat", name: "Pixel the cat", verb: "Pet Pixel", anchor: { x: 192, y: 150 }, promptAt: { x: 192, y: 118 }, radius: 20, bounds: { x: 172, y: 124, w: 28, h: 20 } },
+  { id: "cat", name: "Pixel the cat", verb: "Pet Pixel", anchor: { ...CAT_ITEM_HOME.anchor }, promptAt: { ...CAT_ITEM_HOME.promptAt }, radius: 20, bounds: { ...CAT_ITEM_HOME.bounds } },
   { id: "plant", name: "Plant", verb: "Look at the plant", anchor: { x: 338, y: 204 }, promptAt: { x: 360, y: 168 }, radius: 22, bounds: { x: 348, y: 172, w: 24, h: 36 } },
   { id: "telescope", name: "Telescope", verb: "Look through the telescope", anchor: { x: 318, y: 84 }, promptAt: { x: 326, y: 40 }, radius: 22, bounds: { x: 306, y: 40, w: 30, h: 36 } },
   { id: "box", name: "The sealed crate", verb: "Inspect the crate", anchor: { x: 284, y: 204 }, promptAt: { x: 284, y: 160 }, radius: 22, bounds: { x: 264, y: 160, w: 40, h: 36 } },

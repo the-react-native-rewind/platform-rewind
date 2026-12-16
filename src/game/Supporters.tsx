@@ -4,12 +4,16 @@ import { useEffect, useState } from "react";
 import { formatReaders, readersTotal, showReaders } from "@/data/readers";
 import { SUPPORTERS, supporterLogo } from "@/data/supporters";
 
-/** "Signal reaching N Earthlings": the saved total first, the live one if the server can read it. Hidden without a real number. */
-export function SignalCount() {
+/**
+ * A small reader count under the terminal's title: "2,635 Earthlings" with a little antenna. The saved
+ * total shows first; the live one (email counts read from Resend by /api/readers) replaces it as soon as
+ * the server answers. Hidden without a real number.
+ */
+export function ReaderCount() {
   const [total, setTotal] = useState(() => readersTotal().total);
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/readers", { signal: controller.signal })
+    fetch("/api/readers", { signal: controller.signal, cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((body: { total?: number } | null) => {
         if (body && typeof body.total === "number" && showReaders(body.total)) setTotal(body.total);
@@ -19,8 +23,11 @@ export function SignalCount() {
   }, []);
   if (!showReaders(total)) return null;
   return (
-    <p className="term-signal">
-      Signal reaching <strong className="term-signal-n">{formatReaders(total)}</strong> Earthlings
+    <p className="term-readers" title="Readers of The React Native Rewind and The Agentic Rewind, by email and on LinkedIn">
+      <svg className="term-readers-icon" viewBox="0 0 7 7" width="14" height="14" aria-hidden="true" shapeRendering="crispEdges">
+        <path d="M3 3h1v4H3zM2 6h3v1H2zM1 1h1v3H1zM5 1h1v3H5zM0 0h1v5H0zM6 0h1v5H6zM3 1h1v1H3z" fill="currentColor" />
+      </svg>
+      <span className="term-readers-n">{formatReaders(total)}</span> Earthlings
     </p>
   );
 }

@@ -26,9 +26,9 @@ const SHARED_PARTNERS = "the-agentic-rewind repo: lib/sponsors.ts (conference pa
 export const SUPPORTERS: readonly Supporter[] = [
   { id: "codemagic", name: "Codemagic", href: "https://codemagic.io/", width: 96, height: 18, source: TRNR_SPONSORS },
   { id: "revenuecat", name: "RevenueCat", href: "https://www.revenuecat.com/", width: 96, height: 21, source: TRNR_SPONSORS },
-  { id: "bitrise", name: "Bitrise", href: "https://bitrise.io/", width: 73, height: 22, source: TRNR_SPONSORS },
-  { id: "maestro", name: "Maestro", href: "https://maestro.dev/", width: 96, height: 15, source: TRNR_SPONSORS },
   { id: "amazon-developer", name: "Amazon Developer", href: "https://developer.amazon.com/", width: 83, height: 22, source: TRNR_SPONSORS },
+  { id: "maestro", name: "Maestro", href: "https://maestro.dev/", width: 96, height: 15, source: TRNR_SPONSORS },
+  { id: "bitrise", name: "Bitrise", href: "https://bitrise.io/", width: 73, height: 22, source: TRNR_SPONSORS },
   { id: "reactvision", name: "ReactVision", href: "https://reactvision.xyz/", width: 37, height: 22, source: TRNR_SPONSORS },
   { id: "ai-coding-summit", name: "AI Coding Summit", href: "https://aicodingsummit.com/berlin/", width: 87, height: 22, source: SHARED_PARTNERS, partner: true },
   { id: "agent-conf", name: "Agent Conf", href: "https://www.agent.sh/", width: 51, height: 22, source: SHARED_PARTNERS, partner: true },

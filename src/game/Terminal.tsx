@@ -6,7 +6,7 @@ import { Goodbye } from "@/game/Goodbye";
 import { sound } from "@/game/sound";
 import { SoundToggle } from "@/game/SoundToggle";
 import { GlyphRain } from "@/game/GlyphRain";
-import { SignalCount, Supporters } from "@/game/Supporters";
+import { ReaderCount, Supporters } from "@/game/Supporters";
 import { NEWSLETTER_OPTIONS } from "@/game/quickSignup";
 import { GLITCH_MS, GREEN_HOLD_MS, shownSegments, type Entrance } from "@/game/termHighlight";
 import { addShard, readGame, updateGame, type ChatLine } from "@/game/store";
@@ -74,6 +74,8 @@ export function Terminal({
   }, [onLeave, onShard]);
 
   const typing = entries.some((item) => item.shown < item.text.length && !item.live);
+  // While it subscribes and says goodbye, the form stays on screen (the goodbye takes it apart letter by letter).
+  const sendingOrBye = stage === "sending" || stage === "bye";
   // A first-visit entrance: the welcome types out all green, glitches for under a second, then settles
   // to gray with only the key words left bright. Linked readers (and reduced motion) skip it.
   const [entrance, setEntrance] = useState<Entrance>(linked || still ? "settled" : "green");
@@ -195,7 +197,10 @@ export function Terminal({
       <GlyphRain side="right" still={still} />
       <div className={`term-crt${still ? "" : " term-flicker"}${stage === "chat" ? " is-chat" : ""}${fancy && stage !== "chat" ? ` is-entrance is-${entrance}` : ""}${stage === "bye" ? (still ? " is-bye-still" : " is-bye") : ""}`}>
         <header className="term-head">
-          <p className="term-title">Mothership · the Archivist</p>
+          <div className="term-id">
+            <p className="term-title">Mothership · the Archivist</p>
+            <ReaderCount />
+          </div>
           <SoundToggle className="term-sound" />
           <button type="button" className="term-leave" onClick={leave}>
             {stage === "chat" ? "Leave screen" : "Look around first"} <kbd>Esc</kbd>
@@ -221,9 +226,7 @@ export function Terminal({
           ))}
         </div>
 
-        {stage !== "chat" && stage !== "bye" && !typing && <SignalCount />}
-
-        {stage !== "chat" && !typing && (
+        {stage !== "chat" && (!typing || sendingOrBye) && (
           <form className="term-form" onSubmit={onSignup}>
             <fieldset className="term-lists">
               <legend>
@@ -273,7 +276,7 @@ export function Terminal({
           </form>
         )}
 
-        {stage !== "chat" && stage !== "bye" && !typing && <Supporters />}
+        {stage !== "chat" && (!typing || sendingOrBye) && <Supporters />}
 
 
         {stage === "chat" && !typing && (
@@ -296,7 +299,7 @@ export function Terminal({
           </form>
         )}
       </div>
-      {stage === "bye" && <Goodbye still={still} onDone={leave} />}
+      {stage === "bye" && <Goodbye still={still} email={email} onDone={leave} />}
     </div>
   );
 }

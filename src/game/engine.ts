@@ -29,6 +29,7 @@ import { drawChamber, drawHatch, drawHole, drawPortalHalo, drawPortalLeak, drawP
 import {
   BEANBAG_HOME,
   BEANBAG_PUSH,
+  CAT_HOME,
   CAT_SOLID,
   HOLE_RECT,
   placeCat,
@@ -1197,7 +1198,7 @@ export class Engine {
         y: Math.round(cat.y) + 12,
         draw: () => {
           if (cat.pose === "gone") return;
-          if (catAtRest) this.prop("cat", t, () => drawCat(sg, t, near === "cat", Math.round(cat.x), Math.round(cat.y)), Math.round(cat.x) - 178, Math.round(cat.y) - 134);
+          if (catAtRest) this.prop("cat", t, () => drawCat(sg, t, near === "cat", Math.round(cat.x), Math.round(cat.y)), Math.round(cat.x) - CAT_HOME.x, Math.round(cat.y) - CAT_HOME.y);
           else this.catEyes = drawCatAwake(sg, cat, t);
         },
       },
