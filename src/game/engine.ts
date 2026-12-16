@@ -130,7 +130,6 @@ export class Engine {
   private push = { t: 0, dir: "" };
   private seat: { state: "off" | "sitting" | "sat"; from: { x: number; y: number }; start: number } = { state: "off", from: { x: 0, y: 0 }, start: 0 };
   player = { x: START_IN_ROOM.x, y: START_IN_ROOM.y, facing: "up" as Facing, step: 0, moving: false };
-  shards: number[] = [];
   linked = false;
   logRead = false;
   reducedMotion = false;
@@ -744,7 +743,7 @@ export class Engine {
         },
       },
       { y: 196, draw: () => this.prop("trnr", t, () => drawTrnrMachine(g, t, near === "trnr")) },
-      { y: 196, draw: () => this.prop("crate", t, () => drawCrate(g, t, this.shards)) },
+      { y: 196, draw: () => this.prop("crate", t, () => drawCrate(g, t)) },
       { y: 208, draw: () => this.prop("plant", t, () => drawPlant(g, t)) },
       { y: this.seat.state === "sat" ? bag.y + 21 : p.y, draw: () => this.drawPlayer(g) },
     ];
