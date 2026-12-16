@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, ELEVATOR_EXIT_SILL, ELEVATOR_KEYS, ELEVATOR_RETURN, ELEVATOR_SILL, ELEVATOR_START, ELEVATOR_W, ELEVATOR_H, HATCH, HOLE_ITEM, HOLE_SOLID, canPlaceBeanbag, destinationForCode, elevatorKeyAt, feetAllowed, feetBox, maps, overlaps, placeBeanbag, type GameMap } from "./room";
+import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, ELEVATOR_EXIT_SILL, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_RETURN, ELEVATOR_SILL, ELEVATOR_START, ELEVATOR_W, ELEVATOR_H, HATCH, HOLE_ITEM, HOLE_SOLID, canPlaceBeanbag, destinationForCode, elevatorKeyAt, feetAllowed, feetBox, maps, overlaps, placeBeanbag, type GameMap } from "./room";
 import { activeFlash, ALIEN_FLICKER, alienFlashes, bayer, nextWindowGlitch } from "./sim";
 
 function free(map: GameMap, x: number, y: number): boolean {
@@ -53,6 +53,14 @@ it("sends no floor code anywhere", () => {
   for (const code of ["", "0", "1", "42", "724", "0000", "9999", "room", "chamber"]) {
     expect(destinationForCode(code)).toBeNull();
   }
+});
+
+it("mounts a little pad on the car wall and leaves the middle clear", () => {
+  expect(ELEVATOR_PAD.w).toBeLessThanOrEqual(32);
+  expect(ELEVATOR_PAD.h).toBeLessThanOrEqual(48);
+  expect(ELEVATOR_PAD.x + ELEVATOR_PAD.w).toBeLessThan(50);
+  expect(overlaps(feetBox(ELEVATOR_START.x, ELEVATOR_START.y), ELEVATOR_PAD)).toBe(false);
+  expect(maps.room.solids.some((solid) => overlaps(solid, { x: 350, y: 64, w: 24, h: 24 }))).toBe(false);
 });
 
 it("puts every elevator key on the car", () => {

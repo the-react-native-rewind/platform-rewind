@@ -2662,31 +2662,21 @@ kbd {
   position: fixed;
   inset: 0;
   z-index: 50;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 48px 16px 20px;
   background: #05070a;
   color: var(--cream);
   font-family: var(--pixel);
 }
 
-.arcade-full .panel-fine {
-  color: #8b93a8;
-}
-
 .arcade-full .panel-action {
   background: var(--g1);
   color: #04140a;
-  margin-top: 8px;
 }
 
 .arcade-close {
   position: absolute;
   top: 12px;
   right: 12px;
+  z-index: 2;
   padding: 8px 12px 6px;
   background: #121820;
   color: var(--cream);
@@ -2695,32 +2685,82 @@ kbd {
   font-size: 13px;
 }
 
+.arcade-full:focus {
+  outline: none;
+}
+
 .invaders-screen {
+  position: absolute;
+  inset: 0;
   display: block;
-  width: min(96vw, calc(62vh * 192 / 144));
-  height: auto;
+  width: 100%;
+  height: 100%;
   background: #070b12;
-  border: 4px solid #1a2232;
+  border: 0;
+  object-fit: contain;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
 
 .invaders-hud {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 96px;
+  z-index: 2;
   display: flex;
-  justify-content: space-between;
-  width: min(96vw, 480px);
-  margin: 8px 0 0;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 0;
   font-family: var(--pixel);
   font-size: 14px;
   color: var(--g1);
+  text-shadow: 2px 2px 0 #05070a;
+}
+
+.invaders-choices {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: min(92vw, 640px);
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+
+.invaders-choices button,
+.invaders-again {
+  padding: 12px 14px 10px;
+  background: #121820;
+  color: var(--cream);
+  border: 3px solid var(--g2);
+  font-family: var(--pixel);
+  font-size: 14px;
+}
+
+.invaders-again {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  transform: translate(-50%, -50%);
 }
 
 .invaders-controls {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  width: min(96vw, 480px);
-  margin-top: 4px;
+  width: auto;
+  margin: 0;
 }
 
 .invaders-controls button {

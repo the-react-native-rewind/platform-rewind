@@ -504,7 +504,7 @@ export function Game() {
 
       {quick && <QuickSignup onClose={closeQuick} />}
 
-      {phase === "room" && (
+      {phase === "room" && panel !== "arcade" && (
         <p className="hud-help" aria-hidden="true">
           {mapId === "elevator" ? "WASD or arrows to walk · number keys for the pad · E to use" : "WASD or arrows to walk · E to use · click to walk there"}
         </p>

@@ -110,7 +110,7 @@ export const interactables: Interactable[] = [
   { id: "lamp", name: "Floor lamp", verb: "Flip the lamp switch", anchor: { x: 92, y: 84 }, promptAt: { x: 92, y: 18 }, radius: 18, bounds: { x: 82, y: 24, w: 20, h: 52 } },
   { id: "window", name: "The window", verb: "Look out of the window", anchor: { x: 292, y: 62 }, promptAt: { x: 321, y: 2 }, radius: 20, bounds: { x: 280, y: 6, w: 82, h: 32 } },
   { id: "hatch", name: "A tilted floor tile", verb: "Look at the tilted tile", anchor: { x: 230, y: 206 }, promptAt: { x: 230, y: 176 }, radius: 14, bounds: { x: 220, y: 190, w: 20, h: 12 } },
-  { id: "elevator", name: "The elevator", verb: "Enter the elevator", anchor: { x: 346, y: 76 }, promptAt: { x: 330, y: 52 }, radius: 16, bounds: { x: 360, y: 60, w: 24, h: 32 } },
+  { id: "elevator", name: "The elevator", verb: "Enter the elevator", anchor: { x: 346, y: 76 }, promptAt: { x: 328, y: 58 }, radius: 16, bounds: { x: 374, y: 64, w: 10, h: 28 } },
 ];
 
 /** Solid furniture, as boxes at floor level. The cadet's feet cannot enter them. */
@@ -126,8 +126,6 @@ export const solids: Rect[] = [
   { x: 86, y: 70, w: 12, h: 6 }, // lamp base
   BEANBAG_SOLID,
   { x: 48, y: 150, w: 82, h: 56 }, // partner stage and its two cabinets
-  { x: 368, y: 60, w: 12, h: 6 }, // elevator post, above the door
-  { x: 368, y: 84, w: 12, h: 6 }, // elevator post, below the door
 ];
 
 export const WALK_BOUNDS: Rect = { x: 10, y: 54, w: 364, h: 160 };
@@ -193,14 +191,15 @@ export const ELEVATOR_SILL: Rect = { x: 366, y: 68, w: 16, h: 14 };
 /** Where the cadet stands after stepping back out, clear of the sill. */
 export const ELEVATOR_RETURN = { x: 346, y: 76 };
 
-export const ELEVATOR_PAD: Rect = { x: 66, y: 36, w: 45, h: 50 };
-export const ELEVATOR_DISPLAY: Rect = { x: 68, y: 20, w: 41, h: 12 };
-export const ELEVATOR_KEY_SIZE = { w: 11, h: 9 };
+/** A little pad on the left wall. The middle of the floor stays clear. */
+export const ELEVATOR_PAD: Rect = { x: 8, y: 109, w: 26, h: 31 };
+export const ELEVATOR_DISPLAY: Rect = { x: 10, y: 100, w: 22, h: 8 };
+export const ELEVATOR_KEY_SIZE = { w: 8, h: 6 };
 
 export type ElevatorKeyId = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "clear" | "call" | "backspace";
 
-const ELEVATOR_KEY_COLS = [70, 83, 96];
-const ELEVATOR_KEY_ROWS = [40, 51, 62, 73];
+const ELEVATOR_KEY_COLS = [8, 17, 26];
+const ELEVATOR_KEY_ROWS = [110, 117, 124, 131];
 const ELEVATOR_KEY_LABELS: ElevatorKeyId[][] = [
   ["1", "2", "3"],
   ["4", "5", "6"],
@@ -232,7 +231,7 @@ export function destinationForCode(code: string): null {
 export const MAX_FLOOR_DIGITS = 4;
 
 const elevatorInteractables: Interactable[] = [
-  { id: "keypad", name: "Number pad", verb: "Use the number pad", anchor: { x: 88, y: 112 }, promptAt: { x: 88, y: 90 }, radius: 22, bounds: ELEVATOR_PAD },
+  { id: "keypad", name: "Number pad", verb: "Use the number pad", anchor: { x: 48, y: 120 }, promptAt: { x: 48, y: 96 }, radius: 16, bounds: ELEVATOR_PAD },
   { id: "car-door", name: "Elevator doors", verb: "Step out", anchor: { x: 88, y: 136 }, promptAt: { x: 88, y: 116 }, radius: 14, bounds: { x: 64, y: 142, w: 48, h: 18 } },
 ];
 

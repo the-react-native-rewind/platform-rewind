@@ -326,21 +326,19 @@ export function drawPortalLeak(ctx: Ctx, bagX: number, bagY: number, t: number, 
 
 // ---------------------------------------------------------------- a small lift in the right wall
 
-/** A narrow door set into the right wall. The cadet walks east through the gap. */
+/** A door cut into the right-hand trim. Nothing sits out on the floor. */
 export function drawElevatorBay(ctx: Ctx, t: number, near: boolean) {
-  const x = 362;
-  const y = 60;
-  r(ctx, x, y, 22, 30, C.metalDark);
-  r(ctx, x, y, 22, 1, C.metalHi);
-  r(ctx, x + 4, y + 2, 14, 6, "#010803");
-  drawText(ctx, "0", x + 9, y + 3, near && Math.floor(t * 2) % 2 === 0 ? C.g1 : C.g3);
-  r(ctx, x, y + 8, 22, 4, C.metal);
-  r(ctx, x, y + 22, 22, 8, C.metal);
-  r(ctx, x, y + 12, 16, 10, "#07090e");
-  r(ctx, x, y + 8, 1, 22, C.metalHi);
+  const x = 378;
+  const y = 64;
+  r(ctx, x, y, 6, 4, C.metal);
+  r(ctx, x, y + 22, 6, 4, C.metal);
+  r(ctx, x, y + 4, 6, 18, "#07090e");
+  r(ctx, x, y, 1, 26, C.metalHi);
+  r(ctx, x + 1, y + 4, 2, 3, C.metalLo);
+  r(ctx, x + 1, y + 19, 2, 3, C.metalLo);
   const blink = near && Math.floor(t * 3) % 2 === 0;
-  r(ctx, x + 16, y + 14, 4, 4, C.ink);
-  r(ctx, x + 17, y + 15, 2, 2, blink ? C.amber : "#6b5418");
+  px(ctx, x + 4, y + 1, blink ? C.amber : "#6b5418");
+  px(ctx, x + 4, y + 24, blink ? C.amber : "#6b5418");
 }
 
 // ---------------------------------------------------------------- inside the car
@@ -375,18 +373,17 @@ export function drawElevator(ctx: Ctx, t: number, near: string | null, readout: 
   r(ctx, 78, 0, 20, 3, "#2c3344");
   const flick = Math.floor(t * 8) % 31 === 0;
   r(ctx, 80, 3, 16, 3, flick ? "#8a7a48" : C.lamp);
-  // Readout.
-  const display = ELEVATOR_DISPLAY;
-  r(ctx, display.x - 2, display.y - 2, display.w + 4, display.h + 4, C.ink);
-  r(ctx, display.x, display.y, display.w, display.h, "#010803");
-  const text = readout || "----";
-  const stay = readout === "STAY";
-  drawText(ctx, text, display.x + Math.floor((display.w - textWidth(text)) / 2), display.y + 5, stay ? C.amber : readout ? C.g1 : C.g4);
-  // The pad housing.
+  // The pad housing, on the left wall. The readout sits just above it, not under it.
   const pad = ELEVATOR_PAD;
   r(ctx, pad.x, pad.y, pad.w, pad.h, near === "keypad" ? "#2a3348" : "#1a2030");
   r(ctx, pad.x, pad.y, pad.w, 1, C.metalHi);
   r(ctx, pad.x, pad.y + pad.h - 1, pad.w, 1, C.ink);
+  const display = ELEVATOR_DISPLAY;
+  r(ctx, display.x, display.y, display.w, display.h, C.ink);
+  r(ctx, display.x + 1, display.y + 1, display.w - 2, display.h - 2, "#010803");
+  const text = readout || "----";
+  const stay = readout === "STAY";
+  drawText(ctx, text, display.x + Math.floor((display.w - textWidth(text)) / 2), display.y + 2, stay ? C.amber : readout ? C.g1 : C.g4);
   for (const key of ELEVATOR_KEYS) {
     const hot = flashId === key.id;
     const go = key.id === "call";
@@ -394,7 +391,7 @@ export function drawElevator(ctx: Ctx, t: number, near: string | null, readout: 
     r(ctx, key.bounds.x, key.bounds.y, key.bounds.w, 1, hot ? C.g1 : C.metalLo);
     const label = KEY_GLYPH[key.id] ?? key.id;
     const lw = textWidth(label);
-    drawText(ctx, label, key.bounds.x + Math.floor((key.bounds.w - lw) / 2), key.bounds.y + 3, hot ? "#04140a" : go ? C.g1 : C.cream);
+    drawText(ctx, label, key.bounds.x + Math.floor((key.bounds.w - lw) / 2), key.bounds.y + Math.floor((key.bounds.h - 5) / 2), hot ? "#04140a" : go ? C.g1 : C.cream);
   }
   // The doors behind the cadet, still open.
   r(ctx, 62, H - 18, 52, 18, "#07090e");
