@@ -280,3 +280,11 @@ describe("the smaller TV and the carpet", () => {
     expect(rug).toMatch(/"\.\.KGGEEEEGGGPpPPPGSK\.\."/);
   });
 });
+
+describe("sound and reduced motion", () => {
+  it("drops the hum and the footsteps when motion is reduced", () => {
+    const game = src("Game.tsx");
+    expect(game).toContain('sound.setHum(phase === "room" && !still)');
+    expect(game).toMatch(/if \(!engineRef\.current\?\.reducedMotion\) sound\.play\("step"/);
+  });
+});

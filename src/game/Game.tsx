@@ -233,7 +233,9 @@ export function Game() {
         sound.play("push");
         updateGame((current) => ({ ...current, beanbag: offset }));
       },
-      onStep: () => sound.play("step", { pitch: 0.9 + Math.random() * 0.2 }),
+      onStep: () => {
+        if (!engineRef.current?.reducedMotion) sound.play("step", { pitch: 0.9 + Math.random() * 0.2 });
+      },
       onZoomDone: (direction) => {
         if (direction === "in") {
           setPhase(zoomFor.current === "board" ? "board" : "terminal");
@@ -350,9 +352,10 @@ export function Game() {
     };
   }, []);
 
+  // Reduced motion also means a calmer soundscape: no background hum and no footsteps.
   useEffect(() => {
-    sound.setHum(phase === "room");
-  }, [phase]);
+    sound.setHum(phase === "room" && !still);
+  }, [phase, still]);
 
   // Keep the engine's picture of the save in step with the store.
   useEffect(() => {
