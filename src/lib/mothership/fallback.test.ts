@@ -39,6 +39,12 @@ describe("the scripted Mothership", () => {
     expect(scriptedReply("What is in the hole under the beanbag?")).toContain("taped where the light does not reach");
     expect(scriptedReply("What is on the shelf in the chamber?")).toContain("handwriting");
   });
+
+  it("points the elevator at years without reading the directory aloud", () => {
+    const reply = scriptedReply("How does the elevator work?");
+    expect(reply).toMatch(/year|directory|home/i);
+    expect(reply).not.toContain("2015");
+  });
 });
 
 describe("cleanHistory", () => {

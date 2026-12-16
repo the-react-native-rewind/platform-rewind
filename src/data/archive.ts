@@ -54,9 +54,27 @@ export const artifacts: Artifact[] = [
 ];
 
 /**
+ * The Archivist's numbered logs, its private notes getting less certain as the number rises.
+ * LOG 002 waits on the Bridge deck (floor 2015) and LOG 004 on the clean floor (2024).
+ * Logs 001 and 003 belong to the arcade's kill screen and an engine room, and land later.
+ */
+export const LOG_002_LINES = [
+  "LOG 002. THE BRIDGE DECK.",
+  "For ten years every word between their two worlds crossed here in a queue. It batched. It waited. It meant well.",
+  "Then they took it down while standing on it, shipping the whole time. Shipping, breaking, rewinding.",
+  "WE KEEP THE DECK SO WE CAN STAND WHERE THEY STOOD. WE STILL DO NOT UNDERSTAND WHY IT HELD.",
+];
+
+export const LOG_004_LINES = [
+  "LOG 004. THE CLEAN FLOOR.",
+  "This floor renders clean. No seams, no dissolve, nothing leaks at the edges. We checked twice.",
+  "Synchronous, at last. 0.76, and the bridge is only a picture on the wall.",
+  "WE DO NOT KNOW WHICH OF US TO CONGRATULATE.",
+];
+
+/**
  * LOG 005, taped under the rim of the hole the beanbag hides: the Census note, and the closest
- * the game comes to naming the singularity. Logs 001 to 004 belong on the era floors and the
- * arcade cabinet, and land with them.
+ * the game comes to naming the singularity.
  */
 export const LOG_005_LINES = [
   "LOG 005. TAPED UNDER THE RIM, WHERE THE RENDER IS THINNEST.",

@@ -1976,6 +1976,12 @@ kbd {
   grid-row: 11 / span 2;
 }
 
+.board-note-directory {
+  grid-column: 5 / span 2;
+  grid-row: 12 / span 2;
+  margin-top: 20px;
+}
+
 .board-partners {
   grid-column: 10 / span 3;
   grid-row: 9 / span 3;

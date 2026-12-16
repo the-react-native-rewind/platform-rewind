@@ -19,7 +19,7 @@ import {
   drawWindow,
   type Facing,
 } from "@/game/art";
-import { drawChamber, drawElevator, drawElevatorBay, drawHatch, drawHole, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
+import { drawBridgeDeck, drawChamber, drawCleanFloor, drawElevator, drawElevatorBay, drawGarden, drawHatch, drawHole, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
 import {
   BEANBAG_HOME,
   BEANBAG_PUSH,
@@ -35,6 +35,8 @@ import {
   INTRO_TO,
   elevatorKeyAt,
   feetAllowed,
+  FLOOR_DOOR_SILLS,
+  FLOOR_STARTS,
   maps,
   overlaps,
   feetBox,
@@ -90,6 +92,8 @@ type View = { cx: number; cy: number; zoom: number };
 const SPEED = 74; // native pixels per second
 /** How far the walk camera zooms past the whole-room fit: higher shows less of the room at once. */
 const FOLLOW_ZOOM = 1.7;
+/** How long the bridge deck holds a keypress before the step lands. The delay is the exhibit. */
+const BRIDGE_LAG = 150;
 /** How quickly the camera catches the cadet up, per second: lower trails further behind. */
 const FOLLOW_RATE = 7;
 const ZOOM_MS = 1500;
@@ -147,6 +151,10 @@ export class Engine {
   /** What the car's readout shows. Empty draws a blank row. "STAY" means the last code went nowhere. */
   elevatorReadout = "";
   private elevatorFlash: { id: string; until: number } | null = null;
+  /** Movement keys held back for the bridge deck's deliberate input lag. */
+  private lagQueue: { key: string; down: boolean; at: number }[] = [];
+  /** Which numbered logs the cadet kept; floor consoles dim once read. */
+  keptLogs: number[] = [];
   player = { x: START_IN_ROOM.x, y: START_IN_ROOM.y, facing: "up" as Facing, step: 0, moving: false };
   linked = false;
   logRead = false;
@@ -227,12 +235,16 @@ export class Engine {
     this.portalArmed = false;
     this.events.onNear(null);
     const still = { step: 0, moving: false as const };
+    this.lagQueue = [];
+    const floorStart = FLOOR_STARTS[id];
     if (id === "chamber") {
       this.player = { x: CHAMBER_START.x, y: CHAMBER_START.y, facing: "down", ...still };
     } else if (id === "elevator") {
       this.player = { x: ELEVATOR_START.x, y: ELEVATOR_START.y, facing: "up", ...still };
       this.elevatorReadout = "";
       this.elevatorFlash = null;
+    } else if (floorStart) {
+      this.player = { x: floorStart.x, y: floorStart.y, facing: "down", ...still };
     } else if (from === "elevator") {
       this.player = { x: ELEVATOR_RETURN.x, y: ELEVATOR_RETURN.y, facing: "left", ...still };
     } else {
@@ -408,15 +420,32 @@ export class Engine {
       return true;
     }
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) {
-      this.keys.add(k);
       this.target = null;
+      // On the bridge deck the steps land a beat after the keys: the input delay is the exhibit.
+      if (this.map.id === "floor2015") this.lagQueue.push({ key: k, down: true, at: performance.now() });
+      else this.keys.add(k);
       return true;
     }
     return false;
   }
 
   keyUp(key: string) {
-    this.keys.delete(key.toLowerCase());
+    const k = key.toLowerCase();
+    if (this.map.id === "floor2015") {
+      this.lagQueue.push({ key: k, down: false, at: performance.now() });
+      return;
+    }
+    this.keys.delete(k);
+  }
+
+  /** Applies bridge-lagged key events once their beat has passed. */
+  private pumpLag(now: number) {
+    while (this.lagQueue.length && now - (this.lagQueue[0]?.at ?? now) >= BRIDGE_LAG) {
+      const entry = this.lagQueue.shift();
+      if (!entry) break;
+      if (entry.down) this.keys.add(entry.key);
+      else this.keys.delete(entry.key);
+    }
   }
 
   setPad(dx: number, dy: number) {
@@ -490,6 +519,13 @@ export class Engine {
     if (this.map.id === "elevator" && overlaps(feet, ELEVATOR_EXIT_SILL)) {
       this.portalArmed = false;
       this.events.onLeaveElevator?.();
+      return;
+    }
+    // On an era floor, the mat in front of the elevator door rides back to the car.
+    const floorSill = FLOOR_DOOR_SILLS[this.map.id];
+    if (floorSill && overlaps(feet, floorSill)) {
+      this.portalArmed = false;
+      this.events.onEnterElevator?.();
     }
   }
 
@@ -550,6 +586,7 @@ export class Engine {
         this.events.onIntroArrive();
       }
     } else if (this.mode === "room") {
+      this.pumpLag(performance.now());
       let dx = 0;
       let dy = 0;
       if (this.keys.has("arrowleft") || this.keys.has("a")) dx -= 1;
@@ -670,8 +707,12 @@ export class Engine {
     }
 
     // The simulation: loose pixels drift off the edges; now and then the frame tears.
+    // Except on the clean floor, which renders clean. That is the whole point of it.
     const sec = now / 1000;
-    if (!this.reducedMotion) {
+    if (this.map.id === "floor2024") {
+      this.drifters = [];
+      this.tear = null;
+    } else if (!this.reducedMotion) {
       this.drifters = this.drifters.filter((d) => sec - d.born < d.life);
       while (this.drifters.length < DRIFTERS) {
         const d = spawnDrifter(this.map.w, this.map.h, sec);
@@ -859,6 +900,15 @@ export class Engine {
       this.drawRoom(g, t);
     } else if (this.map.id === "chamber") {
       drawChamber(g, t, this.near, this.logRead);
+      this.drawPlayer(g);
+    } else if (this.map.id === "floor2015") {
+      drawBridgeDeck(g, t, this.near, this.keptLogs.includes(2));
+      this.drawPlayer(g);
+    } else if (this.map.id === "floor2018") {
+      drawGarden(g, t, this.near);
+      this.drawPlayer(g);
+    } else if (this.map.id === "floor2024") {
+      drawCleanFloor(g, t, this.near, this.keptLogs.includes(4));
       this.drawPlayer(g);
     } else {
       const flash = this.elevatorFlash && performance.now() < this.elevatorFlash.until ? this.elevatorFlash.id : null;

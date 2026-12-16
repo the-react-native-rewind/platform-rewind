@@ -245,6 +245,7 @@ export function Corkboard({ onLeave, onPlayTape }: { onLeave: () => void; onPlay
           {note("moon", 2)}
           {note("tribes", -2.4)}
           {note("write", 3.6)}
+          {note("directory", -1.8)}
 
           <Pinned id="partners" tilt={-0.6} className="partners board-partners">
             <h3>Partners</h3>

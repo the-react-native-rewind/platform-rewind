@@ -1,6 +1,6 @@
 import { C, cabinet, px, r, rand } from "@/game/art";
 import { drawText, textWidth } from "@/game/font";
-import { CHAMBER_H, CHAMBER_W, ELEVATOR_DISPLAY, ELEVATOR_H, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_W, ELEVATOR_WALL_H, HATCH, HOLE_RECT } from "@/game/room";
+import { BRIDGE_BAND, BRIDGE_GAP, BRIDGE_H, BRIDGE_W, CHAMBER_H, CHAMBER_W, CLEAN_H, CLEAN_W, ELEVATOR_DISPLAY, ELEVATOR_H, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_W, ELEVATOR_WALL_H, GARDEN_H, GARDEN_STONE, GARDEN_STONE_SMALL, GARDEN_W, HATCH, HOLE_RECT } from "@/game/room";
 import { bayer } from "@/game/sim";
 import { shade, type PartnerCabinet } from "@/data/partnerCabinets";
 
@@ -426,8 +426,9 @@ export function drawElevator(ctx: Ctx, t: number, near: string | null, readout: 
   r(ctx, display.x, display.y, display.w, display.h, C.ink);
   r(ctx, display.x + 1, display.y + 1, display.w - 2, display.h - 2, "#010803");
   const text = readout || "----";
-  const stay = readout === "STAY";
-  drawText(ctx, text, display.x + Math.floor((display.w - textWidth(text)) / 2), display.y + 2, stay ? C.amber : readout ? C.g1 : C.g4);
+  // Digits show green while a code is being typed; the car's own words come back amber.
+  const spoke = /[^0-9]/.test(readout);
+  drawText(ctx, text, display.x + Math.floor((display.w - textWidth(text)) / 2), display.y + 2, spoke ? C.amber : readout ? C.g1 : C.g4);
   for (const key of ELEVATOR_KEYS) {
     const hot = flashId === key.id;
     const go = key.id === "call";
@@ -443,4 +444,155 @@ export function drawElevator(ctx: Ctx, t: number, near: string | null, readout: 
   r(ctx, 108, H - 18, 6, 18, C.metalLo);
   r(ctx, 62, H - 18, 52, 1, C.metal);
   if (near === "car-door" && Math.floor(t * 2) % 2 === 0) px(ctx, 88, H - 8, C.amber);
+}
+
+// ---------------------------------------------------------------- the era floors
+
+/** The elevator door every floor shares, set into the top-left wall, with its call light. */
+function drawFloorDoor(ctx: Ctx, t: number, near: boolean, doorY: number, wallH: number) {
+  r(ctx, 10, doorY, 24, wallH - doorY, C.metal);
+  r(ctx, 13, doorY + 3, 18, wallH - doorY - 3, "#07090e");
+  r(ctx, 21, doorY + 3, 2, wallH - doorY - 3, C.metalLo);
+  r(ctx, 10, doorY, 24, 1, C.metalHi);
+  const blink = near && Math.floor(t * 3) % 2 === 0;
+  px(ctx, 32, doorY + 1, blink ? C.amber : "#6b5418");
+  // The mat in front of the doors: step on it to ride home.
+  r(ctx, 14, wallH, 16, 8, "#20262f");
+  r(ctx, 14, wallH, 16, 1, "#2e3640");
+}
+
+/** The Bridge deck: two platforms over the open void, joined by rope and plank. */
+export function drawBridgeDeck(ctx: Ctx, t: number, near: string | null, read: boolean) {
+  const wall = 48;
+  const gap = BRIDGE_GAP;
+  const band = BRIDGE_BAND;
+  const platform = (x: number, w: number) => {
+    // The wall band, then plank flooring, then a raw cut edge facing the chasm.
+    r(ctx, x, 0, w, wall, "#1b2130");
+    r(ctx, x, 0, w, 2, "#2a3144");
+    r(ctx, x, wall - 2, w, 2, "#0d1119");
+    for (let y = wall; y < BRIDGE_H; y += 8) {
+      r(ctx, x, y, w, 8, (y / 8) % 2 === 0 ? "#3a2b22" : "#33251d");
+      r(ctx, x, y + 7, w, 1, "#221712");
+    }
+  };
+  platform(0, gap.x);
+  platform(gap.x + gap.w, BRIDGE_W - gap.x - gap.w);
+  // The cut edges crumble a little into the dark.
+  for (let y = wall; y < BRIDGE_H; y += 3) {
+    px(ctx, gap.x - 1, y, "#16100c");
+    px(ctx, gap.x + gap.w, y + 1, "#16100c");
+  }
+  // The bridge: planks with gaps, two ropes, posts at both ends.
+  const sway = Math.floor(t * 1.5) % 2;
+  for (let x = gap.x - 4; x < gap.x + gap.w + 4; x += 6) {
+    const dip = Math.round(Math.sin(((x - gap.x) / gap.w) * Math.PI) * 2) + (x % 12 === 0 ? sway : 0);
+    r(ctx, x, band.y + 4 + dip, 5, band.h - 8, (x / 6) % 2 === 0 ? "#4a372a" : "#423023");
+    r(ctx, x, band.y + 4 + dip, 5, 1, "#5c4634");
+  }
+  for (const ropeY of [band.y + 1, band.y + band.h - 2]) {
+    for (let x = gap.x - 6; x < gap.x + gap.w + 6; x += 2) {
+      const dip = Math.round(Math.sin(((x - gap.x) / gap.w) * Math.PI) * 2);
+      px(ctx, x, ropeY + dip + (x % 4 === 0 ? sway : 0), "#6e5a40");
+    }
+  }
+  for (const postX of [gap.x - 6, gap.x + gap.w + 4]) {
+    r(ctx, postX, band.y - 2, 2, band.h + 4, "#5c4634");
+    r(ctx, postX, band.y - 2, 1, band.h + 4, "#6e5a40");
+  }
+  drawFloorDoor(ctx, t, near === "elevator", 16, wall);
+  // The plaque on the right platform's wall.
+  r(ctx, 180, 22, 26, 20, near === "plaque" ? "#8a6f33" : "#6e5a28");
+  r(ctx, 181, 23, 24, 18, "#2a2213");
+  drawText(ctx, "THE", 186, 25, C.brass);
+  drawText(ctx, "BRIDGE", 183, 31, C.brass);
+  px(ctx, 182, 24, C.brass);
+  px(ctx, 204, 40, C.brass);
+  // The LOG 002 console.
+  const cx = 198;
+  const cy = 74;
+  r(ctx, cx, cy, 20, 18, "#151a25");
+  r(ctx, cx + 1, cy + 1, 18, 16, "#283042");
+  r(ctx, cx + 2, cy + 3, 16, 8, "#020803");
+  const blink = Math.floor(t * 2) % 2 === 0;
+  drawText(ctx, "002", cx + 4, cy + 4, blink || read ? C.g1 : C.g4);
+  px(ctx, cx + 16, cy + 14, near === "log2" ? C.amber : C.g2);
+}
+
+/** The Breakup garden: grass, a hedge wall, two stones and a tree that minds its business. */
+export function drawGarden(ctx: Ctx, t: number, near: string | null) {
+  const wall = 44;
+  // Hedge wall, trimmed square.
+  r(ctx, 0, 0, GARDEN_W, wall, "#16281a");
+  r(ctx, 0, 0, GARDEN_W, 2, "#21381f");
+  for (let i = 0; i < 160; i++) {
+    const hx = Math.floor(rand(i * 3 + 1) * GARDEN_W);
+    const hy = 2 + Math.floor(rand(i * 3 + 2) * (wall - 6));
+    px(ctx, hx, hy, rand(i * 3 + 3) > 0.5 ? "#1d3323" : "#122114");
+  }
+  r(ctx, 0, wall - 2, GARDEN_W, 2, "#0c1710");
+  // Grass with mottling and a worn path from the door to the stones.
+  for (let y = wall; y < GARDEN_H; y += 4) r(ctx, 0, y, GARDEN_W, 4, (y / 4) % 2 === 0 ? "#2c4027" : "#283b23");
+  for (let i = 0; i < 220; i++) {
+    const gx = Math.floor(rand(i * 7 + 501) * GARDEN_W);
+    const gy = wall + Math.floor(rand(i * 7 + 502) * (GARDEN_H - wall));
+    px(ctx, gx, gy, rand(i * 7 + 503) > 0.6 ? "#35502c" : "#213520");
+  }
+  for (let x = 24; x < 110; x += 3) px(ctx, x, 82 + Math.round(Math.sin(x / 14) * 3), "#3d3a26");
+  // A tree in the corner, past its best.
+  r(ctx, 164, 24, 4, 44, "#4a372a");
+  r(ctx, 150, 10, 32, 20, "#1d3323");
+  r(ctx, 156, 6, 20, 8, "#21381f");
+  px(ctx, 158, 30, "#8a6f33");
+  px(ctx, 172, 14, "#8a6f33");
+  // The tall stone and the small stone.
+  const s = GARDEN_STONE;
+  r(ctx, s.x, s.y - 18, s.w, s.h + 18, near === "stones" ? "#6d7587" : "#5a6170");
+  r(ctx, s.x + 1, s.y - 17, s.w - 2, 2, "#767e90");
+  r(ctx, s.x, s.y + s.h - 2, s.w, 2, "#3a3f4b");
+  drawText(ctx, "2016", s.x + 2, s.y - 13, "#2e3340");
+  drawText(ctx, "2018", s.x + 2, s.y - 6, "#2e3340");
+  const m = GARDEN_STONE_SMALL;
+  r(ctx, m.x, m.y - 8, m.w, m.h + 8, "#515764");
+  r(ctx, m.x + 1, m.y - 7, m.w - 2, 1, "#6d7587");
+  // A flower that grew back anyway.
+  const nod = Math.floor(t) % 2;
+  px(ctx, 100, 70 - nod, "#f29a93");
+  r(ctx, 100, 71, 1, 4, "#35502c");
+}
+
+/** The New Architecture floor: the clean one. Straight lines, steady light, nothing dissolves. */
+export function drawCleanFloor(ctx: Ctx, t: number, near: string | null, read: boolean) {
+  const wall = 48;
+  r(ctx, 0, 0, CLEAN_W, wall, "#273041");
+  r(ctx, 0, 0, CLEAN_W, 2, "#343f54");
+  for (let x = 44; x < CLEAN_W; x += 36) r(ctx, x, 6, 28, 34, "#202939");
+  r(ctx, 0, wall - 2, CLEAN_W, 2, "#121722");
+  // Tiles in perfect rows. No two of them disagree.
+  for (let y = wall; y < CLEAN_H; y += 10) {
+    r(ctx, 0, y, CLEAN_W, 10, (y / 10) % 2 === 0 ? "#38415a" : "#333c53");
+    r(ctx, 0, y + 9, CLEAN_W, 1, "#1e2434");
+    for (let x = (y / 10) % 2 === 0 ? 0 : 10; x < CLEAN_W; x += 20) r(ctx, x, y + 3, 1, 5, "#262e42");
+  }
+  drawFloorDoor(ctx, t, near === "elevator", 16, wall);
+  // The inscription, set in the wall in steady light.
+  const ix = 90;
+  drawText(ctx, "0.76", ix + 22, 12, near === "inscription" ? C.cream : "#9aa8cc");
+  drawText(ctx, "THE BRIDGE IS GONE", ix, 22, "#5f6d8c");
+  drawText(ctx, "WE KEPT A PICTURE", ix + 2, 30, "#5f6d8c");
+  // The picture: a small framed photograph of a rope bridge, perfectly level.
+  r(ctx, ix + 62, 10, 22, 16, "#6e5a28");
+  r(ctx, ix + 63, 11, 20, 14, "#101624");
+  for (let x = 0; x < 16; x += 2) px(ctx, ix + 65 + x, 18 + Math.round(Math.sin((x / 16) * Math.PI) * 2), "#6e5a40");
+  r(ctx, ix + 65, 14, 1, 8, "#5c4634");
+  r(ctx, ix + 80, 14, 1, 8, "#5c4634");
+  // The LOG 004 console, dusted and square.
+  const cx = 192;
+  const cy = 68;
+  r(ctx, cx, cy, 22, 18, "#1a2130");
+  r(ctx, cx + 1, cy + 1, 20, 16, "#2c3549");
+  r(ctx, cx + 3, cy + 4, 16, 8, "#020803");
+  const blink = Math.floor(t * 2) % 2 === 0;
+  drawText(ctx, "004", cx + 5, cy + 5, blink || read ? C.g1 : C.g4);
+  px(ctx, cx + 18, cy + 14, near === "log4" ? C.amber : C.g2);
 }

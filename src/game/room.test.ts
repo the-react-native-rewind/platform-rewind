@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, ELEVATOR_DISPLAY, ELEVATOR_EXIT_SILL, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_RETURN, ELEVATOR_SILL, ELEVATOR_START, ELEVATOR_WALK, ELEVATOR_WALL_H, ELEVATOR_W, ELEVATOR_H, HATCH, HOLE_ITEM, HOLE_SOLID, canPlaceBeanbag, destinationForCode, elevatorKeyAt, feetAllowed, feetBox, maps, overlaps, placeBeanbag, type GameMap } from "./room";
+import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, BRIDGE_BAND, BRIDGE_GAP, ELEVATOR_DISPLAY, ELEVATOR_EXIT_SILL, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_RETURN, ELEVATOR_SILL, ELEVATOR_START, ELEVATOR_WALK, ELEVATOR_WALL_H, ELEVATOR_W, ELEVATOR_H, FLOOR_DOOR_SILLS, FLOOR_STARTS, HATCH, HOLE_ITEM, HOLE_SOLID, canPlaceBeanbag, destinationForCode, elevatorKeyAt, feetAllowed, feetBox, maps, overlaps, placeBeanbag, stayNoteForCode, type GameMap, type MapId, type Rect } from "./room";
 import { activeFlash, ALIEN_FLICKER, alienFlashes, bayer, nextWindowGlitch } from "./sim";
 
 function free(map: GameMap, x: number, y: number): boolean {
@@ -49,10 +49,52 @@ it("lets the cadet step through the right-hand elevator and not through the wall
   expect(feetAllowed(maps.elevator, 20, 150)).toBe(false);
 });
 
-it("sends no floor code anywhere", () => {
-  for (const code of ["", "0", "1", "42", "724", "0000", "9999", "room", "chamber"]) {
+it("wires the era floors to their year codes, and everything else to nowhere", () => {
+  expect(destinationForCode("2015")).toBe("floor2015");
+  expect(destinationForCode("2018")).toBe("floor2018");
+  expect(destinationForCode("2024")).toBe("floor2024");
+  expect(destinationForCode("0076")).toBe("floor2024");
+  expect(destinationForCode("2013")).toBe("room");
+  for (const code of ["", "0", "1", "42", "724", "0000", "9999", "2016", "2023", "room", "chamber"]) {
     expect(destinationForCode(code)).toBeNull();
   }
+});
+
+it("answers the codes that go nowhere in character", () => {
+  for (const code of ["10", "100", "0100"]) expect(stayNoteForCode(code).readout).toBe("SOON");
+  expect(stayNoteForCode("0100").line).toMatch(/horizon/i);
+  expect(stayNoteForCode("0256").line).toMatch(/render error/i);
+  expect(stayNoteForCode("1985").readout).toBe("OLD");
+  expect(stayNoteForCode("1985").line).toMatch(/too old/i);
+  expect(stayNoteForCode("4242").readout).toBe("STAY");
+  expect(stayNoteForCode("9999").line).toBe("The car stays put.");
+});
+
+it("starts each era floor beside its door mat, and the mat can be stepped on", () => {
+  for (const [id, sill] of Object.entries(FLOOR_DOOR_SILLS) as [MapId, Rect][]) {
+    const map = maps[id];
+    const start = FLOOR_STARTS[id];
+    expect(start).toBeTruthy();
+    if (!start || !sill) continue;
+    // The cadet arrives on free floor, clear of the mat, so the ride back never loops.
+    expect(feetAllowed(map, start.x, start.y)).toBe(true);
+    expect(overlaps(feetBox(start.x, start.y), sill)).toBe(false);
+    // Walking up from the start reaches the mat.
+    let reaches = false;
+    for (let y = map.walk.y; y <= start.y && !reaches; y++) {
+      if (feetAllowed(map, start.x, y) && overlaps(feetBox(start.x, y), sill)) reaches = true;
+    }
+    expect(reaches).toBe(true);
+  }
+});
+
+it("crosses the bridge deck only over the planks", () => {
+  const map = maps.floor2015;
+  const midGap = BRIDGE_GAP.x + BRIDGE_GAP.w / 2;
+  const bandY = BRIDGE_BAND.y + BRIDGE_BAND.h / 2 + 2;
+  expect(feetAllowed(map, midGap, bandY)).toBe(true);
+  expect(feetAllowed(map, midGap, 56)).toBe(false);
+  expect(feetAllowed(map, midGap, 98)).toBe(false);
 });
 
 it("mounts a little pad on the car wall and leaves the middle clear", () => {

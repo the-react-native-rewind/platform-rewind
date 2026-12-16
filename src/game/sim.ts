@@ -48,7 +48,9 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
  * fades out with distance, a few unrendered wireframe blocks, and dead pixels for stars.
  * The canvas covers the map plus a wide margin; `origin` is where map (0,0) sits inside it.
  */
-export function buildVoid(mapW: number, mapH: number, kind: "room" | "chamber" | "elevator" = "room"): { canvas: HTMLCanvasElement; origin: { x: number; y: number } } {
+export type VoidKind = "room" | "chamber" | "elevator" | "floor2015" | "floor2018" | "floor2024";
+
+export function buildVoid(mapW: number, mapH: number, kind: VoidKind = "room"): { canvas: HTMLCanvasElement; origin: { x: number; y: number } } {
   const padX = 520;
   const padY = 340;
   const w = mapW + padX * 2;
@@ -56,6 +58,13 @@ export function buildVoid(mapW: number, mapH: number, kind: "room" | "chamber" |
   const [canvas, ctx] = makeCanvas(w, h);
   ctx.fillStyle = "#04060a";
   ctx.fillRect(0, 0, w, h);
+
+  // The clean floor's render simply ends: no grid, no stubs, no loose pixels. Only the dark.
+  if (kind === "floor2024") {
+    ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+    ctx.fillRect(padX + 6, padY + 8, mapW, mapH);
+    return { canvas, origin: { x: padX, y: padY } };
+  }
   const cx = padX + mapW / 2;
   const cy = padY + mapH / 2;
   const reach = Math.max(mapW, mapH) * 0.42 + 40;
@@ -148,17 +157,21 @@ export function buildVoid(mapW: number, mapH: number, kind: "room" | "chamber" |
   ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
   ctx.fillRect(padX + 6, padY + 8, mapW, mapH);
 
-  drawEdgeHints(ctx, padX, padY, mapW, mapH, kind);
+  // The bridge deck floats free in the void: no building stubs at its edges.
+  if (kind !== "floor2015") drawEdgeHints(ctx, padX, padY, mapW, mapH, kind);
 
   return { canvas, origin: { x: padX, y: padY } };
 }
 
 type HintPalette = { wallA: string; wallB: string; wallSeam: string; floorA: string; floorB: string; floorSeam: string; edge: string; wallEnd: number };
 
-const HINTS: Record<"room" | "chamber" | "elevator", HintPalette> = {
+const HINTS: Record<VoidKind, HintPalette> = {
   room: { wallA: "#1c2538", wallB: "#161d2d", wallSeam: "#0e1320", floorA: "#47352b", floorB: "#3d2c24", floorSeam: "#251a15", edge: "#2f9a9c", wallEnd: 48 },
   chamber: { wallA: "#2a303b", wallB: "#222731", wallSeam: "#14171d", floorA: "#2b303a", floorB: "#242832", floorSeam: "#14171d", edge: "#2f9a9c", wallEnd: 40 },
   elevator: { wallA: "#2c3344", wallB: "#232a38", wallSeam: "#141820", floorA: "#3a4254", floorB: "#313848", floorSeam: "#1a1e28", edge: "#2f9a9c", wallEnd: 36 },
+  floor2015: { wallA: "#1b2130", wallB: "#161b28", wallSeam: "#0d1119", floorA: "#3a2b22", floorB: "#33251d", floorSeam: "#221712", edge: "#2f9a9c", wallEnd: 48 },
+  floor2018: { wallA: "#1d3323", wallB: "#16281a", wallSeam: "#0c1710", floorA: "#2c4027", floorB: "#283b23", floorSeam: "#131e10", edge: "#2f9a9c", wallEnd: 44 },
+  floor2024: { wallA: "#273041", wallB: "#202939", wallSeam: "#121722", floorA: "#38415a", floorB: "#333c53", floorSeam: "#1e2434", edge: "#2f9a9c", wallEnd: 48 },
 };
 
 /**
@@ -168,7 +181,7 @@ const HINTS: Record<"room" | "chamber" | "elevator", HintPalette> = {
  * it reads as "the next room is being generated" and then turns into the grid.
  * The map's own edge is a finished wall or skirting board, so nothing is drawn under it.
  */
-function drawEdgeHints(ctx: CanvasRenderingContext2D, padX: number, padY: number, mapW: number, mapH: number, kind: "room" | "chamber" | "elevator") {
+function drawEdgeHints(ctx: CanvasRenderingContext2D, padX: number, padY: number, mapW: number, mapH: number, kind: VoidKind) {
   const pal = HINTS[kind];
   const IN = 0; // the room's own border is finished: hints only start outside it
   const put = (mx: number, my: number, color: string) => {

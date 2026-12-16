@@ -18,7 +18,7 @@ export type GameState = {
   signedUp: boolean;
   /** Read LOG 000 in the chamber under the floor. A bonus find. */
   foundLog: boolean;
-  /** Numbered logs kept beyond LOG 000 (only LOG 005 exists so far; 001 to 004 land with the era floors). */
+  /** Numbered logs kept beyond LOG 000: 002 on the bridge deck, 004 on the clean floor, 005 under the hole's rim. */
   logs: number[];
   /** Star pictures lit through the telescope, by id. A keepsake of the night sky, nothing more. */
   constellations: string[];

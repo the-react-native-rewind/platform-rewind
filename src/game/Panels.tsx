@@ -5,7 +5,7 @@ import { signup } from "@/game/api";
 import { updateGame, useGame } from "@/game/store";
 import type { InteractableId } from "@/game/room";
 import { partnerCabinets } from "@/data/partnerCabinets";
-import { artifacts, catTagLine, LOG_005_LINES } from "@/data/archive";
+import { artifacts, catTagLine, LOG_002_LINES, LOG_004_LINES, LOG_005_LINES } from "@/data/archive";
 
 function Frame({ title, tone, onClose, children, wide }: { title: string; tone: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
@@ -49,6 +49,30 @@ const dialogs: Partial<Record<InteractableId, { title: string; lines: string[] }
   plant: {
     title: "The plant",
     lines: ["An Earth plant. Every leaf leans toward the window, as if it knows where the ship is parked.", "Someone painted a 2 on the pot."],
+  },
+  plaque: {
+    title: "A brass plaque",
+    lines: [
+      "THE BRIDGE, 2015–2024. IT BATCHED. IT WAITED. IT MEANT WELL.",
+      "Under it, in smaller letters: EVERY WORD BETWEEN THE TWO WORLDS CROSSED HERE, IN ORDER, EVENTUALLY.",
+      "The planks under your feet answer your steps a beat late. The plaque does not apologise for this.",
+    ],
+  },
+  stones: {
+    title: "Two stones in the garden",
+    lines: [
+      "The tall stone: A MIGRATION, 2016–2018. SUNSET, NOT FORGOTTEN.",
+      "The small stone beside it: BSD+PATENTS, 2017–2018.",
+      "The dates on the tall stone look re-carved. Depending on who tells the story, they move.",
+    ],
+  },
+  inscription: {
+    title: "A wall inscription",
+    lines: [
+      "0.76. THE BRIDGE IS GONE. WE KEPT A PICTURE.",
+      "Beside the words hangs a small framed photograph of a rope bridge. The frame is perfectly level.",
+      "Nothing on this floor dissolves. After the rest of the building, that is the strangest thing in it.",
+    ],
   },
 };
 
@@ -99,7 +123,7 @@ export function HolePanel({ onClose, onKeepLog }: { onClose: () => void; onKeepL
           </p>
         ))}
         {kept ? (
-          <p className="panel-fine">Kept. Four numbers sit between this one and LOG 000. None of them have been rendered yet.</p>
+          <p className="panel-fine">Kept. Four numbers sit between this one and LOG 000. Two of them wait on the era floors; the others are not yet rendered.</p>
         ) : (
           <button type="button" className="panel-action" onClick={() => onKeepLog(5)}>
             Keep the log
@@ -120,6 +144,33 @@ export function HolePanel({ onClose, onKeepLog }: { onClose: () => void; onKeepL
       <button type="button" className="panel-action" onClick={() => setReading(true)}>
         {kept ? "Read LOG 005 again" : "Reach under the rim"}
       </button>
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------- the floor logs
+
+const FLOOR_LOG_LINES: Record<number, string[]> = { 2: LOG_002_LINES, 4: LOG_004_LINES };
+
+/** A numbered log on a floor console: read it, keep it once. */
+export function FloorLogPanel({ n, onClose, onKeep }: { n: number; onClose: () => void; onKeep: (n: number) => void }) {
+  const game = useGame();
+  const kept = game.logs.includes(n);
+  const name = `LOG ${String(n).padStart(3, "0")}`;
+  return (
+    <Frame title={name} tone="log" onClose={onClose}>
+      {(FLOOR_LOG_LINES[n] ?? []).map((line) => (
+        <p key={line} className="panel-text">
+          {line}
+        </p>
+      ))}
+      {kept ? (
+        <p className="panel-fine">Kept. The console keeps a copy. It seems relieved.</p>
+      ) : (
+        <button type="button" className="panel-action" onClick={() => onKeep(n)}>
+          Keep the log
+        </button>
+      )}
     </Frame>
   );
 }
@@ -289,7 +340,11 @@ export function CratePanel({ onClose }: { onClose: () => void }) {
       <p className="panel-text">Six sockets in the lid. A stencil on the side: THE BOX IS ON EARTH.</p>
       <p className="panel-text">The lid does not move. Whatever fits those sockets, it is not in this room.</p>
       {game.foundLog && <p className="panel-text crate-log">Under the six sockets sits a smaller one, scratched with a 0. It glows: you kept LOG 000.</p>}
-      {game.logs.includes(5) && <p className="panel-text crate-log">Beside it, another small socket scratched with a 5. LOG 005 hums in your pocket, as if it were still counting.</p>}
+      {game.logs.length > 0 && (
+        <p className="panel-text crate-log">
+          Beside it, {game.logs.length === 1 ? "another small socket, scratched" : "more small sockets, scratched"} {game.logs.join(" and ")}. The {game.logs.length === 1 ? "log hums" : "logs hum"} in your pocket, as if still counting.
+        </p>
+      )}
       <p className="panel-fine">The crate is waiting for something. It will not say what.</p>
     </Frame>
   );

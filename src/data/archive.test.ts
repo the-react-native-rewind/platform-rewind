@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { artifacts, catTagLine, LOG_005_LINES } from "./archive";
+import { artifacts, catTagLine, LOG_002_LINES, LOG_004_LINES, LOG_005_LINES } from "./archive";
 
 describe("the archive shelf", () => {
   it("keeps six artifacts, each with a name, a label and its real source on record", () => {
@@ -24,6 +24,15 @@ describe("LOG 005", () => {
     expect(LOG_005_LINES[0]).toContain("LOG 005");
     expect(LOG_005_LINES.join(" ")).toContain("census");
     expect(LOG_005_LINES[LOG_005_LINES.length - 1]).toContain("WHICH SIDE OF THAT SENTENCE");
+  });
+});
+
+describe("the floor logs", () => {
+  it("keeps LOG 002 on the bridge and LOG 004 on the clean floor, in the Archivist's voice", () => {
+    expect(LOG_002_LINES[0]).toContain("LOG 002");
+    expect(LOG_002_LINES.join(" ")).toMatch(/batched|queue/i);
+    expect(LOG_004_LINES[0]).toContain("LOG 004");
+    expect(LOG_004_LINES.join(" ")).toContain("WHICH OF US TO CONGRATULATE");
   });
 });
 

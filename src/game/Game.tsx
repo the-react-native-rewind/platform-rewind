@@ -6,9 +6,9 @@ import { Corkboard } from "@/game/Corkboard";
 import { Invaders } from "@/game/Invaders";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
-import { CatPanel, CratePanel, DialogPanel, HolePanel, LogPanel, MachinePanel, PartnerPanel, ShelfPanel } from "@/game/Panels";
+import { CatPanel, CratePanel, DialogPanel, FloorLogPanel, HolePanel, LogPanel, MachinePanel, PartnerPanel, ShelfPanel } from "@/game/Panels";
 import { TelescopePanel } from "@/game/Telescope";
-import { BOARD_RECT, MAX_FLOOR_DIGITS, destinationForCode, maps, type InteractableId, type MapId } from "@/game/room";
+import { BOARD_RECT, FLOOR_TAGS, MAX_FLOOR_DIGITS, destinationForCode, maps, stayNoteForCode, type InteractableId, type MapId } from "@/game/room";
 import { loadSprites } from "@/game/sprites";
 import { addLog, readGame, updateGame, useGame, useReducedMotion } from "@/game/store";
 import { QuickSignup } from "@/game/QuickSignup";
@@ -17,7 +17,27 @@ import { TapeDeck } from "@/game/TapeDeck";
 import { Terminal } from "@/game/Terminal";
 
 type Phase = "boot" | "intro" | "zoom-in" | "terminal" | "board" | "zoom-out" | "room";
-type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "hole" | "window" | "partner-a" | "partner-b" | "log" | "seam" | "shelf" | "arcade";
+type Panel =
+  | "vcr"
+  | "tar"
+  | "trnr"
+  | "telescope"
+  | "box"
+  | "cat"
+  | "plant"
+  | "hole"
+  | "window"
+  | "partner-a"
+  | "partner-b"
+  | "log"
+  | "seam"
+  | "shelf"
+  | "arcade"
+  | "plaque"
+  | "stones"
+  | "inscription"
+  | "log2"
+  | "log4";
 
 const SOURCE_NAMES = { trnr: "The React Native Rewind", tar: "The Agentic Rewind" } as const;
 const TRAVEL_MS = 520;
@@ -50,6 +70,10 @@ export function Game() {
   const codeRef = useRef("");
   const rejectedRef = useRef(false);
   const [carToast, setCarToast] = useState<string | null>(null);
+  /** Where the car's doors open: the map the cadet boarded from, or the floor it last rode to. */
+  const carAt = useRef<MapId>("room");
+  /** A floor the car is about to ride to, once the readout has had its beat. */
+  const [ride, setRide] = useState<MapId | null>(null);
   const [note, setNote] = useState<string | null>(null);
   /** The player has walked or used something: the controls hint can fade away. */
   const [controlsUsed, setControlsUsed] = useState(false);
@@ -127,14 +151,20 @@ export function Game() {
     if (key === "call") {
       const code = codeRef.current;
       if (!code || rejectedRef.current) return;
-      // Stays `null` until a floor is actually wired. The car does not travel.
-      const nowhere: null = destinationForCode(code);
-      void nowhere;
       rejectedRef.current = true;
-      setCarToast("The car stays put.");
-      window.setTimeout(() => setCarToast((current) => (current === "The car stays put." ? null : current)), 2800);
-      show("STAY");
       engine?.noteElevatorKey(key);
+      const dest = destinationForCode(code);
+      if (dest) {
+        const tag = FLOOR_TAGS[dest] ?? "another floor";
+        setCarToast(`The car hums. The doors open on ${tag}.`);
+        carAt.current = dest;
+        setRide(dest);
+        return;
+      }
+      const note = stayNoteForCode(code);
+      setCarToast(note.line);
+      window.setTimeout(() => setCarToast((current) => (current === note.line ? null : current)), 2800);
+      show(note.readout);
       return;
     }
     if (!/^[0-9]$/.test(key)) return;
@@ -153,6 +183,8 @@ export function Game() {
       const engine = engineRef.current;
       if (!engine || travelLock.current || engine.mapId === id) return;
       travelLock.current = true;
+      // The car's doors open where the cadet boarded, until a code rides somewhere else.
+      if (id === "elevator") carAt.current = engine.mapId;
       if (id === "elevator" || engine.mapId === "elevator") resetPad();
       engine.setMode("frozen");
       const swap = () => {
@@ -184,6 +216,17 @@ export function Game() {
     goToRef.current = goTo;
     applyKeyRef.current = applyKey;
   }, [goTo, applyKey]);
+
+  // A keyed ride leaves after a beat, so the cadet can read the display before the doors move.
+  useEffect(() => {
+    if (!ride) return;
+    const timer = window.setTimeout(() => {
+      setCarToast((current) => (current?.startsWith("The car hums") ? null : current));
+      setRide(null);
+      goTo(ride);
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [ride, goTo]);
 
   const interact = useCallback(
     (id: InteractableId) => {
@@ -224,7 +267,7 @@ export function Game() {
         return;
       }
       if (id === "car-door") {
-        goTo("room");
+        goTo(carAt.current);
         return;
       }
       if (id === "keypad") {
@@ -296,7 +339,7 @@ export function Game() {
       onSeat: (seated) => setSeated(seated),
       onBeanbagPushed: (offset) => updateGame((current) => ({ ...current, beanbag: offset })),
       onEnterElevator: () => goToRef.current("elevator"),
-      onLeaveElevator: () => goToRef.current("room"),
+      onLeaveElevator: () => goToRef.current(carAt.current),
       onElevatorKey: (key) => applyKeyRef.current(key),
       onZoomDone: (direction) => {
         if (direction === "in") {
@@ -330,6 +373,7 @@ export function Game() {
     const state = readGame();
     engine.linked = Boolean(state.access) || state.signedUp;
     engine.logRead = state.foundLog;
+    engine.keptLogs = state.logs;
     engine.restoreBeanbag(state.beanbag);
     engine.start();
     void loadSprites().then((sprites) => {
@@ -388,8 +432,9 @@ export function Game() {
     if (!engine) return;
     engine.linked = linked;
     engine.logRead = game.foundLog;
+    engine.keptLogs = game.logs;
     engine.reducedMotion = still;
-  }, [game.foundLog, linked, still]);
+  }, [game.foundLog, game.logs, linked, still]);
 
   // Keyboard: walking in the room, Esc to close a panel.
   useEffect(() => {
@@ -568,7 +613,9 @@ export function Game() {
       {panel === "shelf" && <ShelfPanel onClose={closePanel} />}
       {panel === "cat" && <CatPanel reads={catReads} onClose={closePanel} />}
       {panel === "hole" && <HolePanel onClose={closePanel} onKeepLog={keepNumberedLog} />}
-      {(panel === "plant" || panel === "seam" || panel === "window") && <DialogPanel id={panel} onClose={closePanel} />}
+      {panel === "log2" && <FloorLogPanel n={2} onClose={closePanel} onKeep={keepNumberedLog} />}
+      {panel === "log4" && <FloorLogPanel n={4} onClose={closePanel} onKeep={keepNumberedLog} />}
+      {(panel === "plant" || panel === "seam" || panel === "window" || panel === "plaque" || panel === "stones" || panel === "inscription") && <DialogPanel id={panel} onClose={closePanel} />}
 
       {carToast && (
         <p className="toast toast-stay" role="status">
