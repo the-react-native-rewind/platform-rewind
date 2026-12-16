@@ -2598,3 +2598,247 @@ kbd {
     padding: 18px 16px 18px;
   }
 }
+
+/* ---------------------------------------------------------------- elevator pad and arcade */
+
+.toast-stay {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.panel-elevator {
+  --panel-bg: #12161f;
+  --panel-ink: var(--cream);
+  --panel-edge: #5a6884;
+  --panel-accent: var(--g1);
+  width: min(100%, 420px);
+}
+
+.elevator-readout {
+  margin: 0 0 14px;
+  padding: 12px 8px 10px;
+  background: #010803;
+  color: var(--g1);
+  border: 3px solid var(--g4);
+  font-family: var(--pixel);
+  font-size: 22px;
+  letter-spacing: 0.28em;
+  text-align: center;
+}
+
+.elevator-readout.is-stay {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.elevator-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.elevator-pad button {
+  padding: 14px 0 12px;
+  background: #1a2232;
+  color: var(--cream);
+  border: 3px solid #3b455b;
+  font-family: var(--pixel);
+  font-size: 18px;
+}
+
+.elevator-pad button:hover,
+.elevator-pad button:focus-visible {
+  border-color: var(--g1);
+  color: var(--g1);
+}
+
+.elevator-pad .is-call {
+  background: var(--g5);
+  color: var(--g1);
+  border-color: var(--g2);
+}
+
+.arcade-full {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #05070a;
+  color: var(--cream);
+  font-family: var(--pixel);
+}
+
+.arcade-full .panel-action {
+  background: var(--g1);
+  color: #04140a;
+}
+
+.arcade-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  padding: 8px 12px 6px;
+  background: #121820;
+  color: var(--cream);
+  border: 3px solid #3b455b;
+  font-family: var(--pixel);
+  font-size: 13px;
+}
+
+.arcade-full:focus {
+  outline: none;
+}
+
+.invaders-screen {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #070b12;
+  border: 0;
+  object-fit: contain;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.invaders-hud {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 96px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 0;
+  font-family: var(--pixel);
+  font-size: 14px;
+  color: var(--g1);
+  text-shadow: 2px 2px 0 #05070a;
+}
+
+.invaders-choices {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: min(92vw, 640px);
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+
+.invaders-choices button,
+.invaders-again {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 200px;
+  padding: 12px 14px 10px;
+  background: #121820;
+  color: var(--cream);
+  border: 3px solid var(--g2);
+  font-family: var(--pixel);
+  font-size: 14px;
+  text-align: left;
+}
+
+.invaders-choices small {
+  color: #9aa3b5;
+  font-family: var(--pixel);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.invaders-ships,
+.invaders-plates,
+.invaders-pulses {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.invaders-ships b {
+  margin-right: 2px;
+  color: #ffd7bf;
+  font-weight: 700;
+}
+
+.invaders-ships i,
+.invaders-plates i,
+.invaders-pulses i {
+  display: block;
+}
+
+.invaders-ships i {
+  width: 12px;
+  height: 6px;
+  background: #ff7a33;
+  box-shadow: 0 -4px 0 #f4f1e8;
+}
+
+.invaders-plates i {
+  width: 4px;
+  height: 10px;
+  background: #9ad7ff;
+}
+
+.invaders-pulses i {
+  width: 8px;
+  height: 8px;
+  border: 2px solid #7ee0ff;
+  border-radius: 50%;
+}
+
+.invaders-ships i.is-empty,
+.invaders-plates i.is-empty,
+.invaders-pulses i.is-empty {
+  background: #2a3344;
+  box-shadow: none;
+  border-color: #3b455b;
+}
+
+.invaders-again {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+}
+
+.invaders-controls {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: auto;
+  margin: 0;
+}
+
+.invaders-controls button {
+  padding: 12px 8px 10px;
+  background: #222a3b;
+  color: var(--cream);
+  border: 0;
+  font-family: var(--pixel);
+  font-size: 14px;
+  touch-action: none;
+}
+
+.invaders-controls .is-fire {
+  background: #3b2a1c;
+  color: var(--hoodie);
+}
+
+.invaders-controls button:active {
+  background: #39445e;
+}

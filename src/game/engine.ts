@@ -19,16 +19,22 @@ import {
   drawWindow,
   type Facing,
 } from "@/game/art";
-import { drawChamber, drawHatch, drawHole, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
+import { drawChamber, drawElevator, drawElevatorBay, drawHatch, drawHole, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
 import {
   BEANBAG_HOME,
   BEANBAG_PUSH,
   BEANBAG_SOLID,
   canPlaceBeanbag,
   CHAMBER_START,
+  ELEVATOR_EXIT_SILL,
+  ELEVATOR_RETURN,
+  ELEVATOR_SILL,
+  ELEVATOR_START,
   HATCH,
   INTRO_FROM,
   INTRO_TO,
+  elevatorKeyAt,
+  feetAllowed,
   maps,
   overlaps,
   feetBox,
@@ -39,6 +45,7 @@ import {
   VOID_PAD,
   WINDOW_RECT,
   type GameMap,
+  type ElevatorKeyId,
   type InteractableId,
   type MapId,
   type Rect,
@@ -71,6 +78,12 @@ export type EngineEvents = {
   onSeat?(seated: boolean): void;
   /** The beanbag was pushed aside, for good. */
   onBeanbagPushed?(offset: BeanbagOffset): void;
+  /** The cadet walked into the open elevator. */
+  onEnterElevator?(): void;
+  /** The cadet walked back out of the car. */
+  onLeaveElevator?(): void;
+  /** A key on the elevator pad. */
+  onElevatorKey?(key: ElevatorKeyId): void;
 };
 
 type View = { cx: number; cy: number; zoom: number };
@@ -124,6 +137,11 @@ export class Engine {
   private bagSlide: { to: BeanbagOffset; from: BeanbagOffset; dir: string; start: number } | null = null;
   private push = { t: 0, dir: "" };
   private seat: { state: "off" | "sitting" | "sat"; from: { x: number; y: number }; start: number } = { state: "off", from: { x: 0, y: 0 }, start: 0 };
+  /** Armed once the cadet has let go of the controls, so a held key cannot immediately leave the new map. */
+  private portalArmed = false;
+  /** What the car's readout shows. Empty draws a blank row. "STAY" means the last code went nowhere. */
+  elevatorReadout = "";
+  private elevatorFlash: { id: string; until: number } | null = null;
   player = { x: START_IN_ROOM.x, y: START_IN_ROOM.y, facing: "up" as Facing, step: 0, moving: false };
   shards: number[] = [];
   linked = false;
@@ -194,17 +212,32 @@ export class Engine {
     this.target = null;
   }
 
-  /** Moves the cadet to another map: down the hatch, or back up the ladder. */
+  /** Moves the cadet to another map: the hatch, the ladder, or the elevator. */
   setMap(id: MapId) {
+    const from = this.map.id;
     this.map = maps[id];
     this.drifters = [];
     this.near = null;
+    this.target = null;
+    this.portalArmed = false;
     this.events.onNear(null);
+    const still = { step: 0, moving: false as const };
     if (id === "chamber") {
-      this.player = { x: CHAMBER_START.x, y: CHAMBER_START.y, facing: "down", step: 0, moving: false };
+      this.player = { x: CHAMBER_START.x, y: CHAMBER_START.y, facing: "down", ...still };
+    } else if (id === "elevator") {
+      this.player = { x: ELEVATOR_START.x, y: ELEVATOR_START.y, facing: "up", ...still };
+      this.elevatorReadout = "";
+      this.elevatorFlash = null;
+    } else if (from === "elevator") {
+      this.player = { x: ELEVATOR_RETURN.x, y: ELEVATOR_RETURN.y, facing: "left", ...still };
     } else {
-      this.player = { x: HATCH.x + HATCH.w / 2, y: HATCH.y + HATCH.h + 14, facing: "down", step: 0, moving: false };
+      this.player = { x: HATCH.x + HATCH.w / 2, y: HATCH.y + HATCH.h + 14, facing: "down", ...still };
     }
+  }
+
+  /** Lights a pad key for a moment. The room decides what the key does. */
+  noteElevatorKey(id: string) {
+    this.elevatorFlash = { id, until: performance.now() + 160 };
   }
 
   /** Slides the tilted tile aside. */
@@ -404,6 +437,19 @@ export class Engine {
     const { ox, oy, zoom } = this.offset(this.view);
     const wx = (cssX * dpr - ox) / zoom;
     const wy = (cssY * dpr - oy) / zoom;
+    if (this.map.id === "elevator") {
+      const key = elevatorKeyAt(wx, wy);
+      if (key) {
+        if (this.near === "keypad") {
+          this.noteElevatorKey(key);
+          this.events.onElevatorKey?.(key);
+        } else {
+          const pad = this.map.interactables.find((item) => item.id === "keypad");
+          if (pad) this.target = { x: pad.anchor.x, y: pad.anchor.y, then: null };
+        }
+        return;
+      }
+    }
     const hit = this.map.interactables.find((item) => wx >= item.bounds.x && wx <= item.bounds.x + item.bounds.w && wy >= item.bounds.y && wy <= item.bounds.y + item.bounds.h);
     if (hit) {
       if (this.near === hit.id) {
@@ -419,10 +465,27 @@ export class Engine {
   // ------------------------------------------------------------ simulation
 
   private blocked(x: number, y: number): boolean {
-    const box = feetBox(x, y);
-    const b = this.map.walk;
-    if (box.x < b.x || box.y < b.y || box.x + box.w > b.x + b.w || box.y + box.h > b.y + b.h) return true;
-    return this.map.solids.some((solid) => overlaps(box, solid));
+    return !feetAllowed(this.map, x, y);
+  }
+
+  /** Walks into the elevator, or back out through its doors. */
+  private checkDoors() {
+    if (this.seat.state !== "off") return;
+    if (!this.portalArmed) {
+      const held = this.keys.size > 0 || this.pad.dx !== 0 || this.pad.dy !== 0 || this.target !== null;
+      if (!held) this.portalArmed = true;
+      return;
+    }
+    const feet = feetBox(this.player.x, this.player.y);
+    if (this.map.id === "room" && overlaps(feet, ELEVATOR_SILL)) {
+      this.portalArmed = false;
+      this.events.onEnterElevator?.();
+      return;
+    }
+    if (this.map.id === "elevator" && overlaps(feet, ELEVATOR_EXIT_SILL)) {
+      this.portalArmed = false;
+      this.events.onLeaveElevator?.();
+    }
   }
 
   /** Holding a direction into the beanbag for a couple of seconds shoves it aside. */
@@ -563,6 +626,7 @@ export class Engine {
         this.near = best;
         this.events.onNear(best);
       }
+      this.checkDoors();
     }
 
     if (this.mode !== "room" && this.near) {
@@ -653,15 +717,16 @@ export class Engine {
     const strip = Math.round(30 * dpr);
     const fitH = (hh: number) => Math.max(1, h - strip * 2) / hh;
     let fit = Math.floor(Math.min(w / (mw + VOID_PAD.x * 2), fitH(mh)));
-    if (this.map.id === "chamber") {
-      // The little chamber should not be drawn far chunkier than the room above it.
+    const small = this.map.id === "chamber" || this.map.id === "elevator";
+    if (small) {
+      // A little map should not be drawn far chunkier than the room.
       const room = maps.room;
       const roomFit = Math.floor(Math.min(w / (room.w + VOID_PAD.x * 2), fitH(room.h)));
       fit = Math.min(fit, roomFit + 1);
     }
     if (fit / dpr >= 2) return { zoom: fit, cx: mw / 2, cy: mh / 2 };
     const tight = Math.floor(Math.min(w / mw, h / mh));
-    if (tight / dpr >= 2 && this.map.id === "chamber") return { zoom: tight, cx: mw / 2, cy: mh / 2 };
+    if (tight / dpr >= 2 && small) return { zoom: tight, cx: mw / 2, cy: mh / 2 };
     const zoom = Math.max(1, Math.round(3 * dpr));
     // Follow, but let a strip of the void show past the walls.
     const pad = 20;
@@ -739,6 +804,7 @@ export class Engine {
       { y: 196, draw: () => this.prop("trnr", t, () => drawTrnrMachine(g, t, near === "trnr")) },
       { y: 196, draw: () => this.prop("crate", t, () => drawCrate(g, t, this.shards)) },
       { y: 208, draw: () => this.prop("plant", t, () => drawPlant(g, t)) },
+      { y: 88, draw: () => drawElevatorBay(g, t, near === "elevator") },
       { y: this.seat.state === "sat" ? bag.y + 21 : p.y, draw: () => this.drawPlayer(g) },
     ];
     sprites.sort((a, b) => a.y - b.y);
@@ -781,8 +847,12 @@ export class Engine {
     g.clearRect(0, 0, this.map.w, this.map.h);
     if (this.map.id === "room") {
       this.drawRoom(g, t);
-    } else {
+    } else if (this.map.id === "chamber") {
       drawChamber(g, t, this.near, this.logRead);
+      this.drawPlayer(g);
+    } else {
+      const flash = this.elevatorFlash && performance.now() < this.elevatorFlash.until ? this.elevatorFlash.id : null;
+      drawElevator(g, t, this.near, this.elevatorReadout, flash);
       this.drawPlayer(g);
     }
 
