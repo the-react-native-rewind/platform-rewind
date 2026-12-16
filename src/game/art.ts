@@ -220,62 +220,61 @@ export function drawRug(ctx: Ctx) {
       r(g, o - 2, o + k + 1, 2, 2, C.rugEdge);
       r(g, o + w, o + k + 1, 2, 2, C.rugEdge);
     }
-    // A small alien, crocheted in the rug's own yarns so it sits in the weave and does not steal the show.
+    // The React Native Rewind's alien, the one with the eye patch from its logo, crocheted into the
+    // rug: antennae with round tips, one big almond eye, the patch on a strap across the head.
     const ALIEN = [
-      "...o........o...",
-      "....#......#....",
-      "....#......#....",
-      "...##########...",
-      "..############..",
-      ".##############.",
-      ".##eee####eee##.",
-      ".###eee##eee###.",
-      "..############..",
-      "...##########...",
-      "....###mm###....",
-      ".....######.....",
+      ".KKK..............KKK.",
+      "KAAHK............KAAHK",
+      "KAAAK............KAAAK",
+      ".KKKS............SKKK.",
+      ".....S..........S.....",
+      "......KKKKKKKKKK......",
+      ".....KKGGGGHHHGKK.....",
+      "....KTTGGGGGGGHGGK....",
+      "...KGGGTTGGGGGGGGSK...",
+      "..KGGGGGGTTGGGGGGGSK..",
+      "..KGGEEGGGGTTPPPGGSK..",
+      "..KGGEEEEGGGPpPPPGSK..",
+      "..KGGEEEEEGGPPPPPTTK..",
+      "...KGGEEEEGGPPPPPSK...",
+      "...KGGGEEEGGGPPPGSK...",
+      "....KGGGGGGGGGGGSK....",
+      ".....KGGGGGGGGGSK.....",
+      "......KGGGGGGGSK......",
+      ".......KGGGGGSK.......",
+      "........KSSSSK........",
+      ".........KKKK.........",
     ];
-    const ax = o + 77;
-    const ay = o + 10;
+    const ax = o + 76;
+    const ay = o + 9;
     ALIEN.forEach((row, yy) => {
       for (let xx = 0; xx < row.length; xx++) {
-        const ch = row[xx];
-        if (ch === ".") continue;
+        if (row[xx] === ".") continue;
         // Outline pass first: a one-pixel shadow of the yarn so the head lifts a little off the weave.
-        px(g, ax + xx + 1, ay + yy + 1, C.rugEdge);
+        px(g, ax + xx + 1, ay + yy + 1, "#0a1f1f");
       }
     });
     ALIEN.forEach((row, yy) => {
       for (let xx = 0; xx < row.length; xx++) {
         const ch = row[xx];
         if (ch === ".") continue;
-        const col = ch === "e" ? C.rugEdge : ch === "m" ? "#2a5c56" : ch === "o" ? "#7fb3a7" : (xx + yy) % 2 ? "#3e7f76" : yy % 3 === 0 ? "#4a8d83" : "#37716a";
+        const col =
+          ch === "K" || ch === "T"
+            ? "#0c2022"
+            : ch === "E" || ch === "P"
+              ? "#081416"
+              : ch === "p"
+                ? "#5d7d84"
+                : ch === "H"
+                  ? "#a8ead2"
+                  : ch === "S"
+                    ? "#2f9c7c"
+                    : (xx + yy) % 2
+                      ? "#47c49b"
+                      : "#42ba93"; // A and G: mint yarn, a faint stitch check
         px(g, ax + xx, ay + yy, col);
       }
     });
-    // A little highlight on the dome, like a loop catching the light.
-    px(g, ax + 5, ay + 4, "#6aa89c");
-    px(g, ax + 6, ay + 4, "#6aa89c");
-
-    // A little crocheted body under the head, with a patch for each newsletter sewn on: The React
-    // Native Rewind's atom on violet, The Agentic Rewind's face on olive. Muted yarns, a cream stitch
-    // at each corner.
-    for (let yy = 12; yy < 18; yy++) {
-      for (let xx = yy < 13 ? 3 : 1; xx < (yy < 13 ? 13 : 15); xx++) {
-        px(g, ax + xx, ay + yy, (xx + yy) % 2 ? "#3e7f76" : "#37716a");
-      }
-    }
-    const patch = (px0: number, rows: string[], base: string, edge: string, mark: string, mark2: string) => {
-      rows.forEach((row, yy) => {
-        for (let xx = 0; xx < row.length; xx++) {
-          const ch = row[xx];
-          px(g, ax + px0 + xx, ay + 12 + yy, ch === "e" ? edge : ch === "m" ? mark : ch === "n" ? mark2 : base);
-        }
-      });
-      for (const [cx, cy] of [[0, 0], [5, 0], [0, 5], [5, 5]] as const) px(g, ax + px0 + cx, ay + 12 + cy, "#d9cfae");
-    };
-    patch(1, ["eeeeee", "ebbnbe", "ebmmbe", "ebmmbe", "enbbbe", "eeeeee"], "#4c3b82", "#2f2455", "#e6dcc0", "#8fd3e6");
-    patch(9, ["eeeeee", "ebbbbe", "embbme", "ebbbbe", "ebmmbe", "eeeeee"], "#566a22", "#323f12", "#c3e04a", "#c3e04a");
 
     // The name, in crochet stitches.
     const line1 = "THE PLATFORM";
@@ -510,23 +509,23 @@ const SPINES: { cap: string; lean: number }[] = [
  */
 export function drawVcrStation(ctx: Ctx, t: number, near: boolean) {
   const x = 6;
-  // The low cabinet.
-  r(ctx, x, 100, 42, 26, C.woodLo);
-  r(ctx, x, 100, 42, 3, C.woodHi);
-  r(ctx, x + 2, 105, 38, 19, C.wood);
-  r(ctx, x + 2, 105, 38, 1, C.woodHi);
-  r(ctx, x + 19, 108, 4, 1, C.woodLo);
+  // The low cabinet: a small one, so the set takes little floor.
+  r(ctx, x, 108, 36, 18, C.woodLo);
+  r(ctx, x, 108, 36, 3, C.woodHi);
+  r(ctx, x + 2, 112, 32, 12, C.wood);
+  r(ctx, x + 2, 112, 32, 1, C.woodHi);
+  r(ctx, x + 16, 115, 4, 1, C.woodLo);
 
-  // The cream monitor.
-  const mx = x + 2;
-  const my = 66;
-  r(ctx, mx, my, 38, 35, "#8f8873");
-  r(ctx, mx + 1, my, 36, 34, "#d9d1bb");
-  r(ctx, mx + 1, my, 36, 1, "#f2ecdc");
-  r(ctx, mx + 3, my + 3, 32, 20, "#b9b29c");
+  // The cream monitor: a thin bezel round the same screen.
+  const mx = x + 1;
+  const my = 80;
+  r(ctx, mx, my, 34, 29, "#8f8873");
+  r(ctx, mx + 1, my, 32, 28, "#d9d1bb");
+  r(ctx, mx + 1, my, 32, 1, "#f2ecdc");
+  r(ctx, mx + 1, my + 1, 32, 20, "#b9b29c");
   // Screen: black, with the lime HUD.
-  const sx = mx + 4;
-  const sy = my + 4;
+  const sx = mx + 2;
+  const sy = my + 2;
   r(ctx, sx, sy, 30, 18, "#030403");
   const lime = "#c6ff00";
   const limeLo = "#4d6300";
@@ -566,32 +565,33 @@ export function drawVcrStation(ctx: Ctx, t: number, near: boolean) {
   r(ctx, sx + 2, sy + 16, 26, 1, "#1b2a07");
   r(ctx, sx + 2, sy + 16, near ? 4 + (Math.floor(t * 2) % 20) : 1, 1, lime);
   // The deck under the screen: a dark panel with a front-loading slot.
-  r(ctx, mx + 9, my + 25, 20, 8, "#161616");
-  r(ctx, mx + 9, my + 25, 20, 1, "#2c2c2c");
-  r(ctx, mx + 11, my + 27, 16, 1, "#3d3d3d");
-  r(ctx, mx + 11, my + 28, 16, 1, "#050505");
-  r(ctx, mx + 11, my + 30, 9, 2, "#0b1d05");
-  px(ctx, mx + 12, my + 30, lime);
-  for (let k = 0; k < 4; k++) r(ctx, mx + 21 + k * 2, my + 30, 1, 2, "#d9d1bb");
+  const dk = my + 21;
+  r(ctx, mx + 8, dk, 18, 7, "#161616");
+  r(ctx, mx + 8, dk, 18, 1, "#2c2c2c");
+  r(ctx, mx + 10, dk + 2, 14, 1, "#3d3d3d");
+  r(ctx, mx + 10, dk + 3, 14, 1, "#050505");
+  r(ctx, mx + 10, dk + 5, 7, 1, "#0b1d05");
+  px(ctx, mx + 11, dk + 5, lime);
+  for (let k = 0; k < 3; k++) px(ctx, mx + 19 + k * 2, dk + 5, "#d9d1bb");
   if (near) {
     // A cassette sliding in, flat, into the slot.
-    const inset = Math.floor(t * 4) % 4;
-    r(ctx, mx + 12, my + 24 - (3 - inset), 14, 3, "#1c1712");
-    r(ctx, mx + 13, my + 24 - (3 - inset), 12, 1, C.cream);
-    r(ctx, mx + 13, my + 24 - (3 - inset), 3, 1, "#29b6f6");
+    const inset = Math.floor(t * 4) % 3;
+    r(ctx, mx + 11, dk + 2 - (2 - inset), 12, 2, "#1c1712");
+    r(ctx, mx + 12, dk + 2 - (2 - inset), 10, 1, C.cream);
+    r(ctx, mx + 12, dk + 2 - (2 - inset), 3, 1, "#29b6f6");
   }
   // Vents and the power light.
-  for (let k = 0; k < 3; k++) r(ctx, mx + 3, my + 26 + k * 2, 4, 1, "#a39c86");
-  px(ctx, mx + 33, my + 29, C.g1);
-  px(ctx, mx + 31, my + 29, near ? C.amber : "#6b4b10");
+  for (let k = 0; k < 3; k++) r(ctx, mx + 2, dk + 1 + k * 2, 4, 1, "#a39c86");
+  px(ctx, mx + 30, dk + 4, C.g1);
+  px(ctx, mx + 28, dk + 4, near ? C.amber : "#6b4b10");
   // The sticker on the top corner, a little crooked.
-  r(ctx, mx + 24, my - 3, 13, 6, "#e9dcc0");
-  r(ctx, mx + 25, my - 2, 11, 1, "#6a5a40");
-  r(ctx, mx + 25, my, 11, 2, "#d9483b");
-  px(ctx, mx + 36, my - 3, "#c9b995");
+  r(ctx, mx + 22, my - 3, 11, 5, "#e9dcc0");
+  r(ctx, mx + 23, my - 2, 9, 1, "#6a5a40");
+  r(ctx, mx + 23, my, 9, 1, "#d9483b");
+  px(ctx, mx + 32, my - 3, "#c9b995");
 
   // The wooden shelf of tapes.
-  const bx = x + 44;
+  const bx = x + 38;
   const by = 72;
   r(ctx, bx, by, 20, 54, C.woodLo);
   r(ctx, bx, by, 20, 3, C.woodHi);

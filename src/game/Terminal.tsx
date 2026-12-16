@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { signup, talk } from "@/game/api";
 import { Goodbye } from "@/game/Goodbye";
+import { sound } from "@/game/sound";
+import { SoundToggle } from "@/game/SoundToggle";
 import { GlyphRain } from "@/game/GlyphRain";
 import { NEWSLETTER_OPTIONS } from "@/game/quickSignup";
 import { GLITCH_MS, GREEN_HOLD_MS, shownSegments, type Entrance } from "@/game/termHighlight";
@@ -77,7 +79,10 @@ export function Terminal({
   const fancy = !linked;
   useEffect(() => {
     if (entrance === "settled" || typing) return;
-    const timer = window.setTimeout(() => setEntrance(entrance === "green" ? "glitch" : "settled"), entrance === "green" ? GREEN_HOLD_MS : GLITCH_MS);
+    const timer = window.setTimeout(() => {
+      if (entrance === "green") sound.play("glitch");
+      setEntrance(entrance === "green" ? "glitch" : "settled");
+    }, entrance === "green" ? GREEN_HOLD_MS : GLITCH_MS);
     return () => window.clearTimeout(timer);
   }, [entrance, typing]);
 
@@ -91,6 +96,7 @@ export function Terminal({
         const next = current.slice();
         const item = next[index];
         if (item) next[index] = { ...item, shown: Math.min(item.text.length, item.shown + CHARS_PER_TICK) };
+        sound.play("type", { pitch: 0.9 + Math.random() * 0.2 });
         return next;
       });
     }, 16);
@@ -128,6 +134,7 @@ export function Terminal({
       push(entry("error", "Pick at least one newsletter to subscribe to.", true));
       return;
     }
+    sound.play("subscribe");
     setStage("sending");
     push(entry("system", `SUBSCRIBING . . . ${lists.length === 2 ? "2 NEWSLETTERS" : "1 NEWSLETTER"}`, still));
     const result = await signup(email, lists, honeypot);
@@ -176,7 +183,10 @@ export function Terminal({
     updateGame((state) => ({ ...state, chat: [...history, { role: "assistant" as const, content: result.text }].slice(-24) }));
   }
 
-  const toggle = (id: string) => setLists((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  const toggle = (id: string) => {
+    sound.play(lists.includes(id) ? "uncheck" : "check");
+    setLists((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  };
 
   return (
     <div className="term" role="dialog" aria-modal="true" aria-label="Mothership terminal">
@@ -185,6 +195,7 @@ export function Terminal({
       <div className={`term-crt${still ? "" : " term-flicker"}${stage === "chat" ? " is-chat" : ""}${fancy && stage !== "chat" ? ` is-entrance is-${entrance}` : ""}${stage === "bye" ? (still ? " is-bye-still" : " is-bye") : ""}`}>
         <header className="term-head">
           <p className="term-title">Mothership · the Archivist</p>
+          <SoundToggle className="term-sound" />
           <button type="button" className="term-leave" onClick={leave}>
             {stage === "chat" ? "Leave screen" : "Look around first"} <kbd>Esc</kbd>
           </button>
@@ -245,7 +256,10 @@ export function Terminal({
                 inputMode="email"
                 placeholder="your@email.com"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => {
+                  sound.play("key", { pitch: 0.85 + Math.random() * 0.3 });
+                  setEmail(event.target.value);
+                }}
                 disabled={stage === "sending" || stage === "bye"}
               />
             </label>

@@ -407,11 +407,17 @@ const GLANCES: [number, number, boolean][] = [
 ];
 
 function drawAlienFlicker(g: Ctx, rect: Rect, glitch: WindowGlitch, t: number) {
-  const flashes = glitch.flashes ?? [];
-  const i = activeFlash(flashes, t * 1000);
+  const i = activeFlash(glitch.flashes ?? [], t * 1000);
   if (i < 0) return;
-  const { x, y } = rect;
-  // The Moon goes green, in its own exact shape: same disc, same craters, nothing added outside it.
+  drawMoonAlien(g, rect.x, rect.y, i, glitch.eyes === 1 ? 1 : 2);
+}
+
+/**
+ * The Moon's alien frame: the Moon goes green in its own exact shape (same disc, same craters,
+ * nothing outside it) and one or two small eyes glance. (x, y) is the window's top-left, the origin
+ * MOON_DISC is measured from; `flash` picks the glance. Shared by the window and the telescope.
+ */
+export function drawMoonAlien(g: Ctx, x: number, y: number, flash: number, eyes: 1 | 2) {
   for (const m of MOON_DISC) {
     g.fillStyle = "#7dff9e";
     g.fillRect(x + m.x, y + m.y, m.w, m.h);
@@ -421,8 +427,8 @@ function drawAlienFlicker(g: Ctx, rect: Rect, glitch: WindowGlitch, t: number) {
     g.fillRect(x + m.x, y + m.y, m.w, m.h);
   }
   // One or two small eyes, 3 x 2 each under a lid line, with a 1 px pupil that moves between flashes.
-  const [dx, dy, open] = GLANCES[Math.min(i, GLANCES.length - 1)] ?? [0, 0, true];
-  const spots = glitch.eyes === 1 ? [x + 62] : [x + 59, x + 66];
+  const [dx, dy, open] = GLANCES[Math.min(flash, GLANCES.length - 1)] ?? [0, 0, true];
+  const spots = eyes === 1 ? [x + 62] : [x + 59, x + 66];
   const ey = y + 11;
   for (const ex of spots) {
     g.fillStyle = "#0b3a1c";

@@ -2993,3 +2993,97 @@ kbd {
     white-space: normal;
   }
 }
+
+/* ---------------------------------------------------------------- sound toggle */
+
+.sound-toggle {
+  pointer-events: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px 5px;
+  background: transparent;
+  color: var(--g1);
+  border: 2px solid var(--g3, #1f8a43);
+  font-family: var(--pixel);
+  font-size: 11px;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-shadow: none; /* taste-skill-ignore: crisp pixel control */
+  cursor: pointer;
+}
+
+.sound-toggle:hover {
+  border-color: var(--g1);
+}
+
+.sound-toggle:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.sound-toggle.is-muted {
+  color: #8b93a8;
+  border-color: #3a4152;
+}
+
+.sound-icon {
+  width: 22px;
+  height: 16px;
+  fill: currentColor;
+  image-rendering: pixelated;
+}
+
+.term-head .term-title {
+  margin-right: auto;
+}
+
+.term-sound {
+  position: relative;
+  z-index: 4;
+}
+
+@media (max-width: 719px) {
+  .sound-label {
+    display: none;
+  }
+
+  .sound-toggle {
+    padding: 5px 6px 4px;
+  }
+}
+
+/* ---------------------------------------------------------------- the Moon through the telescope */
+
+.moon-view {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.moon-eyepiece {
+  width: 240px;
+  height: 240px; /* taste-skill-ignore: 6x the 40px native eyepiece, integer scale keeps pixels crisp */
+  border-radius: 50%;
+  border: 4px solid #2a2f3a;
+  image-rendering: pixelated;
+  background: #0a1026;
+}
+
+.moon-weird {
+  min-height: 1.3em;
+  margin: 0;
+  font-family: var(--pixel);
+  font-size: 14px;
+  color: var(--g1);
+}
+
+@media (max-width: 719px) {
+  .moon-eyepiece {
+    width: 200px;
+    height: 200px; /* taste-skill-ignore: 5x the native eyepiece */
+  }
+}

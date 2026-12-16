@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
 import { skipsIntro } from "@/game/arrival";
+import { sound, type SoundName } from "@/game/sound";
+import { SoundToggle } from "@/game/SoundToggle";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
 import { CratePanel, DialogPanel, LogPanel, MachinePanel, SHARDS, PartnerPanel, TelescopePanel, VentExitPanel } from "@/game/Panels";
@@ -117,6 +119,19 @@ export function Game() {
   const interact = useCallback(
     (id: InteractableId) => {
       const engine = engineRef.current;
+      const voice: Partial<Record<InteractableId, SoundName>> = { tar: "machine", trnr: "machine", "partner-a": "machine", "partner-b": "machine", vcr: "machine", rig: "open", corkboard: "open", ladder: "step" };
+      const say = voice[id];
+      if (say) sound.play(say);
+      if (id === "cat") {
+        if (engine?.night) {
+          // Petted in the dark: he goes wild, and bolts out of an open exit if there is one.
+          sound.play("purr");
+          window.setTimeout(() => sound.play("zoomies"), 380);
+          engine.spookCat();
+          return;
+        }
+        sound.play("purr");
+      }
       if (id === "rig") {
         openTerminal();
         return;
@@ -128,6 +143,7 @@ export function Game() {
       if (id === "hatch") {
         if (!engine) return;
         if (!engine.hatchOpen) {
+          sound.play("hatch");
           engine.openHatch();
           setHatchOpen(true);
         } else {
@@ -136,6 +152,7 @@ export function Game() {
         return;
       }
       if (id === "beanbag") {
+        sound.play("click");
         engine?.toggleSeat();
         return;
       }
@@ -144,6 +161,7 @@ export function Game() {
         engine.setMode("frozen");
         if (engine.ventReady) {
           // The beanbag is under it: the cover comes off and the cadet crawls out.
+          sound.play("vent");
           engine.ventOpen = true;
           updateGame((current) => ({ ...current, vent: true }));
           setPanel("vent-exit");
@@ -154,12 +172,14 @@ export function Game() {
       }
       if (id === "lamp") {
         engine?.toggleLamp();
+        sound.play(engine?.lampOn ? "light-on" : "light-off");
         return;
       }
       if (id === "ladder") {
         goTo("room");
         return;
       }
+      if (!say && id !== "cat") sound.play("open");
       engine?.setMode("frozen");
       setPanel(id);
     },
@@ -167,6 +187,7 @@ export function Game() {
   );
 
   const closePanel = useCallback(() => {
+    sound.play("close");
     setPanel(null);
     setTape(null);
     if (phase !== "board") engineRef.current?.setMode("room");
@@ -206,7 +227,13 @@ export function Game() {
         }, 380);
       },
       onSeat: (seated) => setSeated(seated),
-      onBeanbagPushed: (offset) => updateGame((current) => ({ ...current, beanbag: offset })),
+      onBeanbagPushed: (offset) => {
+        // The first shove off the hole lets the portal's light out.
+        if (readGame().beanbag === null) window.setTimeout(() => sound.play("portal"), 120);
+        sound.play("push");
+        updateGame((current) => ({ ...current, beanbag: offset }));
+      },
+      onStep: () => sound.play("step", { pitch: 0.9 + Math.random() * 0.2 }),
       onZoomDone: (direction) => {
         if (direction === "in") {
           setPhase(zoomFor.current === "board" ? "board" : "terminal");
@@ -304,6 +331,28 @@ export function Game() {
       engineRef.current = null;
     };
   }, [interact]);
+
+  // Sound: the browser allows it from the first key or tap. Buttons click; the room hums, very low.
+  useEffect(() => {
+    const wake = () => sound.unlock();
+    const onClick = (event: MouseEvent) => {
+      const button = event.target instanceof Element ? event.target.closest("button") : null;
+      if (!button || button.closest(".term, .bye") || button.dataset.sound === "none") return;
+      sound.play("click");
+    };
+    window.addEventListener("pointerdown", wake, true);
+    window.addEventListener("keydown", wake, true);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("pointerdown", wake, true);
+      window.removeEventListener("keydown", wake, true);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    sound.setHum(phase === "room");
+  }, [phase]);
 
   // Keep the engine's picture of the save in step with the store.
   useEffect(() => {
@@ -413,11 +462,15 @@ export function Game() {
             </span>
             {game.foundLog && <span className="hud-log">+ LOG 000</span>}
           </p>
+          <SoundToggle />
           {subscribeButton}
         </header>
       )}
 
-      {(phase === "intro" || phase === "zoom-in") && <div className="hud hud-bare">{subscribeButton}</div>}
+      {(phase === "intro" || phase === "zoom-in") && <div className="hud hud-bare">
+          <SoundToggle />
+          {subscribeButton}
+        </div>}
 
       {quick && <QuickSignup onClose={closeQuick} />}
 

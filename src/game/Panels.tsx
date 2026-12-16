@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { signup } from "@/game/api";
-import { addShard, updateGame, useGame } from "@/game/store";
+import { addShard, updateGame, useGame, useReducedMotion } from "@/game/store";
+import { TelescopeMoon } from "@/game/TelescopeMoon";
 import type { InteractableId } from "@/game/room";
 import { partnerCabinets } from "@/data/partnerCabinets";
 
@@ -280,6 +281,7 @@ const DIALS = [
 
 export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onShard: (n: number) => void }) {
   const game = useGame();
+  const still = useReducedMotion();
   const [digits, setDigits] = useState([0, 0, 0]);
   const [miss, setMiss] = useState(false);
   const solved = game.shards.includes(5);
@@ -302,7 +304,10 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
   return (
     <Frame title="The telescope" tone="room" onClose={onClose}>
       {solved ? (
-        <p className="panel-text">The lens finds a spot just behind the Moon. Something up there blinks green, three times. Shard 5 is yours.</p>
+        <>
+          <p className="panel-text">The lens finds the Moon. Something just behind it blinks green, three times. Shard 5 is yours.</p>
+          <TelescopeMoon still={still} />
+        </>
       ) : (
         <form onSubmit={focus}>
           <p className="panel-text">Three brass dials. Someone scratched a word under each one.</p>

@@ -5,7 +5,28 @@ import { CAT_HOME } from "@/game/room";
  * zooms between spots, hops, spins after its tail and sits to stare at the cadet. When the light is
  * back on it pads home and curls up again. Pure state and steps, so it can be tested without a canvas.
  */
-export type CatPose = "loaf" | "walk" | "zoom" | "hop" | "sit" | "stare" | "spin";
+export type CatPose = "loaf" | "walk" | "zoom" | "hop" | "sit" | "stare" | "spin" | "gone";
+
+/** The ways out of the room a spooked cat can take, when they are open. */
+export type CatExit = "portal" | "hatch" | "vent";
+
+/** Where the cat dives out (artwork top-left), and where it comes back in from. */
+export const CAT_EXITS: Record<CatExit, { out: { x: number; y: number }; back: { x: number; y: number } }> = {
+  portal: { out: { x: 276, y: 129 }, back: { x: 276, y: 146 } },
+  hatch: { out: { x: 219, y: 190 }, back: { x: 219, y: 176 } },
+  vent: { out: { x: 85, y: 22 }, back: { x: 85, y: 64 } },
+};
+
+/** Seconds of zoomies after being petted in the dark. */
+export const FRENZY_S = 2.6;
+/** Seconds the cat stays out before slinking back in (it also comes back when the light goes on). */
+export const AWAY_S = 16;
+
+/** Picks the way out: one of the open exits at random, or none (it just goes wild in the room). */
+export function pickExit(open: readonly CatExit[], rand: () => number): CatExit | null {
+  if (open.length === 0) return null;
+  return open[Math.min(open.length - 1, Math.floor(rand() * open.length))] ?? null;
+}
 
 export type Cat = {
   /** Top-left of the cat's artwork, like CAT_HOME. */
@@ -21,6 +42,12 @@ export type Cat = {
   lift: number;
   /** Seconds it has been stuck against something. */
   stuck: number;
+  /** Seconds of zoomies left after a pet in the dark. */
+  frenzy: number;
+  /** Where it is bolting to (or came back in from). */
+  exit: CatExit | null;
+  /** Moves straight through things (diving out, or slinking back in). */
+  noclip: boolean;
 };
 
 export type CatWorld = {
@@ -33,7 +60,7 @@ export type CatWorld = {
 };
 
 export function newCat(): Cat {
-  return { x: CAT_HOME.x, y: CAT_HOME.y, face: -1, pose: "loaf", t: 0, dur: 0, target: null, lift: 0, stuck: 0 };
+  return { x: CAT_HOME.x, y: CAT_HOME.y, face: -1, pose: "loaf", t: 0, dur: 0, target: null, lift: 0, stuck: 0, frenzy: 0, exit: null, noclip: false };
 }
 
 export const WALK_SPEED = 26;
@@ -126,7 +153,7 @@ function moveToward(cat: Cat, speed: number, dt: number, world: CatWorld): boole
   const step = Math.min(dist, speed * dt);
   const nx = cat.x + (dx / dist) * step;
   const ny = cat.y + (dy / dist) * step;
-  if (world.fits(nx, ny)) {
+  if (cat.noclip || world.fits(nx, ny)) {
     cat.x = nx;
     cat.y = ny;
     cat.stuck = 0;
@@ -143,9 +170,90 @@ function moveToward(cat: Cat, speed: number, dt: number, world: CatWorld): boole
   return false;
 }
 
+/**
+ * Petted in the dark: the cat goes wild, then bolts out through `exit` if there is one open. Without
+ * one it tears round the room and settles down again.
+ */
+export function spookCat(cat: Cat, exit: CatExit | null, calm: boolean) {
+  if (cat.pose === "gone" || cat.frenzy > 0 || cat.noclip) return;
+  cat.exit = exit;
+  cat.frenzy = calm ? 0.01 : FRENZY_S;
+  cat.target = null;
+  cat.stuck = 0;
+  begin(cat, "spin", 0.4);
+}
+
+/** Back in from wherever it went: it appears at the exit and walks clear of it. */
+function comeBack(cat: Cat) {
+  const exit = cat.exit ? CAT_EXITS[cat.exit] : null;
+  if (exit) {
+    cat.x = exit.out.x;
+    cat.y = exit.out.y;
+    cat.target = { ...exit.back };
+    cat.face = exit.back.x < cat.x ? -1 : 1;
+  }
+  cat.noclip = true;
+  cat.exit = null;
+  begin(cat, "walk", 8);
+}
+
 /** Advances the cat by dt seconds. `night` is the light being off. */
 export function stepCat(cat: Cat, dt: number, night: boolean, world: CatWorld) {
   cat.t += dt;
+  if (cat.pose === "gone") {
+    // Out of the room. It slinks back in after a while, or as soon as the light goes on.
+    if (!night || cat.t >= AWAY_S) comeBack(cat);
+    return;
+  }
+  if (cat.noclip && cat.target) {
+    // Diving out, or walking in clear of the exit: straight there, through whatever is in the way.
+    const arrived = moveToward(cat, cat.exit && !world.calm ? ZOOM_SPEED * 1.15 : WALK_SPEED * 1.4, dt, world);
+    if (cat.exit && !world.calm && arrived === false) cat.lift = Math.floor(cat.t * 10) % 2 ? 2 : 0;
+    if (arrived) {
+      cat.target = null;
+      cat.noclip = false;
+      cat.lift = 0;
+      if (cat.exit) {
+        begin(cat, "gone", AWAY_S);
+        return;
+      }
+      begin(cat, "sit", 1);
+    }
+    return;
+  }
+  if (cat.frenzy > 0) {
+    cat.frenzy -= dt;
+    if (cat.frenzy <= 0) {
+      cat.frenzy = 0;
+      if (cat.exit) {
+        // Bolts for the open way out.
+        cat.target = { ...CAT_EXITS[cat.exit].out };
+        cat.face = cat.target.x < cat.x ? -1 : 1;
+        cat.noclip = true;
+        begin(cat, "zoom", 10);
+        return;
+      }
+      begin(cat, "sit", 1.4);
+      return;
+    }
+    // Zoomies: short dashes, hops and spins, quickly one after another.
+    const done = cat.pose === "zoom" ? moveToward(cat, ZOOM_SPEED * 1.25, dt, world) || cat.stuck > 0.25 : cat.t >= cat.dur;
+    if (cat.pose === "hop") cat.lift = Math.round(Math.sin(((cat.t / 0.3) % 1) * Math.PI) * 6);
+    if (cat.pose === "spin") cat.face = Math.floor(cat.t / 0.08) % 2 ? 1 : -1;
+    if (done) {
+      cat.stuck = 0;
+      const roll = world.rand();
+      const spot = roll < 0.6 ? pickSpot(cat, world, 30) : null;
+      if (spot) {
+        cat.target = spot;
+        cat.face = spot.x < cat.x ? -1 : 1;
+        begin(cat, "zoom", 1.2);
+      } else {
+        begin(cat, roll < 0.8 ? "hop" : "spin", 0.3 + world.rand() * 0.3);
+      }
+    }
+    return;
+  }
   if (!night) {
     // Back to the rug, then the loaf.
     if (cat.pose === "loaf" && atHome(cat)) return;

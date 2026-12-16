@@ -1,6 +1,6 @@
 "use client";
 
-import { BEANBAG_STEP, canPlaceBeanbag } from "@/game/room";
+import { BEANBAG_STEP, beanbagFlush, canPlaceBeanbag } from "@/game/room";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -43,6 +43,9 @@ export function parseBeanbag(value: unknown): GameState["beanbag"] {
   if (!value || typeof value !== "object") return null;
   const { dx, dy } = value as { dx?: unknown; dy?: unknown };
   if (typeof dx !== "number" || typeof dy !== "number" || !Number.isFinite(dx) || !Number.isFinite(dy)) return null;
+  // A beanbag shoved flush against a wall sits off the grid; keep it there. Anything else is snapped on.
+  const exact = { dx: Math.round(dx), dy: Math.round(dy) };
+  if (beanbagFlush(exact)) return exact;
   const snap = (n: number) => Math.round(n / BEANBAG_STEP) * BEANBAG_STEP;
   const offset = { dx: snap(dx), dy: snap(dy) };
   return canPlaceBeanbag(offset, true) ? offset : null;

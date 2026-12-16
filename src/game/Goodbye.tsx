@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { sound } from "@/game/sound";
 import {
   fallAt,
   fallOf,
@@ -119,6 +120,8 @@ export function Goodbye({ still, onDone }: { still: boolean; onDone: () => void 
       const typeAt = typeStartMs(height);
       const begin = performance.now() + GLITCH_LEAD_MS;
       let last = 0;
+      let fell = 0;
+      sound.play("glitch");
       const loop = () => {
         const t = performance.now() - begin;
         ctx.clearRect(0, 0, width, height);
@@ -134,10 +137,17 @@ export function Goodbye({ still, onDone }: { still: boolean; onDone: () => void 
             ctx.fillStyle = glyph.color;
             ctx.fillText(glyph.ch, at.x, at.y);
           });
+          // A whistle as each group lets go: the gray letters, then the green ones.
+          const groups = t >= GREEN_FALL_AT_MS ? 2 : 1;
+          if (groups > fell) {
+            fell = groups;
+            sound.play("fall", { pitch: groups === 2 ? 1.25 : 1 });
+          }
           const count = typedCount(t, typeAt);
           if (count !== last) {
             last = count;
             setTyped(count);
+            sound.play("type");
           }
         }
         if (last < MESSAGE_LENGTH) frame = requestAnimationFrame(loop);

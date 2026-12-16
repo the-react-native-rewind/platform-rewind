@@ -135,7 +135,7 @@ describe("the lamp, the vent and the way out", () => {
   });
 
   it("has a gap between the tape deck and the lamp wide enough for the beanbag", () => {
-    const deck = maps.room.solids.find((solid) => solid.x === 6 && solid.y === 60)!;
+    const deck = maps.room.solids.find((solid) => solid.x === 6 && solid.y === 62)!;
     expect(LAMP_BASE.x - (deck.x + deck.w)).toBeGreaterThanOrEqual(BEANBAG_SOLID.w);
   });
 
