@@ -2763,6 +2763,12 @@ kbd {
   gap: 4px;
 }
 
+.invaders-ships b {
+  margin-right: 2px;
+  color: #ffd7bf;
+  font-weight: 700;
+}
+
 .invaders-ships i,
 .invaders-plates i,
 .invaders-pulses i {

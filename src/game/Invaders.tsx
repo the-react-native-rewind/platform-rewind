@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   FIELD_H,
   FIELD_W,
+  PLAYER_Y,
   POWER_BLURB,
   POWER_LABEL,
   alienBox,
@@ -78,8 +79,14 @@ function paint(ctx: CanvasRenderingContext2D, state: InvaderState) {
     ctx.fillStyle = "#3b455b";
     ctx.fillRect(box.x, box.y + box.h, box.w, 2);
     ctx.fillStyle = "#5dff8a";
-    const span = Math.max(1, Math.round((box.w * state.mothership.hp) / (4 + Math.floor(state.wave / 2))));
+    const span = Math.max(1, Math.round((box.w * state.mothership.hp) / Math.max(1, state.mothership.maxHp)));
     ctx.fillRect(box.x, box.y + box.h, Math.min(box.w, span), 2);
+    if (state.mothership.boss) {
+      ctx.fillStyle = "#ffd27a";
+      ctx.fillRect(box.x + 8, box.y + 8, box.w - 16, 3);
+      ctx.fillStyle = "#ff4f4f";
+      for (let gun = 0; gun < 5; gun++) ctx.fillRect(box.x + 8 + gun * 12, box.y + box.h - 2, 3, 3);
+    }
   }
 
   for (const alien of state.aliens) {
@@ -113,8 +120,15 @@ function paint(ctx: CanvasRenderingContext2D, state: InvaderState) {
   }
 
   for (const shot of state.shots) {
-    ctx.fillStyle = shot.kind === "player" ? "#5dff8a" : "#ff4f4f";
-    ctx.fillRect(Math.round(shot.x), Math.round(shot.y), 2, 4);
+    if (shot.beam) {
+      ctx.fillStyle = "#7ee0ff";
+      ctx.fillRect(Math.round(shot.x), 0, 2, PLAYER_Y);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(Math.round(shot.x), 0, 1, PLAYER_Y);
+      continue;
+    }
+    ctx.fillStyle = shot.homing ? "#d8c6ff" : shot.kind === "player" ? "#5dff8a" : "#ff4f4f";
+    ctx.fillRect(Math.round(shot.x), Math.round(shot.y), shot.homing ? 3 : 2, 4);
   }
 
   const ship = playerBox(state);
@@ -216,8 +230,9 @@ export function Invaders({ onClose }: { onClose: () => void }) {
       } else if (key === "arrowright" || key === "d") {
         inputRef.current.right = true;
         event.preventDefault();
-      } else if (key === "e") {
-        if (onCabinetButton || pulseHeld.current) return;
+      } else if (key === "e" && event.code !== "Enter" && event.code !== "NumpadEnter") {
+        // A held key that opened the cabinet arrives as repeats. Only a fresh E spends a charge.
+        if (event.repeat || onCabinetButton || pulseHeld.current) return;
         pulseHeld.current = true;
         inputRef.current.pulse = true;
         event.preventDefault();
@@ -225,6 +240,7 @@ export function Invaders({ onClose }: { onClose: () => void }) {
         const id = stateRef.current.offers[Number(key) - 1];
         if (!id) return;
         stateRef.current = choosePower(stateRef.current, id);
+        setHud(readHud(stateRef.current));
         event.preventDefault();
       }
     };
@@ -240,7 +256,7 @@ export function Invaders({ onClose }: { onClose: () => void }) {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, []);
+  }, [setHud]);
 
   const hold = (dir: "left" | "right", on: boolean) => {
     inputRef.current[dir] = on;
@@ -263,6 +279,7 @@ export function Invaders({ onClose }: { onClose: () => void }) {
         <span>Score {hud.score}</span>
         <span>Wave {hud.wave}</span>
         <span className="invaders-ships" aria-label={`${hud.lives} ships`}>
+          <b>{hud.lives}</b>
           {Array.from({ length: Math.max(hud.lives, 1) }, (_, index) => (
             <i key={index} className={index < hud.lives ? undefined : "is-empty"} />
           ))}
@@ -300,7 +317,18 @@ export function Invaders({ onClose }: { onClose: () => void }) {
         <button type="button" aria-label="Move left" onPointerDown={() => hold("left", true)} onPointerUp={() => hold("left", false)} onPointerCancel={() => hold("left", false)} onPointerLeave={() => hold("left", false)}>
           Left
         </button>
-        <button type="button" aria-label="Pulse" onPointerDown={() => (inputRef.current.pulse = true)}>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Pulse"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            inputRef.current.pulse = true;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") event.preventDefault();
+          }}
+        >
           Pulse
         </button>
         <button type="button" aria-label="Move right" onPointerDown={() => hold("right", true)} onPointerUp={() => hold("right", false)} onPointerCancel={() => hold("right", false)} onPointerLeave={() => hold("right", false)}>
