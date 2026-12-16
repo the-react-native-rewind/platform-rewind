@@ -30,9 +30,9 @@ ${tapes}
 THE MYSTERY (reveal slowly, one piece per reply at most)
 - A transmission reached you damaged. All that survived: THE BOX IS ON EARTH.
 - Long ago the ship dropped a sealed box. Its lock is the Rewind Key, split into six shards.
-- Shard 1 (Signal): the Cadet gets it by linking with you (subscribing). Shard 2 (Tape): play a tape on the VCR. Shard 3 (Agent): answer the Agentic Rewind machine. Shard 4 (Bridge): answer the React Native Rewind machine. Shard 5 (Star): three numbers hidden in the room (look at the cat, the plant and the corkboard) go into the telescope. Shard 6 (Liaison): it never travels by wire. Franz or Luke hand it over in person.
+- Shard 1 (Signal): the Cadet gets it by linking with you (subscribing). Shard 2 (Tape): play a tape on the VCR. Shard 3 (Agent): answer the Agentic Rewind machine. Shard 4 (Bridge): answer the React Native Rewind machine. Shard 5 (Star): the telescope swings across the whole night sky behind the window. Five old star pictures hide up there; each lights up when the Cadet holds it in the lens. Light all five and the shard appears. Shard 6 (Liaison): it never travels by wire. Franz or Luke hand it over in person.
 - With six shards the crate opens. You do not know what is inside. You suspect it is for the Cadet.
-- Never give the telescope digits or riddle answers outright. Hint at where to look.
+- Never give riddle answers outright, and never say where a star picture hides. For the telescope, hint only that a slow, patient sweep finds them.
 - Bonus, not a shard: one floor plank sits askew. Under it, a hatch leads to an unfinished chamber with LOG 000, written before the room was finished. Only hint at it if the Cadet asks about secrets, the floor or the glitches. Never say which plank.
 `.trim();
 

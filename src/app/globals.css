@@ -971,8 +971,7 @@ kbd {
   gap: 4px;
 }
 
-.mini-signup input,
-.dial output {
+.mini-signup input {
   padding: 4px 8px;
   background: rgba(0, 0, 0, 0.35);
   border: 2px solid var(--panel-edge);
@@ -985,38 +984,76 @@ kbd {
 
 /* Telescope */
 
-.dials {
+.panel-scope {
+  --panel-bg: #0b1026;
+  --panel-ink: var(--cream);
+  --panel-edge: #3f508c;
+  --panel-accent: #9fe8ff;
+}
+
+.scope-view {
+  display: block;
+  width: 100%;
+  /* Short windows: shrink the sky so the status line, chips and count stay above the fold. */
+  max-width: clamp(300px, (100dvh - 360px) * 1.5, 880px);
+  margin-inline: auto;
+  aspect-ratio: 3 / 2;
+  image-rendering: pixelated;
+  background: #02030a;
+  border: 3px solid var(--panel-edge);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.scope-view.is-dragging {
+  cursor: grabbing;
+}
+
+.scope-status {
+  margin: 12px 0 0;
+  min-height: 1.3em;
+  font-family: var(--pixel);
+  font-size: 14px;
+  color: var(--panel-accent);
+}
+
+.scope-list {
   display: flex;
-  gap: 18px;
-  margin: 6px 0 16px;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.dial {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-}
-
-.dial button {
-  width: 44px;
-  height: 36px;
-  background: #c9973c;
-  color: var(--ink);
-  border: 0;
-  font-size: 24px;
-  line-height: 1;
-}
-
-.dial output {
-  width: 56px;
-  text-align: center;
-  font-size: 40px;
-  line-height: 1;
-}
-
-.dial span {
+.scope-list li {
+  padding: 3px 9px 1px;
+  border: 2px solid #2c3a66;
   font-family: var(--pixel);
   font-size: 12px;
+  color: #8b93a8;
+}
+
+.scope-list li.is-lit {
+  border-color: var(--panel-accent);
+  color: var(--panel-accent);
+}
+
+.scope-foot {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 12px 0 0;
+  font-family: var(--pixel);
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.scope-count {
+  color: var(--panel-accent);
 }
 
 /* Crate */

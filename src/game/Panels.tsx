@@ -11,11 +11,11 @@ export const SHARDS = [
   { n: 2, name: "Tape", where: "Play a tape on the VCR." },
   { n: 3, name: "Agent", where: "Answer The Agentic Rewind machine." },
   { n: 4, name: "Bridge", where: "Answer The React Native Rewind machine." },
-  { n: 5, name: "Star", where: "Find the coordinates and use the telescope." },
+  { n: 5, name: "Star", where: "Light every star picture through the telescope." },
   { n: 6, name: "Liaison", where: "Never sent by wire. Franz or Luke hand it over in person." },
 ] as const;
 
-function Frame({ title, tone, onClose, children, wide }: { title: string; tone: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Frame({ title, tone, onClose, children, wide }: { title: string; tone: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
     <div className="panel-backdrop" onClick={onClose}>
       <section
@@ -216,65 +216,7 @@ export function MachinePanel({ id, onClose, onShard }: { id: "tar" | "trnr"; onC
   );
 }
 
-// ---------------------------------------------------------------- telescope
-
-const DIALS = [
-  { key: "cat", label: "Collar" },
-  { key: "plant", label: "Pot" },
-  { key: "board", label: "Board" },
-] as const;
-
-export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onShard: (n: number) => void }) {
-  const game = useGame();
-  const [digits, setDigits] = useState([0, 0, 0]);
-  const [miss, setMiss] = useState(false);
-  const solved = game.shards.includes(5);
-
-  const turn = (i: number, by: number) => {
-    setMiss(false);
-    setDigits((current) => current.map((value, j) => (j === i ? (value + by + 10) % 10 : value)));
-  };
-
-  const focus = (event: FormEvent) => {
-    event.preventDefault();
-    if (digits.join("") === "724") {
-      addShard(5);
-      onShard(5);
-    } else {
-      setMiss(true);
-    }
-  };
-
-  return (
-    <Frame title="The telescope" tone="room" onClose={onClose}>
-      {solved ? (
-        <p className="panel-text">The lens finds a spot just behind the Moon. Something up there blinks green, three times. Shard 5 is yours.</p>
-      ) : (
-        <form onSubmit={focus}>
-          <p className="panel-text">Three brass dials. Someone scratched a word under each one.</p>
-          <div className="dials">
-            {DIALS.map((dial, i) => (
-              <div key={dial.key} className="dial">
-                <button type="button" onClick={() => turn(i, 1)} aria-label={`${dial.label} up`}>
-                  +
-                </button>
-                <output aria-label={dial.label}>{digits[i]}</output>
-                <button type="button" onClick={() => turn(i, -1)} aria-label={`${dial.label} down`}>
-                  −
-                </button>
-                <span>{dial.label}</span>
-              </div>
-            ))}
-          </div>
-          <button type="submit" className="panel-action">
-            Focus
-          </button>
-          {miss && <p className="panel-error">Only stars. Those are not the coordinates.</p>}
-        </form>
-      )}
-    </Frame>
-  );
-}
+// The telescope lives in Telescope.tsx: a pannable night sky, not a panel of dials.
 
 // ---------------------------------------------------------------- the crate
 
