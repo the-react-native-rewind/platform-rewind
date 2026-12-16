@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
-import { ElevatorPad } from "@/game/ElevatorPad";
 import { Invaders } from "@/game/Invaders";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
@@ -17,7 +16,7 @@ import { TapeDeck } from "@/game/TapeDeck";
 import { Terminal } from "@/game/Terminal";
 
 type Phase = "boot" | "intro" | "zoom-in" | "terminal" | "board" | "zoom-out" | "room";
-type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "hole" | "window" | "partner-a" | "partner-b" | "log" | "seam" | "keypad" | "arcade";
+type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "hole" | "window" | "partner-a" | "partner-b" | "log" | "seam" | "arcade";
 
 const SOURCE_NAMES = { trnr: "The React Native Rewind", tar: "The Agentic Rewind" } as const;
 const TRAVEL_MS = 520;
@@ -47,8 +46,6 @@ export function Game() {
   const [toast, setToast] = useState<{ kind: "shard"; n: number } | { kind: "log" } | null>(null);
   const codeRef = useRef("");
   const rejectedRef = useRef(false);
-  const [floorCode, setFloorCode] = useState("");
-  const [padMessage, setPadMessage] = useState<string | null>(null);
   const [carToast, setCarToast] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const game = useGame();
@@ -102,8 +99,6 @@ export function Game() {
   const resetPad = useCallback(() => {
     codeRef.current = "";
     rejectedRef.current = false;
-    setFloorCode("");
-    setPadMessage(null);
     setCarToast(null);
     const engine = engineRef.current;
     if (engine) engine.elevatorReadout = "";
@@ -118,8 +113,6 @@ export function Game() {
     if (key === "clear") {
       codeRef.current = "";
       rejectedRef.current = false;
-      setFloorCode("");
-      setPadMessage(null);
       show("");
       engine?.noteElevatorKey(key);
       return;
@@ -128,8 +121,6 @@ export function Game() {
       const next = rejectedRef.current ? "" : codeRef.current.slice(0, -1);
       rejectedRef.current = false;
       codeRef.current = next;
-      setFloorCode(next);
-      setPadMessage(null);
       show(next);
       return;
     }
@@ -140,7 +131,6 @@ export function Game() {
       const nowhere: null = destinationForCode(code);
       void nowhere;
       rejectedRef.current = true;
-      setPadMessage("The car stays put.");
       setCarToast("The car stays put.");
       window.setTimeout(() => setCarToast((current) => (current === "The car stays put." ? null : current)), 2800);
       show("STAY");
@@ -153,8 +143,6 @@ export function Game() {
     const next = (base + key).slice(0, MAX_FLOOR_DIGITS);
     rejectedRef.current = false;
     codeRef.current = next;
-    setFloorCode(next);
-    setPadMessage(null);
     show(next);
     engine?.noteElevatorKey(key);
   }, []);
@@ -239,8 +227,7 @@ export function Game() {
         return;
       }
       if (id === "keypad") {
-        engine?.setMode("frozen");
-        setPanel("keypad");
+        applyKey("call");
         return;
       }
       if (id === "arcade") {
@@ -251,7 +238,7 @@ export function Game() {
       engine?.setMode("frozen");
       setPanel(id);
     },
-    [openTerminal, openBoard, goTo],
+    [openTerminal, openBoard, goTo, applyKey],
   );
 
   const closePanel = useCallback(() => {
@@ -565,7 +552,6 @@ export function Game() {
       {phase === "terminal" && <Terminal key={note ?? "plain"} linked={linked} still={still} note={note} onLeave={leaveTerminal} onShard={showShard} />}
       {phase === "board" && <Corkboard onLeave={leaveBoard} onPlayTape={playFromBoard} />}
 
-      {panel === "keypad" && <ElevatorPad code={floorCode} message={padMessage} onKey={applyKey} onClose={closePanel} />}
       {panel === "arcade" && <Invaders onClose={closePanel} />}
       {panel === "vcr" && <TapeDeck onClose={closePanel} onShard={showShard} startWith={tape} />}
       {(panel === "tar" || panel === "trnr") && <MachinePanel id={panel} onClose={closePanel} onShard={showShard} />}

@@ -202,6 +202,18 @@ export function drawChamber(ctx: Ctx, t: number, near: string | null, read: bool
   px(ctx, cx + 31, cy + 20, near === "log" ? C.amber : C.g2);
   // A scratched 0 on the floor, where a seventh socket would go.
   drawText(ctx, "0", 60, 92, "#2a2f40");
+  // A small cabinet at the bottom of the ladder.
+  const ax = 48;
+  const ay = 68;
+  r(ctx, ax, ay, 22, 24, C.ink);
+  r(ctx, ax + 1, ay + 1, 20, 22, "#16324a");
+  r(ctx, ax + 1, ay + 1, 2, 22, "#0e2236");
+  r(ctx, ax + 3, ay + 3, 16, 6, near === "arcade" ? C.cyan : "#7eb6d4");
+  r(ctx, ax + 4, ay + 10, 14, 8, "#071422");
+  const hop = Math.floor(t * 2) % 2;
+  r(ctx, ax + 7 + hop, ay + 12, 6, 3, C.g1);
+  r(ctx, ax + 6, ay + 19, 3, 2, C.red);
+  r(ctx, ax + 13, ay + 19, 3, 2, C.amber);
 }
 
 // ---------------------------------------------------------------- the hole under the beanbag
@@ -312,65 +324,23 @@ export function drawPortalLeak(ctx: Ctx, bagX: number, bagY: number, t: number, 
   ctx.globalAlpha = 1;
 }
 
-// ---------------------------------------------------------------- the elevator, in the front doorway
+// ---------------------------------------------------------------- a small lift in the right wall
 
-/** Metal doors, parted, with a floor light. The cadet walks through the gap. */
+/** A narrow door set into the right wall. The cadet walks east through the gap. */
 export function drawElevatorBay(ctx: Ctx, t: number, near: boolean) {
-  const x = 156;
-  const y = 180;
-  const w = 64;
-  r(ctx, x, y, w, 16, C.metalDark);
-  r(ctx, x, y, w, 1, C.metalHi);
-  r(ctx, x, y + 15, w, 1, C.ink);
-  r(ctx, x + 22, y + 4, 20, 8, "#010803");
-  drawText(ctx, "0", x + 30, y + 5, near && Math.floor(t * 2) % 2 === 0 ? C.g1 : C.g3);
-  r(ctx, x, y + 16, 8, 28, C.metal);
-  r(ctx, x + w - 8, y + 16, 8, 28, C.metal);
-  r(ctx, x, y + 16, 1, 28, C.metalHi);
-  r(ctx, x + w - 1, y + 16, 1, 28, C.metalHi);
-  r(ctx, x + 8, y + 16, w - 16, 28, "#07090e");
-  r(ctx, x + 8, y + 36, w - 16, 8, "#141820");
-  // Doors parked open against the posts, leaving a wide gap to walk through.
-  r(ctx, x + 8, y + 16, 4, 26, C.metalLo);
-  r(ctx, x + w - 12, y + 16, 4, 26, C.metalLo);
-  r(ctx, x + 8, y + 16, 1, 26, C.metalHi);
-  r(ctx, x + w - 12, y + 16, 1, 26, "#1c2433");
+  const x = 362;
+  const y = 60;
+  r(ctx, x, y, 22, 30, C.metalDark);
+  r(ctx, x, y, 22, 1, C.metalHi);
+  r(ctx, x + 4, y + 2, 14, 6, "#010803");
+  drawText(ctx, "0", x + 9, y + 3, near && Math.floor(t * 2) % 2 === 0 ? C.g1 : C.g3);
+  r(ctx, x, y + 8, 22, 4, C.metal);
+  r(ctx, x, y + 22, 22, 8, C.metal);
+  r(ctx, x, y + 12, 16, 10, "#07090e");
+  r(ctx, x, y + 8, 1, 22, C.metalHi);
   const blink = near && Math.floor(t * 3) % 2 === 0;
-  r(ctx, x + w - 6, y + 22, 4, 4, C.ink);
-  r(ctx, x + w - 5, y + 23, 2, 2, blink ? C.amber : "#6b5418");
-}
-
-/** Three treads in the lower right. The arcade cabinet sits at the bottom of them. */
-export function drawStairs(ctx: Ctx) {
-  const steps = [
-    { x: 314, y: 150, w: 22 },
-    { x: 312, y: 158, w: 24 },
-    { x: 310, y: 166, w: 26 },
-  ];
-  for (const step of steps) {
-    r(ctx, step.x, step.y, step.w, 8, "#4a382c");
-    r(ctx, step.x, step.y, step.w, 1, "#6b5140");
-    r(ctx, step.x, step.y + 6, step.w, 2, "#2a1c14");
-    r(ctx, step.x, step.y + 2, 1, 5, "#24160f");
-    r(ctx, step.x + step.w - 1, step.y + 2, 1, 5, "#24160f");
-    r(ctx, step.x + 2, step.y + 3, step.w - 4, 1, C.metalLo);
-  }
-}
-
-/** A cabinet at the foot of the stairs. Its screen keeps a little invader marching. */
-export function drawArcade(ctx: Ctx, t: number, near: boolean) {
-  const x = 308;
-  const y = 168;
-  cabinet(ctx, x, y, "#16324a", "#0e2236", "#071422", near ? C.cyan : "#7eb6d4", "#041018", "ARCADE");
-  const hop = Math.floor(t * 2) % 2;
-  const sx = x + 8 + hop;
-  const sy = y + 17;
-  r(ctx, sx + 1, sy, 8, 2, C.g1);
-  r(ctx, sx, sy + 2, 10, 3, C.g2);
-  px(ctx, sx + 2, sy + 3, "#04140a");
-  px(ctx, sx + 7, sy + 3, "#04140a");
-  r(ctx, sx + 1, sy + 5, 2, 2, C.g1);
-  r(ctx, sx + 7, sy + 5, 2, 2, C.g1);
+  r(ctx, x + 16, y + 14, 4, 4, C.ink);
+  r(ctx, x + 17, y + 15, 2, 2, blink ? C.amber : "#6b5418");
 }
 
 // ---------------------------------------------------------------- inside the car

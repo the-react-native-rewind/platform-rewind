@@ -110,8 +110,7 @@ export const interactables: Interactable[] = [
   { id: "lamp", name: "Floor lamp", verb: "Flip the lamp switch", anchor: { x: 92, y: 84 }, promptAt: { x: 92, y: 18 }, radius: 18, bounds: { x: 82, y: 24, w: 20, h: 52 } },
   { id: "window", name: "The window", verb: "Look out of the window", anchor: { x: 292, y: 62 }, promptAt: { x: 321, y: 2 }, radius: 20, bounds: { x: 280, y: 6, w: 82, h: 32 } },
   { id: "hatch", name: "A tilted floor tile", verb: "Look at the tilted tile", anchor: { x: 230, y: 206 }, promptAt: { x: 230, y: 176 }, radius: 14, bounds: { x: 220, y: 190, w: 20, h: 12 } },
-  { id: "elevator", name: "The elevator", verb: "Enter the elevator", anchor: { x: 192, y: 198 }, promptAt: { x: 192, y: 164 }, radius: 22, bounds: { x: 156, y: 180, w: 64, h: 44 } },
-  { id: "arcade", name: "Arcade cabinet", verb: "Play the invaders", anchor: { x: 323, y: 208 }, promptAt: { x: 323, y: 140 }, radius: 16, bounds: { x: 304, y: 160, w: 38, h: 58 } },
+  { id: "elevator", name: "The elevator", verb: "Enter the elevator", anchor: { x: 346, y: 76 }, promptAt: { x: 330, y: 52 }, radius: 16, bounds: { x: 360, y: 60, w: 24, h: 32 } },
 ];
 
 /** Solid furniture, as boxes at floor level. The cadet's feet cannot enter them. */
@@ -127,12 +126,8 @@ export const solids: Rect[] = [
   { x: 86, y: 70, w: 12, h: 6 }, // lamp base
   BEANBAG_SOLID,
   { x: 48, y: 150, w: 82, h: 56 }, // partner stage and its two cabinets
-  { x: 156, y: 196, w: 8, h: 18 }, // elevator post, left
-  { x: 212, y: 196, w: 8, h: 18 }, // elevator post, right
-  { x: 314, y: 150, w: 22, h: 8 }, // stair, top tread
-  { x: 312, y: 158, w: 24, h: 8 },
-  { x: 310, y: 166, w: 26, h: 8 }, // stair, bottom tread
-  { x: 308, y: 186, w: 30, h: 16 }, // arcade cabinet
+  { x: 368, y: 60, w: 12, h: 6 }, // elevator post, above the door
+  { x: 368, y: 84, w: 12, h: 6 }, // elevator post, below the door
 ];
 
 export const WALK_BOUNDS: Rect = { x: 10, y: 54, w: 364, h: 160 };
@@ -168,11 +163,13 @@ export const chamberInteractables: Interactable[] = [
   { id: "ladder", name: "Ladder up to the room", verb: "Climb back up", anchor: { x: 80, y: 50 }, promptAt: { x: 80, y: 2 }, radius: 18, bounds: { x: 70, y: 0, w: 20, h: 44 } },
   { id: "log", name: "An old console", verb: "Read the console", anchor: { x: 128, y: 82 }, promptAt: { x: 132, y: 44 }, radius: 18, bounds: { x: 114, y: 48, w: 34, h: 30 } },
   { id: "seam", name: "The unfinished wall", verb: "Touch the unfinished wall", anchor: { x: 28, y: 82 }, promptAt: { x: 24, y: 44 }, radius: 18, bounds: { x: 4, y: 40, w: 30, h: 50 } },
+  { id: "arcade", name: "Arcade cabinet", verb: "Play the invaders", anchor: { x: 74, y: 96 }, promptAt: { x: 58, y: 58 }, radius: 16, bounds: { x: 46, y: 66, w: 24, h: 28 } },
 ];
 
 export const chamberSolids: Rect[] = [
   { x: 114, y: 64, w: 36, h: 14 }, // console
   { x: 70, y: 32, w: 20, h: 8 }, // ladder foot
+  { x: 48, y: 80, w: 20, h: 12 }, // arcade cabinet
 ];
 
 export const CHAMBER_WALK: Rect = { x: 10, y: 40, w: 140, h: 62 };
@@ -190,23 +187,20 @@ export const ELEVATOR_EXIT_NOTCH: Rect = { x: 70, y: 128, w: 36, h: 30 };
 export const ELEVATOR_EXIT_SILL: Rect = { x: 78, y: 146, w: 20, h: 12 };
 export const ELEVATOR_START = { x: 88, y: 116 };
 
-/**
- * The open doors in the front of the room. Feet may cross the south edge of the floor here.
- * The sill is the inner mat: standing on it rides the car.
- */
-export const ELEVATOR_NOTCH: Rect = { x: 166, y: 186, w: 44, h: 36 };
-export const ELEVATOR_SILL: Rect = { x: 172, y: 208, w: 36, h: 14 };
+/** A narrow door in the right wall. Feet may cross the east edge of the floor here. The sill rides the car. */
+export const ELEVATOR_NOTCH: Rect = { x: 354, y: 66, w: 34, h: 20 };
+export const ELEVATOR_SILL: Rect = { x: 366, y: 68, w: 16, h: 14 };
 /** Where the cadet stands after stepping back out, clear of the sill. */
-export const ELEVATOR_RETURN = { x: 192, y: 196 };
+export const ELEVATOR_RETURN = { x: 346, y: 76 };
 
-export const ELEVATOR_PAD: Rect = { x: 52, y: 30, w: 68, h: 72 };
-export const ELEVATOR_DISPLAY: Rect = { x: 60, y: 8, w: 52, h: 16 };
-export const ELEVATOR_KEY_SIZE = { w: 14, h: 12 };
+export const ELEVATOR_PAD: Rect = { x: 66, y: 36, w: 45, h: 50 };
+export const ELEVATOR_DISPLAY: Rect = { x: 68, y: 20, w: 41, h: 12 };
+export const ELEVATOR_KEY_SIZE = { w: 11, h: 9 };
 
 export type ElevatorKeyId = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "clear" | "call" | "backspace";
 
-const ELEVATOR_KEY_COLS = [60, 78, 96];
-const ELEVATOR_KEY_ROWS = [38, 54, 70, 86];
+const ELEVATOR_KEY_COLS = [70, 83, 96];
+const ELEVATOR_KEY_ROWS = [40, 51, 62, 73];
 const ELEVATOR_KEY_LABELS: ElevatorKeyId[][] = [
   ["1", "2", "3"],
   ["4", "5", "6"],

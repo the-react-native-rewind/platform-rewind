@@ -47,12 +47,30 @@ describe("invaders", () => {
     expect(hit.shots.some((shot) => shot.kind === "player")).toBe(false);
   });
 
-  it("clears the wave when the last invader is hit", () => {
+  it("rests when the last invader is hit, then starts a harder wave", () => {
     const start = createInvaders();
     const aliens = start.aliens.map((alien, index) => ({ ...alien, alive: index === 0 }));
     const box = alienBox(start, aliens[0]!);
     const hit = tickInvaders(at(start, { aliens, shots: [{ x: box.x + 2, y: box.y + 1, vy: -1, kind: "player" }] }), 0.01, still, rng);
-    expect(hit.status).toBe("won");
+    expect(hit.status).toBe("rest");
+    expect(hit.wave).toBe(1);
+    const next = tickInvaders(hit, 2, still, rng);
+    expect(next.status).toBe("play");
+    expect(next.wave).toBe(2);
+    expect(next.aliens.filter((alien) => alien.alive).length).toBeGreaterThan(18);
+    expect(next.marchEvery).toBeLessThan(start.marchEvery);
+    expect(next.fireEvery).toBeLessThan(start.fireEvery);
+    expect(next.bonusEvery).toBeGreaterThan(0);
+  });
+
+  it("scores a bonus ship and removes it", () => {
+    const start = at(createInvaders(), {
+      bonus: { x: 40, y: 4, dir: 1, w: 16, h: 6 },
+      shots: [{ x: 46, y: 6, vy: -1, kind: "player" }],
+    });
+    const hit = tickInvaders(start, 0.01, still, rng);
+    expect(hit.score).toBe(100);
+    expect(hit.bonus).toBeNull();
   });
 
   it("turns the formation around at a wall instead of leaving the field", () => {
@@ -76,9 +94,9 @@ describe("invaders", () => {
     expect(next.status).toBe("lost");
   });
 
-  it("does not keep playing after the wave ends", () => {
-    const won = at(createInvaders(), { status: "won", score: 40 });
-    const next = tickInvaders(won, 1, { left: true, right: false, fire: true }, rng);
-    expect(next).toBe(won);
+  it("does not keep playing after the ship is lost", () => {
+    const lost = at(createInvaders(), { status: "lost", score: 40 });
+    const next = tickInvaders(lost, 1, { left: true, right: false, fire: true }, rng);
+    expect(next).toBe(lost);
   });
 });

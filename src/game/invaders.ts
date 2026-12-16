@@ -1,6 +1,6 @@
 /**
- * A small invaders game: a ship, a formation, shots. No canvas here, so the rules can be tested
- * without a browser. Drawing lives next to the panel.
+ * A full invaders game: waves, return fire, and a bonus ship. No canvas here, so the rules
+ * can be tested without a browser. Drawing lives in the fullscreen cabinet.
  */
 
 export const FIELD_W = 192;
@@ -14,24 +14,22 @@ const MARGIN = 4;
 const ALIEN_W = 10;
 const ALIEN_H = 8;
 const COLS = 6;
-const ROWS = 3;
 const PITCH_X = 16;
 const PITCH_Y = 12;
 const FORM_X = 18;
-const FORM_Y = 18;
-const STEP_X = 4;
 const DROP = 6;
-const MARCH_EVERY = 0.48;
 
 const SHOT_W = 2;
 const SHOT_H = 4;
 const SHOT_SPEED = 120;
-const ALIEN_SHOT_SPEED = 52;
 const FIRE_COOLDOWN = 0.32;
-const ALIEN_FIRE_EVERY = 1.35;
+const BONUS_W = 16;
+const BONUS_H = 6;
+const REST = 1.5;
 
 export type Shot = { x: number; y: number; vy: number; kind: "player" | "alien" };
 export type Alien = { col: number; row: number; alive: boolean };
+export type Bonus = { x: number; y: number; dir: 1 | -1; w: number; h: number };
 
 export type InvaderState = {
   playerX: number;
@@ -44,31 +42,89 @@ export type InvaderState = {
   score: number;
   lives: number;
   frame: number;
-  status: "play" | "won" | "lost";
+  wave: number;
+  rest: number;
+  bonus: Bonus | null;
+  bonusTimer: number;
+  marchEvery: number;
+  fireEvery: number;
+  alienShotSpeed: number;
+  stepX: number;
+  bonusEvery: number;
+  status: "play" | "rest" | "lost";
 };
 
 export type InvaderInput = { left: boolean; right: boolean; fire: boolean };
 
 export type Box = { x: number; y: number; w: number; h: number };
 
-export function createInvaders(): InvaderState {
+/** Later waves march faster, shoot sooner, and send the bonus ship more often. */
+function tune(wave: number) {
+  return {
+    rows: Math.min(5, 2 + wave),
+    formY: 16 + Math.min(8, (wave - 1) * 2),
+    marchEvery: Math.max(0.16, 0.48 - (wave - 1) * 0.06),
+    fireEvery: Math.max(0.4, 1.35 - (wave - 1) * 0.16),
+    alienShotSpeed: 52 + (wave - 1) * 10,
+    stepX: Math.min(8, 4 + (wave - 1)),
+    bonusEvery: wave < 2 ? 0 : Math.max(3.2, 8 - (wave - 2) * 0.7),
+  };
+}
+
+function beginWave(prev: InvaderState, wave: number): InvaderState {
+  const next = tune(wave);
   const aliens: Alien[] = [];
-  for (let row = 0; row < ROWS; row++) {
+  for (let row = 0; row < next.rows; row++) {
     for (let col = 0; col < COLS; col++) aliens.push({ col, row, alive: true });
   }
   return {
-    playerX: Math.round(FIELD_W / 2 - PLAYER_W / 2),
-    formation: { x: FORM_X, y: FORM_Y, dir: 1 },
+    ...prev,
+    wave,
+    rest: 0,
+    status: "play",
     aliens,
     shots: [],
+    formation: { x: FORM_X, y: next.formY, dir: 1 },
     march: 0,
-    alienFire: 0.6,
-    fireCooldown: 0,
-    score: 0,
-    lives: 3,
     frame: 0,
-    status: "play",
+    alienFire: 0.5,
+    fireCooldown: 0,
+    bonus: null,
+    bonusTimer: 0,
+    marchEvery: next.marchEvery,
+    fireEvery: next.fireEvery,
+    alienShotSpeed: next.alienShotSpeed,
+    stepX: next.stepX,
+    bonusEvery: next.bonusEvery,
   };
+}
+
+export function createInvaders(): InvaderState {
+  return beginWave(
+    {
+      playerX: Math.round(FIELD_W / 2 - PLAYER_W / 2),
+      formation: { x: FORM_X, y: 18, dir: 1 },
+      aliens: [],
+      shots: [],
+      march: 0,
+      alienFire: 0,
+      fireCooldown: 0,
+      score: 0,
+      lives: 3,
+      frame: 0,
+      wave: 1,
+      rest: 0,
+      bonus: null,
+      bonusTimer: 0,
+      marchEvery: 0.48,
+      fireEvery: 1.35,
+      alienShotSpeed: 52,
+      stepX: 4,
+      bonusEvery: 0,
+      status: "play",
+    },
+    1,
+  );
 }
 
 export function alienBox(state: InvaderState, alien: Alien): Box {
@@ -78,6 +134,10 @@ export function alienBox(state: InvaderState, alien: Alien): Box {
     w: ALIEN_W,
     h: ALIEN_H,
   };
+}
+
+export function bonusBox(bonus: Bonus): Box {
+  return { x: bonus.x, y: bonus.y, w: bonus.w, h: bonus.h };
 }
 
 export function playerBox(state: InvaderState): Box {
@@ -92,10 +152,19 @@ function alive(state: InvaderState): Alien[] {
   return state.aliens.filter((alien) => alien.alive);
 }
 
+function movePlayer(state: InvaderState, dt: number, input: InvaderInput) {
+  const minX = MARGIN;
+  const maxX = FIELD_W - MARGIN - PLAYER_W;
+  let dx = 0;
+  if (input.left) dx -= 1;
+  if (input.right) dx += 1;
+  state.playerX = Math.round(Math.min(maxX, Math.max(minX, state.playerX + dx * PLAYER_SPEED * dt)));
+}
+
 /** One step of the formation: sideways, or down and back when it meets a wall. */
 function march(state: InvaderState): InvaderState {
   const dir = state.formation.dir;
-  const nextX = state.formation.x + dir * STEP_X;
+  const nextX = state.formation.x + dir * state.stepX;
   const probe = { ...state, formation: { ...state.formation, x: nextX } };
   const wall = alive(probe).some((alien) => {
     const box = alienBox(probe, alien);
@@ -120,25 +189,32 @@ function lowestInColumn(state: InvaderState, col: number): Alien | null {
   return found;
 }
 
-/**
- * Advances the wave. `rng` picks which column fires; tests pass a fixed one.
- * A finished wave stays as it is.
- */
-export function tickInvaders(prev: InvaderState, dt: number, input: InvaderInput, rng: () => number = Math.random): InvaderState {
-  if (prev.status !== "play" || dt <= 0) return prev;
-  let state: InvaderState = {
+function copyState(prev: InvaderState): InvaderState {
+  return {
     ...prev,
     aliens: prev.aliens.map((alien) => ({ ...alien })),
     shots: prev.shots.map((shot) => ({ ...shot })),
     formation: { ...prev.formation },
+    bonus: prev.bonus ? { ...prev.bonus } : null,
   };
+}
 
-  const minX = MARGIN;
-  const maxX = FIELD_W - MARGIN - PLAYER_W;
-  let dx = 0;
-  if (input.left) dx -= 1;
-  if (input.right) dx += 1;
-  state.playerX = Math.round(Math.min(maxX, Math.max(minX, state.playerX + dx * PLAYER_SPEED * dt)));
+/**
+ * Advances the cabinet. `rng` picks which column fires; tests pass a fixed one.
+ * Clearing a wave rests, then starts a harder one. A lost ship stays lost.
+ */
+export function tickInvaders(prev: InvaderState, dt: number, input: InvaderInput, rng: () => number = Math.random): InvaderState {
+  if (prev.status === "lost" || dt <= 0) return prev;
+  if (prev.status === "rest") {
+    const state = copyState(prev);
+    movePlayer(state, dt, input);
+    state.rest -= dt;
+    if (state.rest <= 0) return beginWave(state, state.wave + 1);
+    return state;
+  }
+
+  let state = copyState(prev);
+  movePlayer(state, dt, input);
 
   state.fireCooldown = Math.max(0, state.fireCooldown - dt);
   const playerShot = state.shots.some((shot) => shot.kind === "player");
@@ -150,14 +226,27 @@ export function tickInvaders(prev: InvaderState, dt: number, input: InvaderInput
 
   state.march += dt;
   let steps = 0;
-  while (state.march >= MARCH_EVERY && steps < 4) {
-    state.march -= MARCH_EVERY;
+  while (state.march >= state.marchEvery && steps < 4) {
+    state.march -= state.marchEvery;
     state = march(state);
     steps += 1;
   }
 
+  if (state.bonusEvery > 0 && !state.bonus) {
+    state.bonusTimer += dt;
+    if (state.bonusTimer >= state.bonusEvery) {
+      state.bonusTimer = 0;
+      state.bonus = { x: -BONUS_W, y: 4, dir: 1, w: BONUS_W, h: BONUS_H };
+    }
+  }
+  if (state.bonus) {
+    const speed = 32 + state.wave * 6;
+    state.bonus = { ...state.bonus, x: state.bonus.x + state.bonus.dir * speed * dt };
+    if (state.bonus.x > FIELD_W + 2) state.bonus = null;
+  }
+
   state.alienFire += dt;
-  if (state.alienFire >= ALIEN_FIRE_EVERY) {
+  if (state.alienFire >= state.fireEvery) {
     state.alienFire = 0;
     const columns = [...new Set(alive(state).map((alien) => alien.col))];
     if (columns.length) {
@@ -165,7 +254,7 @@ export function tickInvaders(prev: InvaderState, dt: number, input: InvaderInput
       const shooter = lowestInColumn(state, col);
       if (shooter) {
         const box = alienBox(state, shooter);
-        state.shots.push({ x: box.x + Math.floor(box.w / 2), y: box.y + box.h, vy: ALIEN_SHOT_SPEED, kind: "alien" });
+        state.shots.push({ x: box.x + Math.floor(box.w / 2), y: box.y + box.h, vy: state.alienShotSpeed, kind: "alien" });
       }
     }
   }
@@ -178,6 +267,12 @@ export function tickInvaders(prev: InvaderState, dt: number, input: InvaderInput
   for (const shot of state.shots) {
     if (shot.kind !== "player" || spent.has(shot)) continue;
     const shotBox = { x: shot.x, y: shot.y, w: SHOT_W, h: SHOT_H };
+    if (state.bonus && hits(shotBox, bonusBox(state.bonus))) {
+      state.score += 100;
+      state.bonus = null;
+      spent.add(shot);
+      continue;
+    }
     for (const alien of state.aliens) {
       if (!alien.alive) continue;
       if (!hits(shotBox, alienBox(state, alien))) continue;
@@ -197,7 +292,10 @@ export function tickInvaders(prev: InvaderState, dt: number, input: InvaderInput
   state.shots = state.shots.filter((shot) => !spent.has(shot));
 
   const landed = alive(state).some((alien) => alienBox(state, alien).y + ALIEN_H >= PLAYER_Y);
-  if (alive(state).length === 0) state.status = "won";
-  else if (state.lives <= 0 || landed) state.status = "lost";
+  if (state.lives <= 0 || landed) state.status = "lost";
+  else if (alive(state).length === 0) {
+    state.status = "rest";
+    state.rest = REST;
+  }
   return state;
 }

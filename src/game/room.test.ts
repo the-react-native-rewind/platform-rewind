@@ -37,13 +37,12 @@ it("lands inside the elevator, and back outside it, on open floor", () => {
   expect(overlaps(feetBox(ELEVATOR_RETURN.x, ELEVATOR_RETURN.y), ELEVATOR_SILL)).toBe(false);
 });
 
-it("lets the cadet step through the elevator doors and not through the skirting", () => {
-  expect(feetAllowed(maps.room, 192, 214)).toBe(true);
-  expect(overlaps(feetBox(192, 214), ELEVATOR_SILL)).toBe(true);
-  // Off center still fits: the opening is wider than the cadet.
-  expect(feetAllowed(maps.room, 180, 210)).toBe(true);
-  expect(overlaps(feetBox(180, 210), ELEVATOR_SILL)).toBe(true);
-  expect(feetAllowed(maps.room, 200, 210)).toBe(true);
+it("lets the cadet step through the right-hand elevator and not through the wall beside it", () => {
+  expect(feetAllowed(maps.room, 372, 74)).toBe(true);
+  expect(overlaps(feetBox(372, 74), ELEVATOR_SILL)).toBe(true);
+  expect(feetAllowed(maps.room, 368, 78)).toBe(true);
+  expect(overlaps(feetBox(368, 78), ELEVATOR_SILL)).toBe(true);
+  expect(feetAllowed(maps.room, 372, 110)).toBe(false);
   expect(feetAllowed(maps.room, 40, 216)).toBe(false);
   expect(feetAllowed(maps.elevator, 88, 150)).toBe(true);
   expect(overlaps(feetBox(88, 150), ELEVATOR_EXIT_SILL)).toBe(true);

@@ -19,7 +19,7 @@ import {
   drawWindow,
   type Facing,
 } from "@/game/art";
-import { drawArcade, drawChamber, drawElevator, drawElevatorBay, drawHatch, drawHole, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage, drawStairs } from "@/game/art-extra";
+import { drawChamber, drawElevator, drawElevatorBay, drawHatch, drawHole, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
 import {
   BEANBAG_HOME,
   BEANBAG_PUSH,
@@ -229,7 +229,7 @@ export class Engine {
       this.elevatorReadout = "";
       this.elevatorFlash = null;
     } else if (from === "elevator") {
-      this.player = { x: ELEVATOR_RETURN.x, y: ELEVATOR_RETURN.y, facing: "up", ...still };
+      this.player = { x: ELEVATOR_RETURN.x, y: ELEVATOR_RETURN.y, facing: "left", ...still };
     } else {
       this.player = { x: HATCH.x + HATCH.w / 2, y: HATCH.y + HATCH.h + 14, facing: "down", ...still };
     }
@@ -804,9 +804,7 @@ export class Engine {
       { y: 196, draw: () => this.prop("trnr", t, () => drawTrnrMachine(g, t, near === "trnr")) },
       { y: 196, draw: () => this.prop("crate", t, () => drawCrate(g, t, this.shards)) },
       { y: 208, draw: () => this.prop("plant", t, () => drawPlant(g, t)) },
-      { y: 166, draw: () => drawStairs(g) },
-      { y: 200, draw: () => drawArcade(g, t, near === "arcade") },
-      { y: 190, draw: () => drawElevatorBay(g, t, near === "elevator") },
+      { y: 88, draw: () => drawElevatorBay(g, t, near === "elevator") },
       { y: this.seat.state === "sat" ? bag.y + 21 : p.y, draw: () => this.drawPlayer(g) },
     ];
     sprites.sort((a, b) => a.y - b.y);
