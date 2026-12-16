@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { signup, talk } from "@/game/api";
+import { Goodbye } from "@/game/Goodbye";
 import { GlyphRain } from "@/game/GlyphRain";
 import { NEWSLETTER_OPTIONS } from "@/game/quickSignup";
 import { GLITCH_MS, GREEN_HOLD_MS, shownSegments, type Entrance } from "@/game/termHighlight";
@@ -51,7 +52,7 @@ export function Terminal({
     }
     return opening;
   });
-  const [stage, setStage] = useState<"signup" | "sending" | "chat">(linked ? "chat" : "signup");
+  const [stage, setStage] = useState<"signup" | "sending" | "chat" | "bye">(linked ? "chat" : "signup");
   const [lists, setLists] = useState<string[]>(["react-native", "agentic"]);
   const [email, setEmail] = useState("");
   const [honeypot, setHoneypot] = useState("");
@@ -59,6 +60,15 @@ export function Terminal({
   const [busy, setBusy] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // The new-shard toast waits for the room, so it does not sit on top of the goodbye.
+  const shardPending = useRef(false);
+  const leave = useCallback(() => {
+    if (shardPending.current) {
+      shardPending.current = false;
+      onShard(1);
+    }
+    onLeave();
+  }, [onLeave, onShard]);
 
   const typing = entries.some((item) => item.shown < item.text.length && !item.live);
   // A first-visit entrance: the welcome types out all green, glitches for under a second, then settles
@@ -97,7 +107,7 @@ export function Terminal({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onLeave();
+        leave();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -105,7 +115,7 @@ export function Terminal({
       window.removeEventListener("keydown", onKey);
       abortRef.current?.abort();
     };
-  }, [onLeave]);
+  }, [leave]);
 
   const finishTyping = () => setEntries((current) => current.map((item) => ({ ...item, shown: item.text.length })));
 
@@ -134,19 +144,9 @@ export function Terminal({
       signedUp: true,
     }));
     addShard(1);
-    onShard(1);
-    push(
-      ...result.lines.map((line) => entry("status", line, still)),
-      entry("system", "LINE OPEN . . . SHARD 1 OF 6: SIGNAL", still),
-      entry(
-        "ship",
-        result.pending && !readGame().access
-          ? "Good. Confirm the email and the line opens fully. Until then we answer from the archive. Ask about the box, or press Escape to look around the room."
-          : "Good. Now we can talk, Cadet. Ask us about the box, the tapes or the two signals. Press Escape when you want to look around the room.",
-        still,
-      ),
-    );
-    setStage("chat");
+    shardPending.current = true;
+    // Nothing more loads here: the screen says goodbye, then the player is in the room.
+    setStage("bye");
   }
 
   async function onSend(event: FormEvent) {
@@ -182,10 +182,10 @@ export function Terminal({
     <div className="term" role="dialog" aria-modal="true" aria-label="Mothership terminal">
       <GlyphRain side="left" still={still} />
       <GlyphRain side="right" still={still} />
-      <div className={`term-crt${still ? "" : " term-flicker"}${stage === "chat" ? " is-chat" : ""}${fancy && stage !== "chat" ? ` is-entrance is-${entrance}` : ""}`}>
+      <div className={`term-crt${still ? "" : " term-flicker"}${stage === "chat" ? " is-chat" : ""}${fancy && stage !== "chat" ? ` is-entrance is-${entrance}` : ""}${stage === "bye" ? (still ? " is-bye-still" : " is-bye") : ""}`}>
         <header className="term-head">
           <p className="term-title">Mothership · the Archivist</p>
-          <button type="button" className="term-leave" onClick={onLeave}>
+          <button type="button" className="term-leave" onClick={leave}>
             {stage === "chat" ? "Leave screen" : "Look around first"} <kbd>Esc</kbd>
           </button>
         </header>
@@ -246,15 +246,17 @@ export function Terminal({
                 placeholder="your@email.com"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                disabled={stage === "sending"}
+                disabled={stage === "sending" || stage === "bye"}
               />
             </label>
-            <button className="term-send term-subscribe" type="submit" disabled={stage === "sending"} aria-busy={stage === "sending"}>
+            <button className="term-send term-subscribe" type="submit" disabled={stage === "sending" || stage === "bye"} aria-busy={stage === "sending"}>
               {stage === "sending" ? "Subscribing…" : "Subscribe"}
             </button>
             <p className="term-fine">Free. Each newsletter sends you a confirmation email first; you are only subscribed once you click its link. Unsubscribe any time.</p>
           </form>
         )}
+
+        {stage === "bye" && <Goodbye still={still} onDone={leave} />}
 
         {stage === "chat" && !typing && (
           <form className="term-form term-chat" onSubmit={onSend}>

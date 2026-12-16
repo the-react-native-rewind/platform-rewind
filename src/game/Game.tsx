@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
+import { skipsIntro } from "@/game/arrival";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
 import { CratePanel, DialogPanel, LogPanel, MachinePanel, SHARDS, PartnerPanel, TelescopePanel, VentExitPanel } from "@/game/Panels";
@@ -41,7 +42,7 @@ export function Game() {
   const [mapId, setMapId] = useState<MapId>("room");
   const [hatchOpen, setHatchOpen] = useState(false);
   const [travel, setTravel] = useState(false);
-  const [toast, setToast] = useState<{ kind: "shard"; n: number } | { kind: "log" } | null>(null);
+  const [toast, setToast] = useState<{ kind: "shard"; n: number } | { kind: "log" } | { kind: "link"; text: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const game = useGame();
   const still = useReducedMotion();
@@ -246,28 +247,12 @@ export function Game() {
       if (alive) engine.sprites = sprites;
     });
 
-    const link = takeFragmentParam(window.location, window.history, "rw");
-    if (link) {
-      void redeemLink(link).then((result) => {
-        if (!alive) return;
-        if (result.ok) {
-          updateGame((current) => ({
-            ...current,
-            access: result.access,
-            lists: Array.from(new Set([...current.lists, ...result.lists])),
-            source: result.source,
-          }));
-          addShard(1);
-          setNote(`SIGNAL RECOGNISED: ${SOURCE_NAMES[result.source].toUpperCase()}. SHARD 1 OF 6 RECEIVED.`);
-        } else {
-          setNote(`LINK REJECTED: ${result.error.toUpperCase()}`);
-        }
-      });
-    }
-
-    const frame = requestAnimationFrame(() => {
+    // Arriving from a newsletter (#rw=) or already subscribed: straight into the room, no signup screen.
+    const start = () => {
       if (!alive) return;
-      if (state.seenIntro) {
+      const current = readGame();
+      if (skipsIntro(current)) {
+        if (!current.seenIntro) updateGame((game) => ({ ...game, seenIntro: true }));
         engine.placeAtRig();
         engine.setMode("room");
         setPhase("room");
@@ -278,7 +263,34 @@ export function Game() {
         engine.beginIntro();
         setPhase("intro");
       }
-    });
+    };
+
+    let frame = 0;
+    const link = takeFragmentParam(window.location, window.history, "rw");
+    if (link) {
+      const redeemed = redeemLink(link).then((result) => {
+        if (!alive) return;
+        if (result.ok) {
+          updateGame((current) => ({
+            ...current,
+            access: result.access,
+            lists: Array.from(new Set([...current.lists, ...result.lists])),
+            source: result.source,
+          }));
+          addShard(1);
+          setToast({ kind: "link", text: `Welcome from ${SOURCE_NAMES[result.source]} · Shard 1 of 6` });
+          window.setTimeout(() => setToast((now) => (now?.kind === "link" ? null : now)), 3600);
+        } else {
+          setNote(`LINK REJECTED: ${result.error.toUpperCase()}`);
+        }
+      });
+      // Someone already past the intro does not wait for the link check; a first visit does, so a
+      // good link skips the signup screen and a bad one still lands on it.
+      if (skipsIntro(state)) frame = requestAnimationFrame(start);
+      else void redeemed.then(() => (frame = requestAnimationFrame(start)));
+    } else {
+      frame = requestAnimationFrame(start);
+    }
 
     return () => {
       alive = false;
@@ -469,7 +481,7 @@ export function Game() {
       {toast && (
         <p className="toast" role="status">
           <span className="shard-gem" aria-hidden="true" />{" "}
-          {toast.kind === "shard" ? `Shard ${toast.n} of 6 · ${shardName}` : "Bonus · LOG 000 kept"}
+          {toast.kind === "shard" ? `Shard ${toast.n} of 6 · ${shardName}` : toast.kind === "link" ? toast.text : "Bonus · LOG 000 kept"}
         </p>
       )}
     </main>

@@ -2876,3 +2876,81 @@ kbd {
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- goodbye after a terminal signup */
+/* The screen glitches for 400 ms, then the letters (drawn on a canvas) fall and gather into a message. */
+
+.term-crt.is-bye .term-head,
+.term-crt.is-bye .term-log,
+.term-crt.is-bye .term-form {
+  animation: term-glitch 900ms steps(1) both, term-bye-hide 1ms steps(1) 400ms forwards;
+}
+
+.term-crt.is-bye-still .term-head,
+.term-crt.is-bye-still .term-log,
+.term-crt.is-bye-still .term-form {
+  visibility: hidden;
+}
+
+@keyframes term-bye-hide {
+  to {
+    visibility: hidden;
+  }
+}
+
+.bye {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  cursor: pointer;
+}
+
+.bye-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.bye-skip {
+  position: absolute;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  padding: 10px 18px 8px;
+  background: transparent;
+  color: var(--g1);
+  border: 2px solid var(--g1);
+  font-family: var(--pixel);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bye-skip:hover,
+.bye-skip:focus-visible {
+  background: var(--g1);
+  color: var(--term-bg);
+  outline: none;
+}
+
+.bye-skip kbd {
+  margin-left: 8px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.7em;
+  opacity: 0.7;
+}
+
+@media (pointer: coarse) {
+  .bye-skip kbd {
+    display: none;
+  }
+}
