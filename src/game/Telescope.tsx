@@ -2,35 +2,31 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { drawText, textWidth } from "@/game/font";
-import { Frame } from "@/game/Panels";
 import { addConstellation, addShard, readGame, useGame, useReducedMotion } from "@/game/store";
 import {
-  backgroundStars,
   centreOf,
-  clampView,
+  clampY,
   CONSTELLATIONS,
-  DWELL_MS,
+  inView,
+  MAX_VIEW_W,
   MOON,
-  pictureAt,
-  SPOT_RADIUS,
+  parallaxLayers,
   spottedPictures,
   STAR_SHARD,
   START_VIEW,
-  VIEW,
-  type BackgroundStar,
+  VIEW_H,
+  wrapX,
+  WORLD,
+  type ParallaxLayer,
   type SkyPoint,
 } from "@/game/telescope";
 
 const SKY_BG = "#060a18";
-const STAR_DIM = "#4e5c7e";
-const STAR_BRIGHT = "#9aa8cc";
+const LAYER_DIM = ["#2c3550", "#3d4a6e", "#4e5c7e"] as const;
+const LAYER_BRIGHT = ["#4e5c7e", "#7483a6", "#9aa8cc"] as const;
 const PICT_STAR = "#cfe0ff";
 const PICT_LIT = "#9fe8ff";
 const LINE = "#2f7c8c";
-const FOCUS = "#ffd34d";
-const CROSS = "#3a4a6a";
-const RIM = "#26334e";
-const MASK = "#02030a";
 const MOON_FACE = "#8fae6b";
 const MOON_CRATER = "#6e8c4f";
 
@@ -62,144 +58,125 @@ function dottedLine(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: n
   }
 }
 
-/** The round lens: half-width of the opening per canvas row, computed once. */
-function lensRows(): number[] {
-  const r = 76;
-  const rows: number[] = [];
-  for (let y = 0; y < VIEW.h; y++) {
-    const dy = y + 0.5 - VIEW.h / 2;
-    rows.push(Math.abs(dy) >= r ? 0 : Math.floor(Math.sqrt(r * r - dy * dy)));
+function drawMoon(ctx: CanvasRenderingContext2D, now: number, mx: number, my: number, mothershipLit: boolean, still: boolean) {
+  ctx.fillStyle = MOON_FACE;
+  for (let y = -MOON.r; y <= MOON.r; y++) {
+    const half = Math.floor(Math.sqrt(MOON.r * MOON.r - y * y));
+    ctx.fillRect(mx - half, my + y, half * 2 + 1, 1);
   }
-  return rows;
+  ctx.fillStyle = MOON_CRATER;
+  ctx.fillRect(mx - 3, my - 2, 2, 2);
+  ctx.fillRect(mx + 2, my + 1, 2, 2);
+  ctx.fillRect(mx - 1, my + 4, 1, 1);
+  // Once the Mothership picture has lit, something at the Moon's rim blinks green back.
+  if (mothershipLit && (still || Math.floor(now / 700) % 5 === 0)) {
+    ctx.fillStyle = "#58f9a2";
+    ctx.fillRect(mx + MOON.r, my - 3, 1, 1);
+  }
 }
-
-type Dwell = { id: string; ms: number } | null;
 
 function drawSky(
   ctx: CanvasRenderingContext2D,
   now: number,
   view: SkyPoint,
-  stars: BackgroundStar[],
-  rows: number[],
-  spotted: string[],
-  dwell: Dwell,
+  w: number,
+  layers: ParallaxLayer[],
+  lit: string[],
   litAt: Map<string, number>,
   still: boolean,
 ) {
-  const ox = Math.round(view.x);
-  const oy = Math.round(view.y);
   ctx.fillStyle = SKY_BG;
-  ctx.fillRect(0, 0, VIEW.w, VIEW.h);
+  ctx.fillRect(0, 0, w, VIEW_H);
 
-  // Loose stars, with a slow shared twinkle.
-  for (const star of stars) {
-    const x = star.x - ox;
-    const y = star.y - oy;
-    if (x < 0 || y < 0 || x >= VIEW.w || y >= VIEW.h) continue;
-    const wink = still ? true : (Math.floor(now / 400) + star.phase) % 8 !== 0;
-    ctx.fillStyle = star.bright && wink ? STAR_BRIGHT : STAR_DIM;
-    ctx.fillRect(x, y, 1, 1);
-  }
-
-  // The green Moon.
-  const mx = MOON.x - ox;
-  const my = MOON.y - oy;
-  if (mx > -MOON.r - 2 && my > -MOON.r - 2 && mx < VIEW.w + MOON.r && my < VIEW.h + MOON.r) {
-    ctx.fillStyle = MOON_FACE;
-    for (let y = -MOON.r; y <= MOON.r; y++) {
-      const half = Math.floor(Math.sqrt(MOON.r * MOON.r - y * y));
-      ctx.fillRect(mx - half, my + y, half * 2 + 1, 1);
+  // The star sheets, far to near. Each wraps on its own period, so the cylinder has no seam.
+  layers.forEach((layer, index) => {
+    const ox = view.x * layer.factor;
+    const oy = view.y * layer.factor;
+    for (const star of layer.stars) {
+      const y = Math.round(star.y - oy);
+      if (y < 0 || y >= VIEW_H) continue;
+      const wink = still ? true : (Math.floor(now / 400) + star.phase) % 8 !== 0;
+      ctx.fillStyle = star.bright && wink ? LAYER_BRIGHT[index] ?? LAYER_BRIGHT[2] : LAYER_DIM[index] ?? LAYER_DIM[2];
+      for (let sx = ((star.x - ox) % layer.period + layer.period) % layer.period; sx < w; sx += layer.period) {
+        ctx.fillRect(Math.round(sx), y, 1, 1);
+      }
     }
-    ctx.fillStyle = MOON_CRATER;
-    ctx.fillRect(mx - 3, my - 2, 2, 2);
-    ctx.fillRect(mx + 2, my + 1, 2, 2);
-    ctx.fillRect(mx - 1, my + 4, 1, 1);
-    // Once the Mothership picture is lit, something at the Moon's rim blinks green back.
-    if (spotted.includes("mothership") && (still || Math.floor(now / 700) % 5 === 0)) {
-      ctx.fillStyle = "#58f9a2";
-      ctx.fillRect(mx + MOON.r, my - 3, 1, 1);
+  });
+
+  // The Moon rides the near layer. Draw its wrapped twin too, for the moment it straddles the seam.
+  const moonSx = wrapX(MOON.x - view.x);
+  const my = Math.round(MOON.y - view.y);
+  for (const mx of [moonSx, moonSx - WORLD.w]) {
+    if (mx > -MOON.r - 2 && mx < w + MOON.r + 2 && my > -MOON.r - 2 && my < VIEW_H + MOON.r + 2) {
+      drawMoon(ctx, now, Math.round(mx), my, lit.includes("mothership"), still);
     }
   }
 
-  // The pictures.
   for (const constellation of CONSTELLATIONS) {
-    const lit = spotted.includes(constellation.id);
-    const dwellMs = dwell?.id === constellation.id ? dwell.ms : 0;
+    const isLit = lit.includes(constellation.id);
     const litFor = litAt.has(constellation.id) ? now - (litAt.get(constellation.id) ?? 0) : Infinity;
-    const flashing = litFor < 600;
-
-    if (lit) {
-      const reveal = still ? 1 : Math.min(1, litFor / 500);
-      const shown = Math.ceil(constellation.lines.length * reveal);
-      for (const [a, b] of constellation.lines.slice(0, shown)) {
-        const from = constellation.stars[a];
-        const to = constellation.stars[b];
-        if (from && to) dottedLine(ctx, from.x - ox, from.y - oy, to.x - ox, to.y - oy, LINE);
-      }
-    }
-
-    const pulse = still ? false : (Math.floor(now / 500) + 1) % 3 === 0;
-    for (const star of constellation.stars) {
-      const x = star.x - ox;
-      const y = star.y - oy;
-      if (x < -2 || y < -2 || x >= VIEW.w + 2 || y >= VIEW.h + 2) continue;
-      const hot = lit || dwellMs > 0 || pulse;
-      ctx.fillStyle = flashing ? "#ffffff" : lit ? PICT_LIT : hot ? PICT_STAR : STAR_BRIGHT;
-      ctx.fillRect(x, y, 2, 2);
-      if (lit || dwellMs > 0) {
-        ctx.fillStyle = flashing ? "#ffffff" : lit ? LINE : FOCUS;
-        ctx.fillRect(x - 1, y, 1, 2);
-        ctx.fillRect(x + 2, y, 1, 2);
-        ctx.fillRect(x, y - 1, 2, 1);
-        ctx.fillRect(x, y + 2, 2, 1);
-      }
-    }
-
+    const flashing = litFor < 500;
     const centre = centreOf(constellation);
+    const centreSx = wrapX(centre.x - view.x);
 
-    // A focusing ring that tightens while the lens holds an unlit picture.
-    if (!lit && dwellMs > 0) {
-      const progress = still ? 1 : Math.min(1, dwellMs / DWELL_MS);
-      const radius = SPOT_RADIUS - 6 - progress * 18;
-      ctx.fillStyle = FOCUS;
-      for (let k = 0; k < 8; k++) {
-        const angle = (k / 8) * Math.PI * 2 + (still ? 0 : now / 900);
-        ctx.fillRect(Math.round(centre.x - ox + Math.cos(angle) * radius), Math.round(centre.y - oy + Math.sin(angle) * radius), 1, 1);
+    for (const candidate of [centreSx, centreSx - WORLD.w]) {
+      if (candidate < -90 || candidate > w + 90) continue;
+      const shiftX = candidate - (centre.x - view.x);
+      const ox = view.x - shiftX;
+      const oy = view.y;
+
+      if (isLit) {
+        const reveal = still ? 1 : Math.min(1, litFor / 600);
+        const shown = Math.ceil(constellation.lines.length * reveal);
+        for (const [a, b] of constellation.lines.slice(0, shown)) {
+          const from = constellation.stars[a];
+          const to = constellation.stars[b];
+          if (from && to) dottedLine(ctx, from.x - ox, from.y - oy, to.x - ox, to.y - oy, LINE);
+        }
       }
-    }
 
-    if (lit && !flashing) {
-      const label = constellation.name.toUpperCase();
-      const top = Math.min(...constellation.stars.map((star) => star.y));
-      const bottom = Math.max(...constellation.stars.map((star) => star.y));
-      const above = bottom - oy + 12 > VIEW.h - 10;
-      drawText(ctx, label, centre.x - ox - textWidth(label) / 2, above ? top - oy - 10 : bottom - oy + 7, PICT_LIT);
+      for (const star of constellation.stars) {
+        const x = Math.round(star.x - ox);
+        const y = Math.round(star.y - oy);
+        if (x < -2 || y < -2 || x >= w + 2 || y >= VIEW_H + 2) continue;
+        ctx.fillStyle = flashing ? "#ffffff" : isLit ? PICT_LIT : PICT_STAR;
+        ctx.fillRect(x, y, 2, 2);
+        if (isLit) {
+          ctx.fillStyle = flashing ? "#ffffff" : LINE;
+          ctx.fillRect(x - 1, y, 1, 2);
+          ctx.fillRect(x + 2, y, 1, 2);
+          ctx.fillRect(x, y - 1, 2, 1);
+          ctx.fillRect(x, y + 2, 2, 1);
+        }
+      }
+
+      if (isLit && !flashing) {
+        const label = constellation.name.toUpperCase();
+        const top = Math.min(...constellation.stars.map((star) => star.y));
+        const bottom = Math.max(...constellation.stars.map((star) => star.y));
+        const above = bottom - oy + 12 > VIEW_H - 6;
+        drawText(ctx, label, centre.x - ox - textWidth(label) / 2, above ? top - oy - 10 : bottom - oy + 7, PICT_LIT);
+      }
     }
   }
 
-  // The crosshair, under the mask so the rim trims it.
-  const cx = VIEW.w / 2;
-  const cy = VIEW.h / 2;
-  ctx.fillStyle = CROSS;
-  ctx.fillRect(cx - 8, cy, 4, 1);
-  ctx.fillRect(cx + 5, cy, 4, 1);
-  ctx.fillRect(cx, cy - 8, 1, 4);
-  ctx.fillRect(cx, cy + 5, 1, 4);
-
-  // The round lens mask.
-  ctx.fillStyle = MASK;
-  for (let y = 0; y < VIEW.h; y++) {
-    const half = rows[y] ?? 0;
-    if (half <= 0) {
-      ctx.fillRect(0, y, VIEW.w, 1);
-      continue;
+  // Now and then a shooting star crosses the near sky. Pure decoration.
+  if (!still) {
+    const cycle = Math.floor(now / 6500);
+    const t = (now % 6500) / 700;
+    if (cycle % 2 === 0 && t < 1) {
+      const sx = ((cycle * 193) % (WORLD.w - 80)) - view.x * 0.9;
+      const sy = (cycle * 71) % (WORLD.h / 2);
+      const x = Math.round(((sx % WORLD.w) + WORLD.w) % WORLD.w + t * 90);
+      const y = Math.round(sy - view.y * 0.9 + t * 28);
+      if (x > -8 && x < w + 8 && y > -8 && y < VIEW_H + 8) {
+        ctx.fillStyle = "#e8f2ff";
+        ctx.fillRect(x, y, 2, 1);
+        ctx.fillStyle = "#4e5c7e";
+        ctx.fillRect(x - 3, y - 1, 2, 1);
+        ctx.fillRect(x - 6, y - 2, 1, 1);
+      }
     }
-    ctx.fillRect(0, y, cx - half, 1);
-    ctx.fillRect(cx + half, y, VIEW.w - cx - half, 1);
-    ctx.fillStyle = RIM;
-    ctx.fillRect(cx - half, y, 1, 1);
-    ctx.fillRect(cx + half - 1, y, 1, 1);
-    ctx.fillStyle = MASK;
   }
 }
 
@@ -214,11 +191,10 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
   const still = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [lastLit, setLastLit] = useState<{ name: string; note: string } | null>(null);
+  /** The caption keeps its text while fading, so the words do not vanish mid-read. */
+  const [caption, setCaption] = useState<{ name: string; note: string; on: boolean } | null>(null);
 
   const spotted = spottedPictures(game.constellations);
-  const total = CONSTELLATIONS.length;
-  const done = spotted.length === total;
 
   const spottedRef = useRef(spotted);
   const stillRef = useRef(still);
@@ -230,12 +206,30 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
   });
 
   const view = useRef<SkyPoint>({ ...START_VIEW });
+  const vel = useRef<SkyPoint>({ x: 0, y: 0 });
   const pad = useRef<SkyPoint>({ x: 0, y: 0 });
-  const dwell = useRef<Dwell>(null);
   const litAt = useRef(new Map<string, number>());
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; at: number } | null>(null);
+  const draggingRef = useRef(false);
+  /** The Star shard was completed this visit; its toast waits until the cadet lowers the scope. */
+  const pendingToast = useRef(false);
 
-  // Arrow keys and WASD sweep the sky while the panel is open. Esc still closes it upstream.
+  // The quiet part of the shard: the toast appears back in the room, not over the sky.
+  useEffect(
+    () => () => {
+      if (pendingToast.current) onShardRef.current(STAR_SHARD);
+    },
+    [],
+  );
+
+  // A caption lingers a while, then fades and the sky goes quiet again.
+  useEffect(() => {
+    if (!caption?.on) return;
+    const timer = window.setTimeout(() => setCaption((current) => (current ? { ...current, on: false } : current)), 6000);
+    return () => window.clearTimeout(timer);
+  }, [caption]);
+
+  // Arrow keys and WASD look around while the view is open. Esc still closes it upstream.
   useEffect(() => {
     const held = new Set<string>();
     const recompute = () => {
@@ -269,56 +263,74 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
     };
   }, []);
 
-  // The draw loop.
+  // The draw loop and the low-res buffer that follows the screen's shape.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    canvas.width = VIEW.w;
-    canvas.height = VIEW.h;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const stars = backgroundStars();
-    const rows = lensRows();
+    const fit = () => {
+      const rect = canvas.getBoundingClientRect();
+      const aspect = rect.height > 0 ? rect.width / rect.height : 16 / 9;
+      canvas.width = Math.min(MAX_VIEW_W, Math.max(160, Math.round(VIEW_H * aspect)));
+      canvas.height = VIEW_H;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+
+    const layers = parallaxLayers();
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
       const dt = Math.min(now - last, 50);
       last = now;
+      const w = canvas.width;
+
       if (pad.current.x || pad.current.y) {
-        const speed = 0.09 * dt;
-        view.current = clampView(view.current.x + pad.current.x * speed, view.current.y + pad.current.y * speed);
+        const speed = 0.1 * dt;
+        view.current.x = wrapX(view.current.x + pad.current.x * speed);
+        view.current.y = clampY(view.current.y + pad.current.y * speed);
+        vel.current = { x: 0, y: 0 };
+      } else if (!draggingRef.current && !stillRef.current) {
+        // Glide out the last drag, then fall back to a slow sidereal drift.
+        const decay = Math.exp(-dt / 260);
+        vel.current = { x: vel.current.x * decay, y: vel.current.y * decay };
+        const idle = Math.abs(vel.current.x) < 0.002 && Math.abs(vel.current.y) < 0.002;
+        const dx = idle ? 0.0022 * dt : vel.current.x * dt;
+        const dy = idle ? 0 : vel.current.y * dt;
+        view.current.x = wrapX(view.current.x + dx);
+        view.current.y = clampY(view.current.y + dy);
       }
-      const cx = view.current.x + VIEW.w / 2;
-      const cy = view.current.y + VIEW.h / 2;
-      const target = pictureAt(cx, cy);
-      // litAt knows this session's catches at once; the saved list catches up a render later.
+
+      // Pictures light as the gaze drifts across them. No holding, no target.
       const lit = Array.from(new Set([...spottedRef.current, ...litAt.current.keys()]));
-      if (target && !lit.includes(target.id)) {
-        const ms = (dwell.current?.id === target.id ? dwell.current.ms : 0) + dt;
-        dwell.current = { id: target.id, ms };
-        if (ms >= (stillRef.current ? 0 : DWELL_MS)) {
-          dwell.current = null;
-          litAt.current.set(target.id, now);
-          lit.push(target.id);
-          addConstellation(target.id);
-          setLastLit({ name: target.name, note: target.note });
-          if (spottedPictures(lit).length === CONSTELLATIONS.length && !readGame().shards.includes(STAR_SHARD)) {
-            addShard(STAR_SHARD);
-            onShardRef.current(STAR_SHARD);
-          }
+      for (const constellation of CONSTELLATIONS) {
+        if (lit.includes(constellation.id)) continue;
+        if (!inView(constellation, view.current.x, view.current.y, w)) continue;
+        litAt.current.set(constellation.id, now);
+        lit.push(constellation.id);
+        addConstellation(constellation.id);
+        setCaption({ name: constellation.name, note: constellation.note, on: true });
+        if (spottedPictures(lit).length === CONSTELLATIONS.length && !readGame().shards.includes(STAR_SHARD)) {
+          addShard(STAR_SHARD);
+          pendingToast.current = true;
         }
-      } else {
-        dwell.current = null;
       }
-      drawSky(ctx, now, view.current, stars, rows, lit, dwell.current, litAt.current, stillRef.current);
+
+      drawSky(ctx, now, view.current, w, layers, lit, litAt.current, stillRef.current);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", fit);
+    };
   }, []);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp };
+    draggingRef.current = true;
+    vel.current = { x: 0, y: 0 };
     setDragging(true);
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -329,58 +341,45 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
 
   const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!drag.current || drag.current.id !== event.pointerId) return;
-    const scale = VIEW.w / event.currentTarget.getBoundingClientRect().width;
-    view.current = clampView(
-      view.current.x - (event.clientX - drag.current.x) * scale,
-      view.current.y - (event.clientY - drag.current.y) * scale,
-    );
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    const canvas = event.currentTarget;
+    const scale = canvas.width / canvas.getBoundingClientRect().width;
+    const dx = (event.clientX - drag.current.x) * scale;
+    const dy = (event.clientY - drag.current.y) * scale;
+    view.current.x = wrapX(view.current.x - dx);
+    view.current.y = clampY(view.current.y - dy);
+    const elapsed = Math.max(event.timeStamp - drag.current.at, 1);
+    vel.current = { x: -dx / elapsed, y: -dy / elapsed };
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp };
   };
 
   const endDrag = () => {
     drag.current = null;
+    draggingRef.current = false;
+    if (stillRef.current) vel.current = { x: 0, y: 0 };
     setDragging(false);
   };
 
   return (
-    <Frame title="The telescope" tone="scope" onClose={onClose} wide>
-      <p className="panel-text">
-        The brass tube swings loose on its mount. There is far more night up there than the window admits, and old star pictures hide
-        in it. Hold one in the lens until it lights.
-      </p>
+    <div className="scope-full" role="dialog" aria-modal="true" aria-label="The telescope">
       <canvas
         ref={canvasRef}
-        className={`scope-view${dragging ? " is-dragging" : ""}`}
-        aria-label="The night sky. Drag, or pan with the arrow keys, to search for star pictures."
+        className={`scope-sky${dragging ? " is-dragging" : ""}`}
+        aria-label="The night sky. Drag, or use the arrow keys, to look around."
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
       />
-      <p className="scope-status" role="status">
-        {done
-          ? "All five pictures are lit. Behind the Moon, something blinks green, three times."
-          : lastLit
-            ? `${lastLit.name} lights up. ${lastLit.note}`
-            : "The chart is quiet. Sweep slowly."}
+      <button type="button" className="scope-close" onClick={onClose} autoFocus>
+        Lower the scope <kbd>Esc</kbd>
+      </button>
+      <p className={`scope-caption${caption?.on ? " is-on" : ""}`} role="status">
+        {caption ? `${caption.name} — ${caption.note}` : ""}
       </p>
-      <ul className="scope-list" aria-label={`${spotted.length} of ${total} star pictures lit`}>
-        {CONSTELLATIONS.map((constellation) => {
-          const lit = spotted.includes(constellation.id);
-          return (
-            <li key={constellation.id} className={lit ? "is-lit" : ""}>
-              {lit ? constellation.name : "???"}
-            </li>
-          );
-        })}
-      </ul>
-      <p className="scope-foot">
-        <span className="scope-count">
-          {spotted.length} / {total} star pictures
-        </span>
-        <span>Drag the sky · arrows or WASD · hold to focus</span>
+      <p className="scope-hint" aria-hidden="true">
+        Drag to look around · arrows or WASD
       </p>
-    </Frame>
+    </div>
   );
 }

@@ -1,30 +1,35 @@
 import { describe, expect, it } from "vitest";
 import {
-  backgroundStars,
   centreOf,
-  clampView,
+  clampY,
   CONSTELLATIONS,
-  pictureAt,
-  SKY,
-  SPOT_RADIUS,
+  inView,
+  MAX_VIEW_W,
+  parallaxLayers,
   spottedPictures,
   START_VIEW,
-  VIEW,
+  VIEW_H,
+  VIEW_MARGIN,
+  wrapX,
+  WORLD,
 } from "./telescope";
 
-it("hides five distinct star pictures in the sky", () => {
+/** The widths the low-res view actually takes, from a narrow phone to the superwide cap. */
+const VIEW_WIDTHS = [160, 320, MAX_VIEW_W];
+
+it("hangs five distinct star pictures in the sky", () => {
   expect(CONSTELLATIONS).toHaveLength(5);
   expect(new Set(CONSTELLATIONS.map((c) => c.id)).size).toBe(5);
   expect(new Set(CONSTELLATIONS.map((c) => c.name)).size).toBe(5);
 });
 
 describe.each(CONSTELLATIONS)("$id", (constellation) => {
-  it("keeps every star on the chart", () => {
+  it("keeps every star on the cylinder", () => {
     for (const star of constellation.stars) {
-      expect(star.x).toBeGreaterThanOrEqual(2);
-      expect(star.x).toBeLessThanOrEqual(SKY.w - 2);
+      expect(star.x).toBeGreaterThanOrEqual(0);
+      expect(star.x).toBeLessThan(WORLD.w);
       expect(star.y).toBeGreaterThanOrEqual(2);
-      expect(star.y).toBeLessThanOrEqual(SKY.h - 2);
+      expect(star.y).toBeLessThanOrEqual(WORLD.h - 2);
     }
   });
 
@@ -36,39 +41,53 @@ describe.each(CONSTELLATIONS)("$id", (constellation) => {
     }
   });
 
-  it("can be centred in the lens", () => {
+  it.each(VIEW_WIDTHS)("lights when the gaze centres it (view %d px wide)", (viewW) => {
     const centre = centreOf(constellation);
-    expect(centre.x).toBeGreaterThanOrEqual(VIEW.w / 2);
-    expect(centre.x).toBeLessThanOrEqual(SKY.w - VIEW.w / 2);
-    expect(centre.y).toBeGreaterThanOrEqual(VIEW.h / 2);
-    expect(centre.y).toBeLessThanOrEqual(SKY.h - VIEW.h / 2);
+    const viewX = wrapX(centre.x - viewW / 2);
+    const viewY = clampY(centre.y - VIEW_H / 2);
+    expect(inView(constellation, viewX, viewY, viewW)).toBe(true);
   });
 
-  it("is what the lens finds at its centre", () => {
+  it("stays dark on the far side of the cylinder", () => {
     const centre = centreOf(constellation);
-    expect(pictureAt(centre.x, centre.y)?.id).toBe(constellation.id);
+    const viewW = 320;
+    const viewX = wrapX(centre.x + WORLD.w / 2 - viewW / 2);
+    expect(inView(constellation, viewX, clampY(centre.y - VIEW_H / 2), viewW)).toBe(false);
+  });
+
+  it("hangs where a clamped gaze can still reach it", () => {
+    const centre = centreOf(constellation);
+    expect(centre.y).toBeGreaterThanOrEqual(VIEW_H * VIEW_MARGIN);
+    expect(centre.y).toBeLessThanOrEqual(WORLD.h - VIEW_H * VIEW_MARGIN);
   });
 });
 
-it("spaces the pictures so the lens never hesitates between two", () => {
-  for (const a of CONSTELLATIONS) {
-    for (const b of CONSTELLATIONS) {
-      if (a.id === b.id) continue;
-      const ca = centreOf(a);
-      const cb = centreOf(b);
-      expect(Math.hypot(ca.x - cb.x, ca.y - cb.y)).toBeGreaterThan(SPOT_RADIUS * 2);
-    }
+it.each(VIEW_WIDTHS)("opens on empty sky at any width (view %d px wide)", (viewW) => {
+  for (const constellation of CONSTELLATIONS) {
+    expect(inView(constellation, START_VIEW.x, START_VIEW.y, viewW)).toBe(false);
   }
 });
 
-it("opens on empty sky, with no picture already in the lens", () => {
-  expect(pictureAt(START_VIEW.x + VIEW.w / 2, START_VIEW.y + VIEW.h / 2)).toBeNull();
+it("wraps x onto the cylinder", () => {
+  expect(wrapX(0)).toBe(0);
+  expect(wrapX(-10)).toBe(WORLD.w - 10);
+  expect(wrapX(WORLD.w + 25)).toBe(25);
+  expect(wrapX(WORLD.w * 3)).toBe(0);
 });
 
-it("keeps the lens on the chart", () => {
-  expect(clampView(-50, -50)).toEqual({ x: 0, y: 0 });
-  expect(clampView(9999, 9999)).toEqual({ x: SKY.w - VIEW.w, y: SKY.h - VIEW.h });
-  expect(clampView(120, 80)).toEqual({ x: 120, y: 80 });
+it("clamps y to the chart", () => {
+  expect(clampY(-40)).toBe(0);
+  expect(clampY(9999)).toBe(WORLD.h - VIEW_H);
+  expect(clampY(120)).toBe(120);
+});
+
+it("edge margins keep half-glimpsed pictures dark", () => {
+  const constellation = CONSTELLATIONS[0];
+  if (!constellation) throw new Error("no pictures");
+  const centre = centreOf(constellation);
+  const viewW = 320;
+  // Centre sits exactly on the view's left edge: outside the margin, so still dark.
+  expect(inView(constellation, wrapX(centre.x), clampY(centre.y - VIEW_H / 2), viewW)).toBe(false);
 });
 
 it("filters the save to real pictures and keeps chart order", () => {
@@ -76,13 +95,22 @@ it("filters the save to real pictures and keeps chart order", () => {
   expect(spottedPictures([])).toEqual([]);
 });
 
-it("draws the same background sky every night", () => {
-  const first = backgroundStars();
-  expect(backgroundStars()).toEqual(first);
-  for (const star of first) {
-    expect(star.x).toBeGreaterThanOrEqual(0);
-    expect(star.x).toBeLessThan(SKY.w);
-    expect(star.y).toBeGreaterThanOrEqual(0);
-    expect(star.y).toBeLessThan(SKY.h);
+it("lays the same three star sheets every night", () => {
+  const layers = parallaxLayers();
+  expect(layers).toHaveLength(3);
+  expect(parallaxLayers()).toEqual(layers);
+  // Ordered far to near, and each wraps on its own factor-scaled period.
+  const factors = layers.map((layer) => layer.factor);
+  expect(factors).toEqual([...factors].sort((a, b) => a - b));
+  expect(factors[factors.length - 1]).toBe(1);
+  for (const layer of layers) {
+    expect(layer.period).toBe(Math.round(WORLD.w * layer.factor));
+    for (const star of layer.stars) {
+      expect(star.x).toBeGreaterThanOrEqual(0);
+      expect(star.x).toBeLessThan(layer.period);
+      expect(star.y).toBeGreaterThanOrEqual(0);
+      // The sheet is tall enough for the deepest clamped gaze, scaled by its own factor.
+      expect(star.y).toBeLessThanOrEqual((WORLD.h - VIEW_H) * layer.factor + VIEW_H);
+    }
   }
 });

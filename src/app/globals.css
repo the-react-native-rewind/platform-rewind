@@ -982,78 +982,80 @@ kbd {
   justify-self: start;
 }
 
-/* Telescope */
+/* Telescope: a full-screen night sky, no panel chrome */
 
-.panel-scope {
-  --panel-bg: #0b1026;
-  --panel-ink: var(--cream);
-  --panel-edge: #3f508c;
-  --panel-accent: #9fe8ff;
+.scope-full {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #02030a;
+  animation: term-form-in 160ms steps(2);
 }
 
-.scope-view {
+.scope-sky {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  /* Short windows: shrink the sky so the status line, chips and count stay above the fold. */
-  max-width: clamp(300px, (100dvh - 360px) * 1.5, 880px);
-  margin-inline: auto;
-  aspect-ratio: 3 / 2;
+  height: 100%;
   image-rendering: pixelated;
-  background: #02030a;
-  border: 3px solid var(--panel-edge);
   cursor: grab;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
-.scope-view.is-dragging {
+.scope-sky.is-dragging {
   cursor: grabbing;
 }
 
-.scope-status {
-  margin: 12px 0 0;
+.scope-close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  padding: 4px 10px 2px;
+  background: rgba(2, 3, 10, 0.6);
+  color: var(--cream);
+  border: 2px solid currentColor;
+  font-family: var(--pixel);
+  font-size: 12px;
+}
+
+.scope-close kbd {
+  background: var(--cream);
+  color: #02030a;
+}
+
+.scope-caption {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 36px;
+  margin: 0;
   min-height: 1.3em;
   font-family: var(--pixel);
-  font-size: 14px;
-  color: var(--panel-accent);
+  font-size: 15px;
+  color: #9fe8ff;
+  text-shadow: 0 2px 0 rgba(2, 3, 10, 0.9); /* taste-skill-ignore: keeps the caption readable over stars */
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 700ms steps(4);
 }
 
-.scope-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
+.scope-caption.is-on {
+  opacity: 1;
+  transition: none;
 }
 
-.scope-list li {
-  padding: 3px 9px 1px;
-  border: 2px solid #2c3a66;
+.scope-hint {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  margin: 0;
   font-family: var(--pixel);
-  font-size: 12px;
-  color: #8b93a8;
-}
-
-.scope-list li.is-lit {
-  border-color: var(--panel-accent);
-  color: var(--panel-accent);
-}
-
-.scope-foot {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 12px 0 0;
-  font-family: var(--pixel);
-  font-size: 12px;
-  opacity: 0.8;
-}
-
-.scope-count {
-  color: var(--panel-accent);
+  font-size: 11px;
+  color: #4e5c7e;
+  pointer-events: none;
 }
 
 /* Crate */

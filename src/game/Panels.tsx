@@ -11,11 +11,11 @@ export const SHARDS = [
   { n: 2, name: "Tape", where: "Play a tape on the VCR." },
   { n: 3, name: "Agent", where: "Answer The Agentic Rewind machine." },
   { n: 4, name: "Bridge", where: "Answer The React Native Rewind machine." },
-  { n: 5, name: "Star", where: "Light every star picture through the telescope." },
+  { n: 5, name: "Star", where: "Drift past every star picture in the telescope's sky." },
   { n: 6, name: "Liaison", where: "Never sent by wire. Franz or Luke hand it over in person." },
 ] as const;
 
-export function Frame({ title, tone, onClose, children, wide }: { title: string; tone: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+function Frame({ title, tone, onClose, children, wide }: { title: string; tone: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
     <div className="panel-backdrop" onClick={onClose}>
       <section
@@ -216,7 +216,7 @@ export function MachinePanel({ id, onClose, onShard }: { id: "tar" | "trnr"; onC
   );
 }
 
-// The telescope lives in Telescope.tsx: a pannable night sky, not a panel of dials.
+// The telescope lives in Telescope.tsx: a full-screen night sky, not a panel of dials.
 
 // ---------------------------------------------------------------- the crate
 
