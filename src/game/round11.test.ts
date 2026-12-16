@@ -1,119 +1,99 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { WELCOME } from "@/lib/mothership/welcome";
 import { skipsIntro } from "@/game/arrival";
 import {
-  assignGlyphs,
+  CHAR_MS,
+  emptyAtMs,
   fallAt,
   fallOf,
-  GATHER_AT_MS,
   GOODBYE_LINES,
   GOODBYE_TEXT,
-  gatherProgress,
+  GREEN_FALL_AT_MS,
   HOLD_MS,
-  lerpSnap,
-  pileRests,
+  MESSAGE_LENGTH,
   SNAP,
   STILL_MS,
-  TOTAL_MS,
-  wrapLines,
+  totalMs,
+  typedCount,
+  typedLines,
+  typeStartMs,
 } from "@/game/goodbye";
 
 const src = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const pool = (text: string) => [...text].map((ch, i) => ({ ch, x: i * 10, y: 5 }));
-
 describe("goodbye: the message", () => {
-  it("is short and says what happens next", () => {
-    expect(GOODBYE_TEXT).toContain("TRANSMISSION RECEIVED.");
-    expect(GOODBYE_LINES.join(" ")).toMatch(/emails/);
-    expect(GOODBYE_LINES.join(" ")).toMatch(/Confirm the link in your inbox/);
-    expect(GOODBYE_LINES.join(" ")).toMatch(/Come back later/);
-    expect(GOODBYE_TEXT.length).toBeLessThan(140);
+  it("is short, plain and says what happens next", () => {
+    expect(GOODBYE_TEXT).toBe("Transmission received. Check your inbox to confirm. Talk soon, human.");
+    expect(GOODBYE_LINES.length).toBeLessThanOrEqual(3);
+    expect(GOODBYE_TEXT.length).toBeLessThan(80);
+    expect(MESSAGE_LENGTH).toBe(GOODBYE_LINES.join("").length);
   });
 
-  it("wraps to the width without losing a word", () => {
-    const measure = (text: string) => text.length * 10;
-    const lines = wrapLines(GOODBYE_LINES, 200, measure);
-    expect(lines.every((line) => measure(line) <= 200 || !line.includes(" "))).toBe(true);
-    expect(lines.join(" ")).toBe(GOODBYE_LINES.join(" "));
-    expect(wrapLines(GOODBYE_LINES, 9999, measure)).toEqual([...GOODBYE_LINES]);
+  it("types out one character at a time, line by line, ending on the full message", () => {
+    expect(typedLines(0)).toEqual(["", "", ""]);
+    expect(typedLines(5)).toEqual(["Trans", "", ""]);
+    const first = GOODBYE_LINES[0]?.length ?? 0;
+    expect(typedLines(first + 3)).toEqual([GOODBYE_LINES[0], "Che", ""]);
+    expect(typedLines(MESSAGE_LENGTH)).toEqual([...GOODBYE_LINES]);
+    let last = 0;
+    for (let t = 0; t < 6000; t += 20) {
+      const count = typedCount(t, 1000);
+      expect(count - last).toBeLessThanOrEqual(1);
+      expect(count).toBeGreaterThanOrEqual(last);
+      last = count;
+    }
+    expect(typedCount(0, 1000)).toBe(0);
+    expect(typedCount(1e6, 1000)).toBe(MESSAGE_LENGTH);
+  });
+});
+
+describe("goodbye: the timing", () => {
+  it("gives the bright letters a beat alone, then empties the screen, then types", () => {
+    for (const height of [844, 900, 1366]) {
+      expect(GREEN_FALL_AT_MS).toBeGreaterThan(1200);
+      expect(emptyAtMs(height)).toBeGreaterThan(GREEN_FALL_AT_MS);
+      expect(typeStartMs(height)).toBeGreaterThan(emptyAtMs(height));
+      expect(totalMs(height)).toBe(typeStartMs(height) + MESSAGE_LENGTH * CHAR_MS + HOLD_MS);
+    }
   });
 
-  it("holds for about 2.5 to 3 seconds once assembled", () => {
-    expect(HOLD_MS).toBeGreaterThanOrEqual(2500);
-    expect(HOLD_MS).toBeLessThanOrEqual(3000);
-    expect(TOTAL_MS).toBeGreaterThan(GATHER_AT_MS + HOLD_MS);
+  it("holds briefly on the message, and is over in a few seconds", () => {
+    expect(HOLD_MS).toBeGreaterThanOrEqual(1500);
+    expect(HOLD_MS).toBeLessThanOrEqual(2500);
+    expect(totalMs(900)).toBeLessThan(9000);
     expect(STILL_MS).toBeLessThanOrEqual(3000);
   });
 });
 
-describe("goodbye: fallen letters become the message", () => {
-  it("reuses a fallen letter for every letter it has, and marks the rest as fresh", () => {
-    const fallen = pool(`${WELCOME.join(" ")} SUBSCRIBE TO OUR FREE EMAIL NEWSLETTERS Pick your newsletters. Tick one or both: Your email> Free. Each newsletter sends you a confirmation email first.`.replace(/ /g, ""));
-    const targets = [...GOODBYE_TEXT].filter((ch) => ch.trim()).map((ch, i) => ({ ch, x: i, y: 0 }));
-    const plan = assignGlyphs(fallen, targets);
-    expect(plan.pairs.length + plan.fresh.length).toBe(targets.length);
-    for (const [from, to] of plan.pairs) expect(fallen[from]?.ch).toBe(targets[to]?.ch);
-    // Each fallen letter is used at most once.
-    expect(new Set(plan.pairs.map(([from]) => from)).size).toBe(plan.pairs.length);
-    expect(plan.spare.length + plan.pairs.length).toBe(fallen.length);
-    // A letter is only fresh when the fallen pile had none left of that character.
-    for (const ch of new Set(targets.map((target) => target.ch))) {
-      const wanted = targets.filter((target) => target.ch === ch).length;
-      const have = fallen.filter((glyph) => glyph.ch === ch).length;
-      expect(plan.pairs.filter(([from]) => fallen[from]?.ch === ch).length).toBe(Math.min(wanted, have));
-    }
-    expect(plan.pairs.length).toBeGreaterThan(plan.fresh.length);
-  });
+describe("goodbye: the fall", () => {
+  const height = 900;
+  const spots = Array.from({ length: 80 }, (_, i) => ({ x: i * 9, y: (i % 12) * 60 }));
+  const falls = spots.map((spot, i) => fallOf(spot.x, spot.y, i, height + 60, height));
 
-  it("takes the nearest matching letter first", () => {
-    const plan = assignGlyphs([{ ch: "a", x: 0, y: 0 }, { ch: "a", x: 100, y: 0 }], [{ ch: "a", x: 90, y: 0 }]);
-    expect(plan.pairs).toEqual([[1, 0]]);
-    expect(plan.spare).toEqual([0]);
-  });
-
-  it("drops each letter to the floor with a stagger and never through it", () => {
-    const floor = 800;
-    const spots = Array.from({ length: 60 }, (_, i) => ({ x: i * 9, y: (i % 12) * 50 }));
-    const rests = pileRests(spots, floor);
-    const falls = spots.map((spot, i) => fallOf(spot.x, spot.y, i, rests[i] ?? floor, floor));
+  it("staggers the letters and lets every one leave the bottom of the screen", () => {
     expect(new Set(falls.map((fall) => Math.round(fall.delay))).size).toBeGreaterThan(20);
+    const done = emptyAtMs(height) - GREEN_FALL_AT_MS;
+    for (const fall of falls) expect(fallAt(fall, done).y).toBeGreaterThanOrEqual(height);
+  });
+
+  it("only ever moves down, and stays put until its turn", () => {
     for (const fall of falls) {
-      let last = fallAt(fall, 0).y;
+      expect(fallAt(fall, 0).y).toBe(Math.round(fall.y / SNAP) * SNAP);
+      let last = -Infinity;
       for (let t = 0; t <= 2400; t += 50) {
         const at = fallAt(fall, t);
-        expect(at.y).toBeLessThanOrEqual(floor);
         expect(at.y).toBeGreaterThanOrEqual(last);
         last = at.y;
       }
-      expect(fallAt(fall, 10_000).y).toBeGreaterThan(floor - 130);
     }
   });
 
-  it("piles letters up on the floor instead of one line, lower letters at the bottom", () => {
-    const rests = pileRests([{ x: 100, y: 10 }, { x: 101, y: 300 }, { x: 99, y: 150 }, { x: 400, y: 5 }], 800);
-    expect(rests[1]).toBe(800);
-    expect(rests[2]).toBeLessThan(800);
-    expect(rests[0]).toBeLessThan(rests[2] ?? 0);
-    expect(rests[3]).toBe(800);
-  });
-
   it("keeps every position on the pixel grid so it stays crisp", () => {
-    const fall = fallOf(103, 41, 5, 700);
+    const fall = fallOf(103, 41, 5, 960, 900);
     for (let t = 0; t < 2000; t += 37) {
       const at = fallAt(fall, t);
       expect(at.x % SNAP).toBe(0);
       expect(at.y % SNAP).toBe(0);
     }
-    const mid = lerpSnap({ x: 3, y: 9 }, { x: 101, y: 33 }, 0.37);
-    expect(mid.x % SNAP).toBe(0);
-    expect(mid.y % SNAP).toBe(0);
-    expect(lerpSnap({ x: 0, y: 0 }, { x: 100, y: 40 }, 1)).toEqual({ x: 100, y: 40 });
-  });
-
-  it("gathers after the fall and finishes before the hold", () => {
-    expect(gatherProgress(3, GATHER_AT_MS - 1)).toBe(0);
-    expect(gatherProgress(3, TOTAL_MS - HOLD_MS)).toBe(1);
   });
 });
 
@@ -140,9 +120,22 @@ describe("goodbye: wiring", () => {
     expect(goodbye).toContain('addEventListener("keydown"');
     expect(goodbye).toContain("onPointerDown");
     expect(goodbye).toContain("Enter the room");
-    expect(goodbye).toMatch(/if \(still\) \{\s*draw\(TOTAL_MS\)/);
+    expect(goodbye).toMatch(/if \(still\) \{\s*timers\.push\(window\.setTimeout\(finish, STILL_MS\)\)/);
+    expect(goodbye).toContain("useState(still ? MESSAGE_LENGTH : 0)");
     expect(terminal).toContain("is-bye-still");
     expect(css).toMatch(/\.term-crt\.is-bye-still \.term-head/);
+  });
+
+  it("lets the gray letters fall first and the bright key words after a beat", () => {
+    expect(goodbye).toContain('parent.closest(".term-key")');
+    expect(goodbye).toContain("glyph.key ? GREEN_FALL_AT_MS : 0");
+    expect(goodbye).not.toMatch(/assignGlyphs|gather|reassembl/i);
+  });
+
+  it("types the message from an empty screen with a caret, and keeps it uncluttered", () => {
+    expect(goodbye).toContain("typedLines(typed)");
+    expect(goodbye).toContain("bye-caret");
+    expect(css).toMatch(/\.bye-rest \{\s*visibility: hidden/);
   });
 
   it("glitches, then hides the text so the canvas letters take over", () => {

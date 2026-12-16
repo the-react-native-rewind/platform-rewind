@@ -2878,7 +2878,7 @@ kbd {
 }
 
 /* ---------------------------------------------------------------- goodbye after a terminal signup */
-/* The screen glitches for 400 ms, then the letters (drawn on a canvas) fall and gather into a message. */
+/* The screen glitches for 400 ms, then the letters (drawn on a canvas) fall away and the Mothership types a message. */
 
 .term-crt.is-bye .term-head,
 .term-crt.is-bye .term-log,
@@ -2952,5 +2952,44 @@ kbd {
 @media (pointer: coarse) {
   .bye-skip kbd {
     display: none;
+  }
+}
+
+.bye-type {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 0 24px 72px;
+  pointer-events: none;
+  font-family: var(--term);
+  font-size: clamp(30px, 5.4vw, 46px);
+  line-height: 1.3;
+  color: #8dffab;
+  text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+}
+
+.bye-line {
+  margin: 0 0 0.35em;
+  white-space: pre;
+}
+
+.bye-rest {
+  visibility: hidden;
+}
+
+.bye-caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.85em;
+  margin-left: 2px;
+  vertical-align: -0.1em;
+  background: #8dffab;
+  animation: caret 900ms steps(1) infinite;
+}
+
+@media (max-width: 719px) {
+  .bye-line {
+    white-space: normal;
   }
 }
