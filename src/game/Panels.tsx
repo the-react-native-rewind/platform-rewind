@@ -5,7 +5,6 @@ import { signup } from "@/game/api";
 import { addShard, updateGame, useGame } from "@/game/store";
 import type { InteractableId } from "@/game/room";
 import { partnerCabinets } from "@/data/partnerCabinets";
-import { artifacts, catTagLine, LOG_005_LINES } from "@/data/archive";
 
 export const SHARDS = [
   { n: 1, name: "Signal", where: "Link with the Mothership at the quantum rig." },
@@ -48,12 +47,23 @@ const dialogs: Partial<Record<InteractableId, { title: string; lines: string[] }
       "Somebody stopped rendering here. Whoever it was left in a hurry, or ran out of budget.",
     ],
   },
+  hole: {
+    title: "A hole in the floor",
+    lines: [
+      "Colours you have no name for turn slowly down there, one ring after another. Sparks come up and go out before they reach your hands.",
+      "Whatever is under here has not been rendered yet. It looks like it is waiting for something.",
+    ],
+  },
   window: {
     title: "The window",
     lines: [
       "One flat, deep blue, and not a cloud in it. None of this sky is real.",
       "Now and then it hiccups, and the picture tears for a second. The ship behind the Moon never does. It just watches.",
     ],
+  },
+  cat: {
+    title: "Pixel",
+    lines: ["Pixel opens one green eye and purrs at a frequency your phone cannot record.", "The tag on the collar reads 7."],
   },
   plant: {
     title: "The plant",
@@ -75,89 +85,6 @@ export function DialogPanel({ id, onClose }: { id: InteractableId; onClose: () =
   );
 }
 
-// ---------------------------------------------------------------- Pixel
-
-/** `reads` counts how often the tag has been read this visit; the caller keeps the count. */
-export function CatPanel({ reads, onClose }: { reads: number; onClose: () => void }) {
-  return (
-    <Frame title="Pixel" tone="room" onClose={onClose}>
-      <p className="panel-text">Pixel opens one green eye and purrs at a frequency your phone cannot record.</p>
-      <p className="panel-text">{catTagLine(reads)}</p>
-    </Frame>
-  );
-}
-
-// ---------------------------------------------------------------- the hole and LOG 005
-
-const HOLE_LINES = [
-  "Colours you have no name for turn slowly down there, one ring after another. Sparks come up and go out before they reach your hands.",
-  "Whatever is under here has not been rendered yet. It looks like it is waiting for something.",
-];
-
-export function HolePanel({ onClose, onKeepLog }: { onClose: () => void; onKeepLog: (n: number) => void }) {
-  const game = useGame();
-  const kept = game.logs.includes(5);
-  const [reading, setReading] = useState(false);
-
-  if (reading) {
-    return (
-      <Frame title="LOG 005" tone="log" onClose={onClose}>
-        {LOG_005_LINES.map((line) => (
-          <p key={line} className="panel-text">
-            {line}
-          </p>
-        ))}
-        {kept ? (
-          <p className="panel-fine">Kept. Four numbers sit between this one and LOG 000. None of them have been rendered yet.</p>
-        ) : (
-          <button type="button" className="panel-action" onClick={() => onKeepLog(5)}>
-            Keep the log
-          </button>
-        )}
-      </Frame>
-    );
-  }
-
-  return (
-    <Frame title="A hole in the floor" tone="room" onClose={onClose}>
-      {HOLE_LINES.map((line) => (
-        <p key={line} className="panel-text">
-          {line}
-        </p>
-      ))}
-      <p className="panel-text">{kept ? "Under the rim, the tape that held LOG 005 flaps in a draught that comes up from nowhere." : "Something pale is taped just under the rim, where the light does not reach."}</p>
-      <button type="button" className="panel-action" onClick={() => setReading(true)}>
-        {kept ? "Read LOG 005 again" : "Reach under the rim"}
-      </button>
-    </Frame>
-  );
-}
-
-// ---------------------------------------------------------------- the archive shelf
-
-export function ShelfPanel({ onClose }: { onClose: () => void }) {
-  const [openId, setOpenId] = useState(artifacts[0]?.id ?? null);
-  const open = artifacts.find((artifact) => artifact.id === openId);
-  return (
-    <Frame title="The archive shelf" tone="log" onClose={onClose} wide>
-      <p className="panel-text">Two planks screwed to the concrete, holding things the ship chose to keep. Under each one, a small plate engraved in the Archivist&apos;s hand.</p>
-      <div className="quiz-options">
-        {artifacts.map((artifact) => (
-          <button type="button" key={artifact.id} className={artifact.id === openId ? "is-held" : ""} onClick={() => setOpenId(artifact.id)}>
-            {artifact.name}
-          </button>
-        ))}
-      </div>
-      {open &&
-        open.label.map((line) => (
-          <p key={line} className="panel-text shelf-label">
-            {line}
-          </p>
-        ))}
-    </Frame>
-  );
-}
-
 // ---------------------------------------------------------------- the two machines
 
 const machines = {
@@ -170,7 +97,6 @@ const machines = {
     lore: [
       "We test the AI hype so you only get what actually ships.",
       "The cabinet hums. A small face on the screen studies you, then asks its one question.",
-      "A line of small print under the screen: ISSUE NINE WARNED YOU ABOUT QUANTUM MACHINES. THE RIG BEHIND YOU IS ONE. ISSUE NINE WAS CORRECT.",
     ],
     shard: 3,
     question: "An agent wakes up in a terminal with a model and a loop. What does it still need before it can do real work?",
@@ -377,7 +303,6 @@ export function CratePanel({ onClose }: { onClose: () => void }) {
         })}
       </ul>
       {game.foundLog && <p className="panel-text crate-log">Under the six sockets sits a smaller one, scratched with a 0. It glows: you kept LOG 000.</p>}
-      {game.logs.includes(5) && <p className="panel-text crate-log">Beside it, another small socket scratched with a 5. LOG 005 hums in your pocket, as if it were still counting.</p>}
       <p className="panel-fine">When all six are in, the crate asks where to send what is inside.</p>
     </Frame>
   );
