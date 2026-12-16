@@ -2593,6 +2593,9 @@ kbd {
 .toast-stay {
   color: var(--amber);
   border-color: var(--amber);
+  /* The car's own words sit at the bottom, clear of the pad and its readout up on the wall. */
+  top: auto;
+  bottom: 44px;
 }
 
 .panel-elevator {
