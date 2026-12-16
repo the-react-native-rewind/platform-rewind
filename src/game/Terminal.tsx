@@ -8,6 +8,11 @@ import { GLITCH_MS, GREEN_HOLD_MS, shownSegments, type Entrance } from "@/game/t
 import { addShard, readGame, updateGame, type ChatLine } from "@/game/store";
 import { WELCOME, WELCOME_BACK, WELCOME_LINKED } from "@/lib/mothership/welcome";
 
+/** Put the caret in the email field on desktop; on touch screens don't pop the keyboard on its own. */
+function focusIfFinePointer(input: HTMLInputElement | null) {
+  if (input && window.matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
+}
+
 type Kind = "system" | "ship" | "cadet" | "status" | "error";
 type Entry = { id: number; kind: Kind; text: string; shown: number; live?: boolean };
 
@@ -215,12 +220,7 @@ export function Terminal({
                 const on = lists.includes(list.id);
                 return (
                   <label key={list.id} className={`term-check${on ? " is-on" : ""}`}>
-                    <input type="checkbox" checked={on} onChange={() => toggle(list.id)} />
-                    <span className="term-box" aria-hidden="true">
-                      <span key={on ? "on" : "off"} className={on ? "term-x is-on" : "term-x"}>
-                        {on ? "X" : " "}
-                      </span>
-                    </span>
+                    <input type="checkbox" className="term-tick" checked={on} onChange={() => toggle(list.id)} />
                     <span className="term-option">
                       <strong className="term-key">{list.name}</strong>
                       <span className="term-sub">{list.line}</span>
@@ -235,15 +235,15 @@ export function Terminal({
                 <input tabIndex={-1} autoComplete="off" value={honeypot} onChange={(event) => setHoneypot(event.target.value)} name="hp_field" />
               </label>
             </div>
-            <label className="term-input">
-              <span>Email&gt;</span>
+            <label className="term-input term-email">
+              <span>Your email&gt;</span>
               <input
                 type="email"
                 required
-                autoFocus
+                ref={focusIfFinePointer}
                 autoComplete="email"
                 inputMode="email"
-                placeholder="you@earth.dev"
+                placeholder="your@email.com"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 disabled={stage === "sending"}

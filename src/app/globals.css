@@ -2739,88 +2739,98 @@ kbd {
   text-shadow: 0 0 8px rgba(93, 255, 138, 0.55), 0 0 1px rgba(141, 255, 171, 0.95); /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
 }
 
-/* The two options: a big [ ]/[X] box, the name, one line about it. The whole row is the control. */
+/* The two options: a small real checkbox, the green name, one gray line. The whole row is the control. */
 .term-lists {
-  gap: 10px;
+  gap: 6px;
 }
 
 .term-check {
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  padding: 10px 14px;
-  border: 2px solid var(--g4);
+  align-items: start;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.term-check input.term-tick {
+  position: static;
+  appearance: none;
+  -webkit-appearance: none;
+  opacity: 1;
+  flex: none;
+  width: 18px;
+  height: 18px; /* taste-skill-ignore: whole pixels so the square stays crisp, about cap height */
+  margin: 4px 0 0;
+  border: 2px solid var(--g1);
+  border-radius: 0;
   background: transparent;
+  cursor: pointer;
+  image-rendering: pixelated;
 }
 
-.term-check:hover {
-  border-color: var(--g2);
+.term-check input.term-tick:checked {
+  background: var(--g1);
+  box-shadow: inset 0 0 0 3px var(--term-bg);
+  animation: term-tick-in 240ms steps(1) both;
 }
 
-.term-check.is-on {
-  border-color: var(--g1);
-  background: rgba(93, 255, 138, 0.07);
+.term-check:hover input.term-tick:not(:checked) {
+  background: rgba(93, 255, 138, 0.18);
 }
 
 .term-check:has(input:focus-visible) {
+  outline: none;
+}
+
+.term-check input.term-tick:focus-visible {
   outline: 3px solid var(--amber);
   outline-offset: 2px;
 }
 
-.term-check input:focus-visible + .term-box {
-  outline: none;
-}
-
-.term-box {
-  font-family: var(--pixel);
-  font-weight: 700;
-  font-size: 1.15em;
-  line-height: 1;
-  color: var(--g1);
-}
-
-.term-x {
-  display: inline-block;
-  width: 1.1em;
-  text-align: center;
-}
-
-.term-x.is-on {
-  animation: term-x-in 380ms steps(1) both;
-}
-
-@keyframes term-x-in {
+@keyframes term-tick-in {
   0% {
-    opacity: 0;
+    background: transparent;
   }
-  15% {
-    opacity: 1;
-    transform: translateX(-3px);
-    color: #ff4d8d;
+  25% {
+    background: #39e1ff;
+    transform: translateX(-1px);
   }
-  30% {
-    transform: translateX(3px);
-    color: #39e1ff;
-  }
-  45% {
-    opacity: 0.2;
-    transform: none;
-  }
-  60% {
-    opacity: 1;
-    transform: translateY(-2px);
-    color: #ff4d8d;
+  50% {
+    background: transparent;
+    transform: translateX(1px);
   }
   75%,
   100% {
-    opacity: 1;
+    background: var(--g1);
     transform: none;
-    color: var(--g1);
   }
 }
 
 .term-option strong {
   display: block;
+}
+
+/* The email field: a real boxed input, obviously the place to type. */
+.term-email {
+  align-items: center;
+}
+
+.term-email input {
+  padding: 0.25em 0.5em;
+  border: 2px solid var(--g2);
+  background: rgba(93, 255, 138, 0.05);
+}
+
+.term-email input:focus {
+  border-color: var(--g1);
+  background: rgba(93, 255, 138, 0.09);
+}
+
+.term-email input::placeholder {
+  color: var(--g3);
+}
+
+.term-crt.is-settled .term-email span {
+  color: var(--g2);
 }
 
 /* Subscribe: the full width of the form, big heavy pixel letters. */
@@ -2845,8 +2855,13 @@ kbd {
 
 @media (max-width: 719px) {
   .term-check {
-    padding: 8px 10px;
     gap: 10px;
+  }
+
+  .term-check input.term-tick {
+    width: 16px;
+    height: 16px; /* taste-skill-ignore: whole pixels so the square stays crisp */
+    margin-top: 3px;
   }
 
   .term-headline {
@@ -2857,7 +2872,7 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .term-crt.is-glitch .term-log,
   .term-crt.is-glitch .term-form,
-  .term-x.is-on {
+  .term-check input.term-tick:checked {
     animation: none;
   }
 }

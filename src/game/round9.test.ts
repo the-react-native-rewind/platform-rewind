@@ -58,15 +58,23 @@ describe("terminal entrance: wiring", () => {
     expect(terminal).toContain("Subscribe to our free email newsletters");
     expect(terminal).toContain("Pick your newsletters");
     expect(terminal).toMatch(/<label key=\{list\.id\} className=\{`term-check/);
-    expect(terminal).toMatch(/<input type="checkbox" checked=\{on\}/);
-    // The X remounts when ticked so its glitch plays each time.
-    expect(terminal).toMatch(/key=\{on \? "on" : "off"\}/);
-    expect(css).toMatch(/\.term-x\.is-on \{\s*animation: term-x-in/);
+    // A real, styled checkbox (no bracket art), with a short glitch each time it is ticked.
+    expect(terminal).toMatch(/<input type="checkbox" className="term-tick" checked=\{on\}/);
+    expect(terminal).not.toContain("term-box");
+    expect(css).toMatch(/\.term-tick:checked \{[\s\S]*?animation: term-tick-in/);
+    expect(css).toMatch(/\.term-tick \{[\s\S]*?appearance: none;[\s\S]*?border: 2px solid var\(--g1\);/);
   });
 
   it("makes Subscribe a full-width, heavy pixel button", () => {
     expect(terminal).toMatch(/className="term-send term-subscribe" type="submit"/);
     expect(css).toMatch(/\.term-send\.term-subscribe \{[\s\S]*?width: 100%;[\s\S]*?font-family: var\(--pixel\);[\s\S]*?font-weight: 700;/);
+  });
+
+  it("makes the email field an obvious box, focused only on fine pointers", () => {
+    expect(terminal).toContain('placeholder="your@email.com"');
+    expect(terminal).toMatch(/ref=\{focusIfFinePointer\}/);
+    expect(terminal).toContain('matchMedia("(pointer: fine)")');
+    expect(css).toMatch(/\.term-email input \{[\s\S]*?border: 2px solid/);
   });
 
   it("keeps the honeypot and the signup call", () => {
