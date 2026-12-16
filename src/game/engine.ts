@@ -36,7 +36,6 @@ import {
   type BeanbagOffset,
   RIG_SCREEN,
   START_IN_ROOM,
-  VOID_PAD,
   WINDOW_RECT,
   type GameMap,
   type InteractableId,
@@ -76,6 +75,10 @@ export type EngineEvents = {
 type View = { cx: number; cy: number; zoom: number };
 
 const SPEED = 74; // native pixels per second
+/** How far the walk camera zooms past the whole-room fit: higher shows less of the room at once. */
+const FOLLOW_ZOOM = 1.7;
+/** How quickly the camera catches the cadet up, per second: lower trails further behind. */
+const FOLLOW_RATE = 7;
 const ZOOM_MS = 1500;
 const HATCH_MS = 650;
 const DRIFTERS = 90;
@@ -110,6 +113,8 @@ export class Engine {
   /** The floor lamp. Off dims the whole room a little. */
   lampOn = true;
   private view: View = { cx: 192, cy: 112, zoom: 1 };
+  /** Jump the follow camera to its target on the next frame (a new map, the first frame). */
+  private camSnap = true;
   private arrived = false;
   private map: GameMap = maps.room;
   private drifters: Drifter[] = [];
@@ -197,6 +202,7 @@ export class Engine {
   /** Moves the cadet to another map: down the hatch, or back up the ladder. */
   setMap(id: MapId) {
     this.map = maps[id];
+    this.camSnap = true;
     this.drifters = [];
     this.near = null;
     this.events.onNear(null);
@@ -589,7 +595,15 @@ export class Engine {
     } else if (this.zoomedIn) {
       this.view = this.screenView();
     } else {
-      this.view = this.baseView();
+      // The follow camera eases after the cadet rather than riding locked to them.
+      const target = this.baseView();
+      const prev = this.view;
+      if (this.camSnap || this.reducedMotion || prev.zoom !== target.zoom) this.view = target;
+      else {
+        const k = 1 - Math.exp(-dt * FOLLOW_RATE);
+        this.view = { zoom: target.zoom, cx: prev.cx + (target.cx - prev.cx) * k, cy: prev.cy + (target.cy - prev.cy) * k };
+      }
+      this.camSnap = false;
     }
 
     // The simulation: loose pixels drift off the edges; now and then the frame tears.
@@ -642,27 +656,20 @@ export class Engine {
   }
 
   /**
-   * The resting camera: the whole map with a margin of simulation around it, at an integer scale,
-   * or a camera that follows the cadet on a small screen.
+   * The walking camera: it rides with the cadet, zoomed in far enough that only part of the room
+   * shows at once, clamped so the view never leaves the map by more than a strip of the void.
    */
   baseView(): View {
     const { w, h, dpr } = this.deviceSize();
     const mw = this.map.w;
     const mh = this.map.h;
-    // The title strip and the controls hint live in the top and bottom 30 CSS px: the room must not reach them.
+    // The title strip and the controls hint live in the top and bottom 30 CSS px.
     const strip = Math.round(30 * dpr);
-    const fitH = (hh: number) => Math.max(1, h - strip * 2) / hh;
-    let fit = Math.floor(Math.min(w / (mw + VOID_PAD.x * 2), fitH(mh)));
-    if (this.map.id === "chamber") {
-      // The little chamber should not be drawn far chunkier than the room above it.
-      const room = maps.room;
-      const roomFit = Math.floor(Math.min(w / (room.w + VOID_PAD.x * 2), fitH(room.h)));
-      fit = Math.min(fit, roomFit + 1);
-    }
-    if (fit / dpr >= 2) return { zoom: fit, cx: mw / 2, cy: mh / 2 };
-    const tight = Math.floor(Math.min(w / mw, h / mh));
-    if (tight / dpr >= 2 && this.map.id === "chamber") return { zoom: tight, cx: mw / 2, cy: mh / 2 };
-    const zoom = Math.max(1, Math.round(3 * dpr));
+    // Both maps share one scale, set by the room, so the chunkiness never pops down the hatch.
+    const room = maps.room;
+    const fit = Math.min(w / room.w, Math.max(1, h - strip * 2) / room.h);
+    // An integer scale keeps the pixel art crisp; small screens keep their 3 CSS px per native px.
+    const zoom = Math.max(Math.round(3 * dpr), Math.round(fit * FOLLOW_ZOOM));
     // Follow, but let a strip of the void show past the walls.
     const pad = 20;
     const clamp = (value: number, half: number, size: number) => {
@@ -832,8 +839,11 @@ export class Engine {
       const item = near ? this.map.interactables.find((entry) => entry.id === near) : null;
       if (item && this.mode === "room") {
         const cssScale = w / Math.max(1, this.canvas.clientWidth);
-        const sx = (ox + item.promptAt.x * zoom) / cssScale;
-        const sy = (oy + item.promptAt.y * zoom) / cssScale;
+        // The follow camera can leave the prompt's spot just off screen: pin it inside the view.
+        const cw = this.canvas.clientWidth;
+        const ch = this.canvas.clientHeight;
+        const sx = Math.min(cw - 70, Math.max(70, (ox + item.promptAt.x * zoom) / cssScale));
+        const sy = Math.min(ch - 64, Math.max(36, (oy + item.promptAt.y * zoom) / cssScale));
         this.promptEl.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, 0)`;
       }
     }
