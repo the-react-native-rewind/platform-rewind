@@ -11,7 +11,7 @@ export const SHARDS = [
   { n: 2, name: "Tape", where: "Play a tape on the VCR." },
   { n: 3, name: "Agent", where: "Answer The Agentic Rewind machine." },
   { n: 4, name: "Bridge", where: "Answer The React Native Rewind machine." },
-  { n: 5, name: "Star", where: "Drift past every star picture in the telescope's sky." },
+  { n: 5, name: "Star", where: "Drift past every constellation in the telescope's sky." },
   { n: 6, name: "Liaison", where: "Never sent by wire. Franz or Luke hand it over in person." },
 ] as const;
 

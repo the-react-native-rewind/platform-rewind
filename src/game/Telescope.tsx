@@ -5,7 +5,6 @@ import { drawText, textWidth } from "@/game/font";
 import { addConstellation, addShard, readGame, useGame, useReducedMotion } from "@/game/store";
 import {
   centreOf,
-  clampY,
   CONSTELLATIONS,
   inView,
   MAX_VIEW_W,
@@ -16,6 +15,7 @@ import {
   START_VIEW,
   VIEW_H,
   wrapX,
+  wrapY,
   WORLD,
   type ParallaxLayer,
   type SkyPoint,
@@ -58,7 +58,7 @@ function dottedLine(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: n
   }
 }
 
-function drawMoon(ctx: CanvasRenderingContext2D, now: number, mx: number, my: number, mothershipLit: boolean, still: boolean) {
+function drawMoon(ctx: CanvasRenderingContext2D, now: number, mx: number, my: number, allLit: boolean, still: boolean) {
   ctx.fillStyle = MOON_FACE;
   for (let y = -MOON.r; y <= MOON.r; y++) {
     const half = Math.floor(Math.sqrt(MOON.r * MOON.r - y * y));
@@ -68,8 +68,8 @@ function drawMoon(ctx: CanvasRenderingContext2D, now: number, mx: number, my: nu
   ctx.fillRect(mx - 3, my - 2, 2, 2);
   ctx.fillRect(mx + 2, my + 1, 2, 2);
   ctx.fillRect(mx - 1, my + 4, 1, 1);
-  // Once the Mothership picture has lit, something at the Moon's rim blinks green back.
-  if (mothershipLit && (still || Math.floor(now / 700) % 5 === 0)) {
+  // Once every constellation has lit, something at the Moon's rim blinks green back.
+  if (allLit && (still || Math.floor(now / 700) % 5 === 0)) {
     ctx.fillStyle = "#58f9a2";
     ctx.fillRect(mx + MOON.r, my - 3, 1, 1);
   }
@@ -88,27 +88,32 @@ function drawSky(
   ctx.fillStyle = SKY_BG;
   ctx.fillRect(0, 0, w, VIEW_H);
 
-  // The star sheets, far to near. Each wraps on its own period, so the cylinder has no seam.
+  // The star sheets, far to near. Each wraps on its own periods, so the torus has no seam.
   layers.forEach((layer, index) => {
     const ox = view.x * layer.factor;
     const oy = view.y * layer.factor;
     for (const star of layer.stars) {
-      const y = Math.round(star.y - oy);
-      if (y < 0 || y >= VIEW_H) continue;
       const wink = still ? true : (Math.floor(now / 400) + star.phase) % 8 !== 0;
       ctx.fillStyle = star.bright && wink ? LAYER_BRIGHT[index] ?? LAYER_BRIGHT[2] : LAYER_DIM[index] ?? LAYER_DIM[2];
-      for (let sx = ((star.x - ox) % layer.period + layer.period) % layer.period; sx < w; sx += layer.period) {
-        ctx.fillRect(Math.round(sx), y, 1, 1);
+      const firstX = ((star.x - ox) % layer.periodX + layer.periodX) % layer.periodX;
+      const firstY = ((star.y - oy) % layer.periodY + layer.periodY) % layer.periodY;
+      for (let sy = firstY; sy < VIEW_H; sy += layer.periodY) {
+        for (let sx = firstX; sx < w; sx += layer.periodX) {
+          ctx.fillRect(Math.round(sx), Math.round(sy), 1, 1);
+        }
       }
     }
   });
 
-  // The Moon rides the near layer. Draw its wrapped twin too, for the moment it straddles the seam.
+  // The Moon rides the near layer. Draw its wrapped twins too, for the moments it straddles a seam.
+  const allLit = lit.length >= CONSTELLATIONS.length;
   const moonSx = wrapX(MOON.x - view.x);
-  const my = Math.round(MOON.y - view.y);
-  for (const mx of [moonSx, moonSx - WORLD.w]) {
-    if (mx > -MOON.r - 2 && mx < w + MOON.r + 2 && my > -MOON.r - 2 && my < VIEW_H + MOON.r + 2) {
-      drawMoon(ctx, now, Math.round(mx), my, lit.includes("mothership"), still);
+  const moonSy = wrapY(MOON.y - view.y);
+  for (const my of [moonSy, moonSy - WORLD.h]) {
+    for (const mx of [moonSx, moonSx - WORLD.w]) {
+      if (mx > -MOON.r - 2 && mx < w + MOON.r + 2 && my > -MOON.r - 2 && my < VIEW_H + MOON.r + 2) {
+        drawMoon(ctx, now, Math.round(mx), Math.round(my), allLit, still);
+      }
     }
   }
 
@@ -118,44 +123,47 @@ function drawSky(
     const flashing = litFor < 500;
     const centre = centreOf(constellation);
     const centreSx = wrapX(centre.x - view.x);
+    const centreSy = wrapY(centre.y - view.y);
 
-    for (const candidate of [centreSx, centreSx - WORLD.w]) {
-      if (candidate < -90 || candidate > w + 90) continue;
-      const shiftX = candidate - (centre.x - view.x);
-      const ox = view.x - shiftX;
-      const oy = view.y;
+    for (const candidateY of [centreSy, centreSy - WORLD.h]) {
+      if (candidateY < -90 || candidateY > VIEW_H + 90) continue;
+      const oy = view.y - (candidateY - (centre.y - view.y));
+      for (const candidateX of [centreSx, centreSx - WORLD.w]) {
+        if (candidateX < -90 || candidateX > w + 90) continue;
+        const ox = view.x - (candidateX - (centre.x - view.x));
 
-      if (isLit) {
-        const reveal = still ? 1 : Math.min(1, litFor / 600);
-        const shown = Math.ceil(constellation.lines.length * reveal);
-        for (const [a, b] of constellation.lines.slice(0, shown)) {
-          const from = constellation.stars[a];
-          const to = constellation.stars[b];
-          if (from && to) dottedLine(ctx, from.x - ox, from.y - oy, to.x - ox, to.y - oy, LINE);
-        }
-      }
-
-      for (const star of constellation.stars) {
-        const x = Math.round(star.x - ox);
-        const y = Math.round(star.y - oy);
-        if (x < -2 || y < -2 || x >= w + 2 || y >= VIEW_H + 2) continue;
-        ctx.fillStyle = flashing ? "#ffffff" : isLit ? PICT_LIT : PICT_STAR;
-        ctx.fillRect(x, y, 2, 2);
         if (isLit) {
-          ctx.fillStyle = flashing ? "#ffffff" : LINE;
-          ctx.fillRect(x - 1, y, 1, 2);
-          ctx.fillRect(x + 2, y, 1, 2);
-          ctx.fillRect(x, y - 1, 2, 1);
-          ctx.fillRect(x, y + 2, 2, 1);
+          const reveal = still ? 1 : Math.min(1, litFor / 600);
+          const shown = Math.ceil(constellation.lines.length * reveal);
+          for (const [a, b] of constellation.lines.slice(0, shown)) {
+            const from = constellation.stars[a];
+            const to = constellation.stars[b];
+            if (from && to) dottedLine(ctx, from.x - ox, from.y - oy, to.x - ox, to.y - oy, LINE);
+          }
         }
-      }
 
-      if (isLit && !flashing) {
-        const label = constellation.name.toUpperCase();
-        const top = Math.min(...constellation.stars.map((star) => star.y));
-        const bottom = Math.max(...constellation.stars.map((star) => star.y));
-        const above = bottom - oy + 12 > VIEW_H - 6;
-        drawText(ctx, label, centre.x - ox - textWidth(label) / 2, above ? top - oy - 10 : bottom - oy + 7, PICT_LIT);
+        for (const star of constellation.stars) {
+          const x = Math.round(star.x - ox);
+          const y = Math.round(star.y - oy);
+          if (x < -2 || y < -2 || x >= w + 2 || y >= VIEW_H + 2) continue;
+          ctx.fillStyle = flashing ? "#ffffff" : isLit ? PICT_LIT : PICT_STAR;
+          ctx.fillRect(x, y, 2, 2);
+          if (isLit) {
+            ctx.fillStyle = flashing ? "#ffffff" : LINE;
+            ctx.fillRect(x - 1, y, 1, 2);
+            ctx.fillRect(x + 2, y, 1, 2);
+            ctx.fillRect(x, y - 1, 2, 1);
+            ctx.fillRect(x, y + 2, 2, 1);
+          }
+        }
+
+        if (isLit && !flashing) {
+          const label = constellation.name.toUpperCase();
+          const top = Math.min(...constellation.stars.map((star) => star.y));
+          const bottom = Math.max(...constellation.stars.map((star) => star.y));
+          const above = bottom - oy + 12 > VIEW_H - 6;
+          drawText(ctx, label, centre.x - ox - textWidth(label) / 2, above ? top - oy - 10 : bottom - oy + 7, PICT_LIT);
+        }
       }
     }
   }
@@ -166,9 +174,9 @@ function drawSky(
     const t = (now % 6500) / 700;
     if (cycle % 2 === 0 && t < 1) {
       const sx = ((cycle * 193) % (WORLD.w - 80)) - view.x * 0.9;
-      const sy = (cycle * 71) % (WORLD.h / 2);
+      const sy = ((cycle * 71) % WORLD.h) - view.y * 0.9;
       const x = Math.round(((sx % WORLD.w) + WORLD.w) % WORLD.w + t * 90);
-      const y = Math.round(sy - view.y * 0.9 + t * 28);
+      const y = Math.round(((sy % WORLD.h) + WORLD.h) % WORLD.h + t * 28);
       if (x > -8 && x < w + 8 && y > -8 && y < VIEW_H + 8) {
         ctx.fillStyle = "#e8f2ff";
         ctx.fillRect(x, y, 2, 1);
@@ -289,7 +297,7 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
       if (pad.current.x || pad.current.y) {
         const speed = 0.1 * dt;
         view.current.x = wrapX(view.current.x + pad.current.x * speed);
-        view.current.y = clampY(view.current.y + pad.current.y * speed);
+        view.current.y = wrapY(view.current.y + pad.current.y * speed);
         vel.current = { x: 0, y: 0 };
       } else if (!draggingRef.current && !stillRef.current) {
         // Glide out the last drag, then fall back to a slow sidereal drift.
@@ -299,7 +307,7 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
         const dx = idle ? 0.0022 * dt : vel.current.x * dt;
         const dy = idle ? 0 : vel.current.y * dt;
         view.current.x = wrapX(view.current.x + dx);
-        view.current.y = clampY(view.current.y + dy);
+        view.current.y = wrapY(view.current.y + dy);
       }
 
       // Pictures light as the gaze drifts across them. No holding, no target.
@@ -346,7 +354,7 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
     const dx = (event.clientX - drag.current.x) * scale;
     const dy = (event.clientY - drag.current.y) * scale;
     view.current.x = wrapX(view.current.x - dx);
-    view.current.y = clampY(view.current.y - dy);
+    view.current.y = wrapY(view.current.y - dy);
     const elapsed = Math.max(event.timeStamp - drag.current.at, 1);
     vel.current = { x: -dx / elapsed, y: -dy / elapsed };
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp };
