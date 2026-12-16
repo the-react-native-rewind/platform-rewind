@@ -22,6 +22,8 @@ export type GameState = {
   foundLog: boolean;
   /** Numbered logs kept beyond LOG 000 (only LOG 005 exists so far; 001 to 004 land with the era floors). */
   logs: number[];
+  /** Star pictures lit through the telescope, by id. All of them together earn shard 5. */
+  constellations: string[];
   /** Where the beanbag was shoved to (revealing the hole), or null if it still sits at home. */
   beanbag: { dx: number; dy: number } | null;
 };
@@ -29,7 +31,7 @@ export type GameState = {
 const KEY = "tpr.v1";
 const EVENT = "tpr:state";
 
-const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false, logs: [], beanbag: null };
+const empty: GameState = { access: null, lists: [], shards: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false, logs: [], constellations: [], beanbag: null };
 
 let cachedRaw: string | null | undefined;
 let cached: GameState = empty;
@@ -71,6 +73,9 @@ function parse(raw: string | null): GameState {
       signedUp: value.signedUp === true,
       foundLog: value.foundLog === true,
       logs: parseLogs(value.logs),
+      constellations: Array.isArray(value.constellations)
+        ? Array.from(new Set(value.constellations.filter((item): item is string => typeof item === "string"))).slice(0, 24)
+        : [],
       beanbag: parseBeanbag(value.beanbag),
       source: value.source === "trnr" || value.source === "tar" || value.source === "site" ? value.source : null,
     };
@@ -111,6 +116,10 @@ export function addShard(shard: number) {
 
 export function addLog(n: number) {
   updateGame((state) => (state.logs.includes(n) ? state : { ...state, logs: [...state.logs, n].sort((a, b) => a - b) }));
+}
+
+export function addConstellation(id: string) {
+  updateGame((state) => (state.constellations.includes(id) ? state : { ...state, constellations: [...state.constellations, id] }));
 }
 
 function subscribe(callback: () => void) {
