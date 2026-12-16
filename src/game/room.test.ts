@@ -70,6 +70,16 @@ it("gives the beanbag, the lamp and the window something to do", () => {
   expect(ids).toEqual(expect.arrayContaining(["beanbag", "lamp", "window", "partner-a", "partner-b"]));
 });
 
+it("keeps the archive shelf in the chamber, on the back wall above the floor", () => {
+  const shelf = maps.chamber.interactables.find((item) => item.id === "shelf");
+  expect(shelf).toBeDefined();
+  // The shelf hangs on the wall: its artwork ends before the walkable floor starts.
+  expect(shelf!.bounds.y + shelf!.bounds.h).toBeLessThanOrEqual(maps.chamber.walk.y);
+  // It does not overlap the ladder's click bounds.
+  const ladder = maps.chamber.interactables.find((item) => item.id === "ladder")!;
+  expect(overlaps(shelf!.bounds, ladder.bounds)).toBe(false);
+});
+
 describe("the beanbag and the hole", () => {
   const shoves = Object.entries(BEANBAG_PUSH);
   const reachable = (item: { anchor: { x: number; y: number }; radius: number }) => {

@@ -960,6 +960,14 @@ kbd {
   background: var(--amber);
 }
 
+.quiz-options button.is-held {
+  background: var(--panel-ink);
+}
+
+.shelf-label {
+  color: var(--amber);
+}
+
 .mini-signup {
   display: grid;
   gap: 8px;
@@ -1971,6 +1979,17 @@ kbd {
   grid-column: 1 / span 2;
   grid-row: 11 / span 2;
   margin-left: 40px;
+}
+
+.board-note-tribes {
+  grid-column: 3 / span 2;
+  grid-row: 11 / span 2;
+  margin-top: 14px;
+}
+
+.board-note-write {
+  grid-column: 8 / span 2;
+  grid-row: 11 / span 2;
 }
 
 .board-partners {

@@ -128,6 +128,8 @@ export const boardNotes: BoardNote[] = [
   { id: "cat", text: "Pixel unplugged the rig again", colour: "pink", doodle: "cat" },
   { id: "heaven", text: "Do developers go to heaven? Ask the Rant tape.", colour: "lime", doodle: "cassette" },
   { id: "moon", text: "Why does the moon flicker?", colour: "paper", doodle: "moon" },
+  { id: "tribes", text: "The Liaisons gather the tribes: a WhatsApp group, meetups. Signal travels faster in person.", colour: "lime", doodle: "ufo" },
+  { id: "write", text: "WRITE FOR US — get featured in the Rewind. Pin your name here.", colour: "amber" },
 ];
 
 export const centrepiece: Centrepiece = {

@@ -5,17 +5,17 @@ import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
-import { CratePanel, DialogPanel, LogPanel, MachinePanel, SHARDS, PartnerPanel, TelescopePanel } from "@/game/Panels";
+import { CatPanel, CratePanel, DialogPanel, HolePanel, LogPanel, MachinePanel, SHARDS, PartnerPanel, ShelfPanel, TelescopePanel } from "@/game/Panels";
 import { BOARD_RECT, maps, type InteractableId, type MapId } from "@/game/room";
 import { loadSprites } from "@/game/sprites";
-import { addShard, readGame, updateGame, useGame, useReducedMotion } from "@/game/store";
+import { addLog, addShard, readGame, updateGame, useGame, useReducedMotion } from "@/game/store";
 import { QuickSignup } from "@/game/QuickSignup";
 import { hudSignupLabel, hudSignupState } from "@/game/quickSignup";
 import { TapeDeck } from "@/game/TapeDeck";
 import { Terminal } from "@/game/Terminal";
 
 type Phase = "boot" | "intro" | "zoom-in" | "terminal" | "board" | "zoom-out" | "room";
-type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "hole" | "window" | "partner-a" | "partner-b" | "log" | "seam";
+type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "hole" | "window" | "partner-a" | "partner-b" | "log" | "seam" | "shelf";
 
 const SOURCE_NAMES = { trnr: "The React Native Rewind", tar: "The Agentic Rewind" } as const;
 const TRAVEL_MS = 520;
@@ -41,7 +41,9 @@ export function Game() {
   const [mapId, setMapId] = useState<MapId>("room");
   const [hatchOpen, setHatchOpen] = useState(false);
   const [travel, setTravel] = useState(false);
-  const [toast, setToast] = useState<{ kind: "shard"; n: number } | { kind: "log" } | null>(null);
+  const [toast, setToast] = useState<{ kind: "shard"; n: number } | { kind: "log"; name: string } | null>(null);
+  /** How often Pixel's collar tag has been read this visit. Counted when the panel opens, never in render. */
+  const [catReads, setCatReads] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const game = useGame();
   const still = useReducedMotion();
@@ -146,6 +148,7 @@ export function Game() {
         goTo("room");
         return;
       }
+      if (id === "cat") setCatReads((reads) => reads + 1);
       engine?.setMode("frozen");
       setPanel(id);
     },
@@ -158,11 +161,23 @@ export function Game() {
     if (phase !== "board") engineRef.current?.setMode("room");
   }, [phase]);
 
+  const logToast = useCallback((name: string) => {
+    setToast({ kind: "log", name });
+    window.setTimeout(() => setToast((current) => (current?.kind === "log" && current.name === name ? null : current)), 2800);
+  }, []);
+
   const keepLog = useCallback(() => {
     updateGame((state) => ({ ...state, foundLog: true }));
-    setToast({ kind: "log" });
-    window.setTimeout(() => setToast((current) => (current?.kind === "log" ? null : current)), 2800);
-  }, []);
+    logToast("LOG 000");
+  }, [logToast]);
+
+  const keepNumberedLog = useCallback(
+    (n: number) => {
+      addLog(n);
+      logToast(`LOG ${String(n).padStart(3, "0")}`);
+    },
+    [logToast],
+  );
 
   const playFromBoard = useCallback((videoId: string) => {
     setTape(videoId);
@@ -347,6 +362,7 @@ export function Game() {
   const verb = nearItem?.id === "hatch" && hatchOpen ? "Climb down the hatch" : nearItem?.id === "beanbag" && seated ? "Stand up" : nearItem?.verb;
   const inRoom = phase === "room" && !panel;
   const shardName = toast?.kind === "shard" ? SHARDS.find((shard) => shard.n === toast.n)?.name : null;
+  const keptLogs = [...(game.foundLog ? ["000"] : []), ...game.logs.map((n) => String(n).padStart(3, "0"))];
 
   const signupState = hudSignupState(game);
   const subscribeButton = (
@@ -375,7 +391,7 @@ export function Game() {
       {(phase === "room" || phase === "zoom-out") && (
         <header className="hud">
           <p className="hud-brand">The Platform Rewind{mapId === "chamber" ? " · under the floor" : ""}</p>
-          <p className="hud-shards" aria-label={`${game.shards.length} of 6 shards${game.foundLog ? ", and LOG 000" : ""}`}>
+          <p className="hud-shards" aria-label={`${game.shards.length} of 6 shards${keptLogs.length ? `, and ${keptLogs.length === 1 ? `LOG ${keptLogs[0]}` : `${keptLogs.length} logs`}` : ""}`}>
             <span className="hud-gems" aria-hidden="true">
               {SHARDS.map((shard) => (
                 <span key={shard.n} className={game.shards.includes(shard.n) ? "is-held" : ""} />
@@ -385,7 +401,7 @@ export function Game() {
             <span className="hud-count-short" aria-hidden="true">
               {game.shards.length}/6
             </span>
-            {game.foundLog && <span className="hud-log">+ LOG 000</span>}
+            {keptLogs.length > 0 && <span className="hud-log">{keptLogs.length === 1 ? `+ LOG ${keptLogs[0]}` : `+ ${keptLogs.length} LOGS`}</span>}
           </p>
           {subscribeButton}
         </header>
@@ -449,12 +465,15 @@ export function Game() {
       {panel === "telescope" && <TelescopePanel onClose={closePanel} onShard={showShard} />}
       {panel === "box" && <CratePanel onClose={closePanel} />}
       {panel === "log" && <LogPanel onClose={closePanel} onFound={keepLog} />}
-      {(panel === "cat" || panel === "plant" || panel === "seam" || panel === "hole" || panel === "window") && <DialogPanel id={panel} onClose={closePanel} />}
+      {panel === "shelf" && <ShelfPanel onClose={closePanel} />}
+      {panel === "cat" && <CatPanel reads={catReads} onClose={closePanel} />}
+      {panel === "hole" && <HolePanel onClose={closePanel} onKeepLog={keepNumberedLog} />}
+      {(panel === "plant" || panel === "seam" || panel === "window") && <DialogPanel id={panel} onClose={closePanel} />}
 
       {toast && (
         <p className="toast" role="status">
           <span className="shard-gem" aria-hidden="true" />{" "}
-          {toast.kind === "shard" ? `Shard ${toast.n} of 6 · ${shardName}` : "Bonus · LOG 000 kept"}
+          {toast.kind === "shard" ? `Shard ${toast.n} of 6 · ${shardName}` : `Bonus · ${toast.name} kept`}
         </p>
       )}
     </main>
