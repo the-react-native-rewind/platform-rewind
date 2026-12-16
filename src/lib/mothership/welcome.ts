@@ -2,7 +2,6 @@
 export const WELCOME = [
   "INCOMING TRANSMISSION . . . LOCKED",
   "Hello, small Earth developer. This is the Mothership, and this terminal is a FREE EMAIL NEWSLETTER SIGNUP.",
-  "There are two newsletters: The React Native Rewind (weekly React Native news) and The Agentic Rewind (AI tools, tested). Pick one or both below.",
 ];
 
 export const WELCOME_BACK = ["LINE OPEN . . . OK", "Welcome back, Cadet. We kept the channel warm."];

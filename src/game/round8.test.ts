@@ -256,7 +256,7 @@ describe("what the terminal and the form say", () => {
   });
 
   it("keeps the opening short: a header line and a single greeting", () => {
-    expect(WELCOME.length).toBe(3);
+    expect(WELCOME.length).toBe(2);
   });
 
   it("says the same in the HUD form", () => {

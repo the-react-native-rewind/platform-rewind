@@ -15,8 +15,12 @@ function pngSize(path: string) {
 
 describe("the Mothership's opening transmission", () => {
   it("has no confirmation-email paragraph any more (the form says it)", () => {
-    expect(WELCOME).toHaveLength(3);
+    expect(WELCOME).toHaveLength(2);
     expect(WELCOME.join(" ")).not.toMatch(/confirmation email/i);
+  });
+
+  it("just greets: the newsletters are named by the form, not repeated by the Mothership", () => {
+    expect(WELCOME.join(" ")).not.toMatch(/two newsletters|React Native Rewind|Agentic Rewind/i);
   });
 });
 

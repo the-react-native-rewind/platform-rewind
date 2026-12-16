@@ -7,11 +7,12 @@ const src = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8
 const keysOf = (text: string) => splitKeys(text).filter((s) => s.key).map((s) => s.text);
 
 describe("terminal entrance: what stays bright", () => {
-  it("keeps the signup line and both newsletter names bright in the welcome", () => {
+  it("keeps the signup line bright in the welcome, and both newsletter names bright in the form", () => {
     const keys = WELCOME.flatMap(keysOf).map((k) => k.toLowerCase());
     expect(keys).toContain("free email newsletter signup");
-    expect(keys).toContain("the react native rewind");
-    expect(keys).toContain("the agentic rewind");
+    const terminal = src("./Terminal.tsx");
+    expect(terminal).toContain('<strong className="term-key">{list.name}</strong>');
+    expect(terminal).toContain('<strong className="term-key term-headline">Subscribe to our free email newsletters</strong>');
   });
 
   it("splits a line without losing or reordering any text", () => {
