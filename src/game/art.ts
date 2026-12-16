@@ -1,5 +1,7 @@
 import { drawText, textWidth } from "@/game/font";
-import { FLOOR_TOP, MOON_CRATERS, MOON_DISC, ROOM_H, ROOM_W } from "@/game/room";
+import { TAR_MARQUEE, TRNR_MARQUEE } from "@/game/labels";
+import { CAT_HOME, FLOOR_TOP, LAMP_DX, MOON_CRATERS, MOON_DISC, ROOM_H, ROOM_W, VENT } from "@/game/room";
+import type { Cat } from "@/game/cat";
 
 /**
  * Every sprite in the room, drawn in code from rectangles at native resolution.
@@ -207,43 +209,6 @@ export function drawRug(ctx: Ctx) {
       r(g, o + 2, yy, w - 4, 1, row % 3 === 0 ? C.rugA : C.rugB);
       for (let k = (row % 2) * 2; k < w - 4; k += 4) px(g, o + 2 + k, yy, row % 3 === 0 ? "#123432" : "#1a423f");
     }
-    // A cream band around the field, worked by hand: every stitch sits a pixel up or down from its
-    // neighbour, with the odd knot and dropped stitch, so the line wobbles like real crochet.
-    const wob = (k: number, side: number) => Math.round(Math.sin(k * 0.37 + side * 1.7) * 0.8 + (rand(k * 7 + side * 131) - 0.5) * 1.5);
-    const stitch = (sx: number, sy: number, k: number, horizontal: boolean) => {
-      const lit = k % 3 === 0 ? "#fffaf0" : k % 2 ? C.paper : C.paperLo;
-      const shade = k % 3 === 2 ? "#b9ad8e" : C.paperLo;
-      if (horizontal) {
-        px(g, sx, sy, lit);
-        px(g, sx, sy + 1, shade);
-      } else {
-        px(g, sx, sy, lit);
-        px(g, sx + 1, sy, shade);
-      }
-    };
-    for (let k = 2; k < w - 14; k++) {
-      if (rand(k * 3 + 1) > 0.97) continue; // a dropped stitch
-      const knot = rand(k * 5 + 2) > 0.955 ? -1 : 0;
-      stitch(o + 6 + k, o + 6 + wob(k, 0) + knot, k, true);
-      stitch(o + 6 + k, o + h - 8 + wob(k, 1), k + 1, true);
-    }
-    for (let k = 2; k < h - 14; k++) {
-      if (rand(k * 3 + 9) > 0.97) continue;
-      const knot = rand(k * 5 + 4) > 0.955 ? -1 : 0;
-      stitch(o + 6 + wob(k, 2) + knot, o + 6 + k, k, false);
-      stitch(o + w - 8 + wob(k, 3), o + 6 + k, k + 1, false);
-    }
-    // Rounded corners, each a little different.
-    for (const [cx, cy, sx, sy, n] of [
-      [o + 6, o + 6, 1, 1, 0],
-      [o + w - 7, o + 6, -1, 1, 1],
-      [o + 6, o + h - 7, 1, -1, 2],
-      [o + w - 7, o + h - 7, -1, -1, 3],
-    ] as const) {
-      px(g, cx + sx, cy + sy * (1 + (n % 2)), C.paper);
-      px(g, cx + sx * 2, cy + sy, C.paperLo);
-      px(g, cx, cy + sy * 2, "#fffaf0");
-    }
     // Scalloped edge: little yarn loops all round.
     for (let k = 0; k < w; k += 4) {
       r(g, o + k + 1, o - 2, 2, 2, C.rugEdge);
@@ -291,6 +256,26 @@ export function drawRug(ctx: Ctx) {
     // A little highlight on the dome, like a loop catching the light.
     px(g, ax + 5, ay + 4, "#6aa89c");
     px(g, ax + 6, ay + 4, "#6aa89c");
+
+    // A little crocheted body under the head, with a patch for each newsletter sewn on: The React
+    // Native Rewind's atom on violet, The Agentic Rewind's face on olive. Muted yarns, a cream stitch
+    // at each corner.
+    for (let yy = 12; yy < 18; yy++) {
+      for (let xx = yy < 13 ? 3 : 1; xx < (yy < 13 ? 13 : 15); xx++) {
+        px(g, ax + xx, ay + yy, (xx + yy) % 2 ? "#3e7f76" : "#37716a");
+      }
+    }
+    const patch = (px0: number, rows: string[], base: string, edge: string, mark: string, mark2: string) => {
+      rows.forEach((row, yy) => {
+        for (let xx = 0; xx < row.length; xx++) {
+          const ch = row[xx];
+          px(g, ax + px0 + xx, ay + 12 + yy, ch === "e" ? edge : ch === "m" ? mark : ch === "n" ? mark2 : base);
+        }
+      });
+      for (const [cx, cy] of [[0, 0], [5, 0], [0, 5], [5, 5]] as const) px(g, ax + px0 + cx, ay + 12 + cy, "#d9cfae");
+    };
+    patch(1, ["eeeeee", "ebbnbe", "ebmmbe", "ebmmbe", "enbbbe", "eeeeee"], "#4c3b82", "#2f2455", "#e6dcc0", "#8fd3e6");
+    patch(9, ["eeeeee", "ebbbbe", "embbme", "ebbbbe", "ebmmbe", "eeeeee"], "#566a22", "#323f12", "#c3e04a", "#c3e04a");
 
     // The name, in crochet stitches.
     const line1 = "THE PLATFORM";
@@ -472,17 +457,41 @@ function drawRigScreen(ctx: Ctx, t: number, near: boolean, linked: boolean) {
 
 // ---------------------------------------------------------------- floor furniture
 
-export function drawLamp(ctx: Ctx) {
-  // A warm pool of light, then the lamp.
-  // Stepped ellipse, so the light reads as a pool and not a box.
-  ctx.fillStyle = "rgba(255, 216, 138, 0.05)";
-  const rows: [number, number][] = [[10, 0], [18, 2], [22, 4], [24, 6], [24, 10], [22, 12], [18, 14], [10, 16]];
-  for (const [half, dy] of rows) ctx.fillRect(92 - half, 64 + dy, half * 2, 2);
-  r(ctx, 86, 72, 12, 3, C.metalDark);
-  r(ctx, 91, 34, 2, 39, C.metalLo);
-  r(ctx, 84, 26, 16, 9, C.lamp);
-  r(ctx, 84, 26, 16, 1, C.white);
-  r(ctx, 85, 34, 14, 1, C.brassLo);
+export function drawLamp(ctx: Ctx, on = true) {
+  const dx = LAMP_DX;
+  // A warm pool of light, then the lamp. Stepped ellipse, so the light reads as a pool and not a box.
+  if (on) {
+    ctx.fillStyle = "rgba(255, 216, 138, 0.05)";
+    const rows: [number, number][] = [[10, 0], [18, 2], [22, 4], [24, 6], [24, 10], [22, 12], [18, 14], [10, 16]];
+    for (const [half, dy] of rows) ctx.fillRect(92 + dx - half, 64 + dy, half * 2, 2);
+  }
+  r(ctx, 86 + dx, 72, 12, 3, C.metalDark);
+  r(ctx, 91 + dx, 34, 2, 39, C.metalLo);
+  r(ctx, 84 + dx, 26, 16, 9, on ? C.lamp : "#6a5a3a");
+  r(ctx, 84 + dx, 26, 16, 1, on ? C.white : "#8a7a58");
+  r(ctx, 85 + dx, 34, 14, 1, C.brassLo);
+}
+
+/** The ventilation panel high on the back wall. Open: the cover is off and the duct shows dark. */
+export function drawVent(ctx: Ctx, open: boolean) {
+  const { x, y, w, h } = VENT;
+  r(ctx, x - 1, y - 1, w + 2, h + 2, C.ink);
+  r(ctx, x, y, w, h, C.metalLo);
+  if (open) {
+    r(ctx, x + 1, y + 1, w - 2, h - 2, "#05070d");
+    // the dark of the duct, with a faint far-end light and the screw holes left in the frame
+    r(ctx, x + 5, y + 4, w - 10, h - 8, "#0b1220");
+    px(ctx, x + 7, y + 5, "#1a2a44");
+    px(ctx, x + 8, y + 5, "#1a2a44");
+    for (const [sx, sy] of [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2]] as const) px(ctx, x + sx, y + sy, C.metalDark);
+    return;
+  }
+  r(ctx, x + 1, y + 1, w - 2, h - 2, C.metalDark);
+  for (let i = 0; i < 4; i++) {
+    r(ctx, x + 2, y + 2 + i * 2 + (i > 1 ? 0 : 0), w - 4, 1, C.metalLo);
+    r(ctx, x + 2, y + 3 + i * 2, w - 4, 1, "#0a0c12");
+  }
+  for (const [sx, sy] of [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2]] as const) px(ctx, x + sx, y + sy, C.brass);
 }
 
 /** Spine colours on the shelf, by show: TRNR cyan, TAR lime, The Platform Rewind red. */
@@ -623,11 +632,11 @@ export function cabinet(
   marqueeInk: string,
   label: string | string[],
 ) {
-  // A one-word label fits the small marquee; a full name gets a taller marquee, one word per line,
-  // and the cabinet's head grows upward to hold it. Nothing pokes past the cabinet.
-  const lines = typeof label === "string" ? [label] : label;
+  // A one-word label fits the small marquee; a name gets a taller marquee, two lines at most, and the
+  // cabinet's head grows upward to hold it. Nothing pokes past the cabinet.
+  const lines = typeof label === "string" ? [label] : label.slice(0, 2);
   const tall = lines.length > 1;
-  const mh = tall ? lines.length * 6 + 3 : 8;
+  const mh = tall ? lines.length * 7 + 3 : 8;
   const lift = mh - 8;
   // Back and sides.
   r(ctx, x, y - lift, 30, 50 + lift, C.ink);
@@ -643,7 +652,7 @@ export function cabinet(
   const mx = tall ? x : x + 3;
   const mw = tall ? 30 : 24;
   r(ctx, mx, y + 3 - lift, mw, mh, marquee);
-  lines.forEach((line, i) => drawText(ctx, line, x + 15 - Math.floor(textWidth(line) / 2), y + 5 - lift + i * 6, marqueeInk));
+  lines.forEach((line, i) => drawText(ctx, line, x + 15 - Math.floor(textWidth(line) / 2), y + 5 - lift + i * 7, marqueeInk));
   // Screen recess.
   r(ctx, x + 4, y + 13, 22, 16, C.ink);
   r(ctx, x + 5, y + 14, 20, 14, screen);
@@ -664,7 +673,7 @@ export function cabinet(
 export function drawTarMachine(ctx: Ctx, t: number, near: boolean) {
   const x = 340;
   const y = 100;
-  cabinet(ctx, x, y, "#1d2410", "#11160a", "#070a03", C.lime, C.ink, ["THE", "AGENTIC", "REWIND"]);
+  cabinet(ctx, x, y, "#1d2410", "#11160a", "#070a03", C.lime, C.ink, [...TAR_MARQUEE]);
   // A small agent face that looks at you when you are near.
   const look = near ? 1 : Math.round(Math.sin(t * 0.8));
   r(ctx, x + 9, y + 16, 12, 9, C.limeLo);
@@ -678,7 +687,7 @@ export function drawTarMachine(ctx: Ctx, t: number, near: boolean) {
 export function drawTrnrMachine(ctx: Ctx, t: number, near: boolean) {
   const x = 12;
   const y = 146;
-  cabinet(ctx, x, y, C.violet2, C.violet, C.violet, C.cream, C.violet, ["THE", "REACT", "NATIVE", "REWIND"]);
+  cabinet(ctx, x, y, C.violet2, C.violet, C.violet, C.cream, C.violet, [...TRNR_MARQUEE]);
   // An atom: a nucleus and three orbiting electrons.
   const cx = x + 15;
   const cy = y + 21;
@@ -833,9 +842,7 @@ export function drawPlant(ctx: Ctx, t: number) {
   drawText(ctx, "2", x + 8, y + 24, C.cream);
 }
 
-export function drawCat(ctx: Ctx, t: number, near: boolean) {
-  const x = 178;
-  const y = 134;
+export function drawCat(ctx: Ctx, t: number, near: boolean, x = CAT_HOME.x, y = CAT_HOME.y) {
   // Body loaf.
   r(ctx, x + 1, y + 4, 18, 8, C.ink);
   r(ctx, x + 2, y + 5, 16, 6, C.cat);
@@ -977,5 +984,84 @@ export function drawCadet(ctx: Ctx, fx: number, fy: number, facing: Facing, step
     r(ctx, eyeX, hy + 5, 2, 3, C.ink);
     px(ctx, eyeX + (dir === 1 ? 1 : 0), hy + 5, C.white);
     r(ctx, eyeX + dir * -1, hy + 8, 2, 1, C.blush);
+  }
+}
+
+/** The glow colour of the cat's eyes with the light off. */
+const CAT_EYE = "#d6ff6a";
+
+/**
+ * The awake cat, side on, drawn into a 22 x 14 box at (cat.x, cat.y) and mirrored when it faces right.
+ * Walking shuffles the legs, a zoom stretches it out low and fast, a hop tucks the legs, sitting
+ * lifts the front. Returns where its eyes are, so the glow can be drawn after the night is dimmed.
+ */
+export function drawCatAwake(ctx: Ctx, cat: Cat, t: number): { x: number; y: number }[] {
+  const ox = Math.round(cat.x);
+  const oy = Math.round(cat.y) - cat.lift;
+  const mir = (lx: number, w = 1) => (cat.face < 0 ? ox + lx : ox + 21 - lx - (w - 1));
+  const P = (lx: number, ly: number, color: string, w = 1, h = 1) => r(ctx, mir(lx, w), oy + ly, w, h, color);
+  const sitting = cat.pose === "sit" || cat.pose === "stare";
+  const zoom = cat.pose === "zoom";
+  const frame = Math.floor(t * (zoom ? 14 : 6)) % 2;
+  const down = zoom ? 2 : sitting ? 3 : 0;
+  const bodyY = 4 + down;
+  // Tail: up and swishing, or straight out behind at speed.
+  if (zoom) {
+    P(18, bodyY + 2, C.catLo, 4, 2);
+  } else {
+    const sw = Math.floor(t * 3) % 4;
+    P(17, bodyY + 1, C.catLo, 2, 2);
+    P(18 + (sw === 1 ? 1 : 0), bodyY - 1, C.catLo, 2, 3);
+    P(19 - (sw === 3 ? 1 : 0), bodyY - 3, C.catLo, 2, 2);
+  }
+  // Legs.
+  if (!sitting) {
+    const legs: [number, number][] = zoom ? [[5, 0], [8, 1], [13, 1], [16, 0]] : cat.pose === "hop" ? [[7, 1], [9, 1], [14, 1], [16, 1]] : [[7, frame], [9, 1 - frame], [14, 1 - frame], [16, frame]];
+    for (const [lx, up] of legs) {
+      P(lx, bodyY + 6 - up, C.ink, 3, 3 + (zoom ? 0 : 0));
+      P(lx + 1, bodyY + 6 - up, C.catLo, 1, 2);
+    }
+    if (zoom) P(1, bodyY + 3, C.catHi, 2, 1);
+  } else {
+    P(7, bodyY + 6, C.ink, 5, 3);
+    P(8, bodyY + 6, C.catLo, 3, 2);
+    P(14, bodyY + 6, C.ink, 4, 3);
+  }
+  // Body.
+  P(5, bodyY, C.ink, 14, 8);
+  P(6, bodyY + 1, C.cat, 12, 6);
+  P(6, bodyY + 1, C.catHi, 12, 1);
+  P(9, bodyY + 3, C.catLo, 2, 1);
+  P(13, bodyY + 3, C.catLo, 2, 1);
+  // Head.
+  const hy = sitting ? 0 : zoom ? 4 : 2 + (cat.pose === "walk" ? frame : 0);
+  P(0, hy, C.ink, 9, 8);
+  P(1, hy + 1, C.cat, 7, 6);
+  P(0, hy - 1, C.ink, 2, 2);
+  P(7, hy - 1, C.ink, 2, 2);
+  P(1, hy, C.cat, 1, 1);
+  P(7, hy, C.cat, 1, 1);
+  P(1, hy + 1, C.catPink, 1, 1);
+  P(7, hy + 1, C.catPink, 1, 1);
+  P(4, hy + 5, C.catPink, 1, 1);
+  P(1, hy + 6, C.red, 7, 1);
+  P(3, hy + 7, C.amber, 2, 1);
+  // Eyes: dark slits by day, set into the face for the glow to light.
+  P(2, hy + 3, C.ink, 2, 2);
+  P(5, hy + 3, C.ink, 2, 2);
+  return [
+    { x: mir(2, 2), y: oy + hy + 3 },
+    { x: mir(5, 2), y: oy + hy + 3 },
+  ];
+}
+
+/** The cat's eyes glowing in the dark: two bright pixels each with a one-pixel halo. */
+export function drawCatEyes(ctx: Ctx, eyes: { x: number; y: number }[], blink: boolean) {
+  for (const eye of eyes) {
+    ctx.globalAlpha = 0.35;
+    r(ctx, eye.x - 1, eye.y - 1, 4, 4, CAT_EYE);
+    ctx.globalAlpha = 1;
+    if (blink) r(ctx, eye.x, eye.y + 1, 2, 1, CAT_EYE);
+    else r(ctx, eye.x, eye.y, 2, 2, CAT_EYE);
   }
 }

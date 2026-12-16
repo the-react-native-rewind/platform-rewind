@@ -287,27 +287,63 @@ export function drawHole(ctx: Ctx, t: number, still: boolean) {
 }
 
 /**
- * Lights off, beanbag still in place: a faint neon-blue light leaks out from under it, a hint of
- * what it hides. Dithered, hard-edged, breathing in steps.
+ * Lights off, beanbag over the portal: neon-blue light pours out from under it onto the floor and
+ * creeps up its sides. Drawn with "lighter" after the room is darkened, so it stays the brightest
+ * thing in the room. Dithered, hard-edged, breathing in steps.
  */
 export function drawPortalLeak(ctx: Ctx, bagX: number, bagY: number, t: number, still: boolean) {
   const cx = bagX + 13;
   const base = bagY + 19;
-  const pulse = still ? 0.06 : (Math.floor(t * 2.5) % 4) * 0.05;
-  for (let ry = -6; ry <= 4; ry++) {
-    for (let rx = -19; rx <= 19; rx++) {
+  const pulse = still ? 0.08 : (Math.floor(t * 2.5) % 4) * 0.05;
+  ctx.globalCompositeOperation = "lighter";
+  for (let ry = -9; ry <= 9; ry++) {
+    for (let rx = -29; rx <= 29; rx++) {
       const px0 = cx + rx;
       const py0 = base + ry;
       // Only on the floor around it, never over the beanbag itself.
       if (px0 >= bagX && px0 < bagX + 26 && py0 < bagY + 20) continue;
-      const d = Math.hypot(rx / 19, ry / 5);
+      const d = Math.hypot(rx / 29, ry / 9);
       if (d > 1) continue;
-      if (bayer(px0, py0) < (1 - d) * 0.8 + pulse) {
-        ctx.fillStyle = d < 0.6 ? "#2fd8ff" : "#1f6bff";
-        ctx.globalAlpha = d < 0.6 ? 0.75 : 0.5;
+      if (bayer(px0, py0) < (1 - d) * 1.15 + pulse) {
+        ctx.fillStyle = d < 0.45 ? "#9ff4ff" : d < 0.75 ? "#2fd8ff" : "#1f6bff";
+        ctx.globalAlpha = d < 0.45 ? 0.95 : d < 0.75 ? 0.8 : 0.6;
+        ctx.fillRect(px0, py0, 1, 1);
+      }
+    }
+  }
+  // A bright seam where the beanbag meets the floor, and a rim of light up its two sides.
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#9ff4ff";
+  for (let i = 1; i < 25; i++) if (still || (i + Math.floor(t * 4)) % 5) ctx.fillRect(bagX + i, bagY + 19, 1, 1);
+  ctx.fillStyle = "#2fd8ff";
+  for (let i = 0; i < 5; i++) {
+    ctx.fillRect(bagX, bagY + 14 + i, 1, 1);
+    ctx.fillRect(bagX + 25, bagY + 14 + i, 1, 1);
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+
+/** The revealed portal's light on the boards around it, at full strength with the room dark. */
+export function drawPortalHalo(ctx: Ctx, t: number, still: boolean) {
+  const { x, y, w, h } = HOLE_RECT;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const pulse = still ? 0.05 : (Math.floor(t * 3) % 3) * 0.04;
+  ctx.globalCompositeOperation = "lighter";
+  for (let ry = -14; ry <= 14; ry++) {
+    for (let rx = -36; rx <= 36; rx++) {
+      const px0 = Math.round(cx + rx);
+      const py0 = Math.round(cy + ry);
+      if (px0 >= x - 1 && px0 < x + w + 1 && py0 >= y - 1 && py0 < y + h + 1) continue;
+      const d = Math.hypot(rx / 36, ry / 14);
+      if (d > 1) continue;
+      if (bayer(px0, py0) < (1 - d) * 1.1 + pulse) {
+        ctx.fillStyle = d < 0.4 ? "#2fd8ff" : "#1f6bff";
+        ctx.globalAlpha = d < 0.4 ? 0.8 : 0.55;
         ctx.fillRect(px0, py0, 1, 1);
       }
     }
   }
   ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
 }

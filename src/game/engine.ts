@@ -5,6 +5,8 @@ import {
   drawCadet,
   drawCadetSeated,
   drawCat,
+  drawCatAwake,
+  drawCatEyes,
   drawCorkboard,
   drawCrate,
   drawLamp,
@@ -16,13 +18,20 @@ import {
   drawTelescope,
   drawTrnrMachine,
   drawVcrStation,
+  drawVent,
   drawWindow,
   type Facing,
 } from "@/game/art";
-import { drawChamber, drawHatch, drawHole, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
+import { drawChamber, drawHatch, drawHole, drawPortalHalo, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
 import {
   BEANBAG_HOME,
   BEANBAG_PUSH,
+  CAT_SOLID,
+  HOLE_RECT,
+  placeCat,
+  pushedFrom,
+  ventReady,
+  WALK_BOUNDS,
   BEANBAG_SOLID,
   canPlaceBeanbag,
   CHAMBER_START,
@@ -50,7 +59,8 @@ import {
   drawWindowGlitch,
   nextTear,
   alienFlashes,
-  moonlightLayer,
+  drawMoonlight,
+  type MoonBlocker,
   nextWindowGlitch,
   spawnDrifter,
   type Drifter,
@@ -58,6 +68,7 @@ import {
   type WindowGlitch,
 } from "@/game/sim";
 import { drawSprite, PROP_SPOTS, type LoadedSprite, type SpriteName } from "@/game/sprites";
+import { newCat, stepCat, type Cat } from "@/game/cat";
 import { partnerCabinets } from "@/data/partnerCabinets";
 
 export type EngineMode = "intro" | "room" | "frozen";
@@ -80,10 +91,10 @@ const ZOOM_MS = 1500;
 const HATCH_MS = 650;
 const DRIFTERS = 90;
 /** How long to lean on the beanbag before it gives. */
-const PUSH_SECONDS = 1;
+const PUSH_SECONDS = 0.32;
 /** How far it creeps (native px) while you lean on it, before the slide. */
-const CREEP_PX = 6;
-const SLIDE_MS = 520;
+const CREEP_PX = 3;
+const SLIDE_MS = 170;
 const SIT_MS = 320;
 
 function ease(t: number) {
@@ -123,6 +134,14 @@ export class Engine {
   private bag: BeanbagOffset | null = null;
   private bagSlide: { to: BeanbagOffset; from: BeanbagOffset; dir: string; start: number } | null = null;
   private push = { t: 0, dir: "" };
+  /** Pixel the cat: asleep on the rug by day, up and about with the light off. */
+  private cat: Cat = newCat();
+  private catEyes: { x: number; y: number }[] = [];
+  /** The vent cover is off (the cadet has been through). */
+  ventOpen = false;
+  /** Night drawing: the objects go on their own layer so the darkness can be put over them alone. */
+  private objects: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
+  private drawCtx: CanvasRenderingContext2D | null = null;
   private seat: { state: "off" | "sitting" | "sat"; from: { x: number; y: number }; start: number } = { state: "off", from: { x: 0, y: 0 }, start: 0 };
   player = { x: START_IN_ROOM.x, y: START_IN_ROOM.y, facing: "up" as Facing, step: 0, moving: false };
   shards: number[] = [];
@@ -227,6 +246,11 @@ export class Engine {
     placeBeanbag(offset);
   }
 
+  /** The beanbag is up against the wall under the vent: it can be opened. */
+  get ventReady(): boolean {
+    return !this.bagSlide && ventReady(this.bag);
+  }
+
   get seated(): boolean {
     return this.seat.state !== "off";
   }
@@ -285,10 +309,10 @@ export class Engine {
       const { from, to } = this.bagSlide;
       dx = from.dx + (to.dx - from.dx) * e;
       dy = from.dy + (to.dy - from.dy) * e;
-    } else if (!this.bag) {
+    } else {
       const c = this.creep();
-      dx = c.dx;
-      dy = c.dy;
+      dx += c.dx;
+      dy += c.dy;
     }
     return { x: BEANBAG_HOME.x + dx, y: BEANBAG_HOME.y + dy };
   }
@@ -425,15 +449,15 @@ export class Engine {
     return this.map.solids.some((solid) => overlaps(box, solid));
   }
 
-  /** Holding a direction into the beanbag for a couple of seconds shoves it aside. */
+  /** Leaning into the beanbag shoves it one grid step, in any direction, like a box. Hold on to keep going. */
   private updatePush(dt: number, now: number, keyDx: number, keyDy: number) {
     const p = this.player;
     let dir: "left" | "right" | "up" | "down" | "" = "";
-    if (this.map.id === "room" && !this.bag && !this.bagSlide && this.seat.state === "off" && (keyDx || keyDy)) {
+    if (this.map.id === "room" && !this.bagSlide && this.seat.state === "off" && (keyDx || keyDy)) {
       const horizontal = Math.abs(keyDx) >= Math.abs(keyDy);
       const d = horizontal ? (keyDx < 0 ? "left" : "right") : keyDy < 0 ? "up" : "down";
       const probe = feetBox(p.x + (horizontal ? Math.sign(keyDx) * 2 : 0), p.y + (horizontal ? 0 : Math.sign(keyDy) * 2));
-      if (overlaps(probe, BEANBAG_SOLID) && !overlaps(feetBox(p.x, p.y), BEANBAG_SOLID) && canPlaceBeanbag(BEANBAG_PUSH[d])) dir = d;
+      if (overlaps(probe, BEANBAG_SOLID) && !overlaps(feetBox(p.x, p.y), BEANBAG_SOLID) && canPlaceBeanbag(pushedFrom(this.bag, d))) dir = d;
     }
     if (!dir) {
       this.push.t = Math.max(0, this.push.t - dt * 1.5);
@@ -446,9 +470,22 @@ export class Engine {
     p.moving = true;
     p.step += dt * 6;
     if (this.push.t >= PUSH_SECONDS) {
-      this.bagSlide = { to: BEANBAG_PUSH[dir], from: this.creep(), dir, start: now };
+      const c = this.creep();
+      const from = { dx: (this.bag?.dx ?? 0) + c.dx, dy: (this.bag?.dy ?? 0) + c.dy };
+      this.bagSlide = { to: pushedFrom(this.bag, dir), from, dir, start: now };
     }
   }
+
+  /** The cat's footprint can stand here (artwork top-left): on the floor, clear of furniture, the hole and the cadet. */
+  private catFits = (x: number, y: number): boolean => {
+    const foot = { x: x + 2, y: y + 2, w: 18, h: 6 };
+    const w = WALK_BOUNDS;
+    if (foot.x < w.x || foot.y < w.y || foot.x + foot.w > w.x + w.w || foot.y + foot.h > w.y + w.h) return false;
+    if (overlaps(foot, HATCH) || overlaps(foot, HOLE_RECT)) return false;
+    if (maps.room.solids.some((solid) => solid !== CAT_SOLID && overlaps(foot, solid))) return false;
+    const me = feetBox(this.player.x, this.player.y);
+    return !overlaps(foot, { x: me.x - 4, y: me.y - 5, w: me.w + 8, h: me.h + 10 });
+  };
 
   private tick(dt: number, now: number) {
     this.clock += this.reducedMotion ? dt * 0.25 : dt;
@@ -547,6 +584,10 @@ export class Engine {
       // is on its way to sit on it does not push.
       const toSit = this.target?.then === "beanbag";
       this.updatePush(dt, now, toSit ? keyDx : dx, toSit ? keyDy : dy);
+      if (this.map.id === "room") {
+        stepCat(this.cat, dt, !this.lampOn, { fits: this.catFits, rand: Math.random, player: this.player, calm: this.reducedMotion });
+        placeCat(this.cat.x, this.cat.y);
+      }
       // A tap-walk that runs into something stops, unless it is leaning on the beanbag.
       if (len > 0 && !p.moving && this.target && !this.target.then && !this.push.dir) this.target = null;
 
@@ -694,11 +735,42 @@ export class Engine {
   /** A swapped-in PNG sprite if there is one, else the code-drawn art. */
   private prop(name: Exclude<SpriteName, "cadet">, t: number, fallback: () => void, dx = 0, dy = 0) {
     const spot = PROP_SPOTS[name];
-    if (!drawSprite(this.layersFor(this.map).ctx, this.sprites, name, spot.x + dx, spot.y + dy, { t })) fallback();
+    if (!drawSprite(this.drawCtx ?? this.layersFor(this.map).ctx, this.sprites, name, spot.x + dx, spot.y + dy, { t })) fallback();
+  }
+
+  private objectsLayer() {
+    if (!this.objects) {
+      const canvas = document.createElement("canvas");
+      canvas.width = this.map.w;
+      canvas.height = this.map.h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas 2D is not available");
+      this.objects = { canvas, ctx };
+    }
+    return this.objects;
+  }
+
+  /** The darkness of a room with the light off: everything but the window, which is the moon's. */
+  private dim(g: CanvasRenderingContext2D) {
+    const win = WINDOW_RECT;
+    g.fillStyle = "rgba(3, 5, 14, 0.42)";
+    g.fillRect(0, 0, this.map.w, win.y);
+    g.fillRect(0, win.y + win.h, this.map.w, this.map.h - win.y - win.h);
+    g.fillRect(0, win.y, win.x, win.h);
+    g.fillRect(win.x + win.w, win.y, this.map.w - win.x - win.w, win.h);
+  }
+
+  /** Does the beanbag sit over the portal (at least half of it)? */
+  private bagCoversHole(bag: { x: number; y: number }): boolean {
+    const w = Math.min(bag.x + 26, HOLE_RECT.x + HOLE_RECT.w) - Math.max(bag.x, HOLE_RECT.x);
+    const h = Math.min(bag.y + 18, HOLE_RECT.y + HOLE_RECT.h) - Math.max(bag.y, HOLE_RECT.y);
+    return w > 0 && h > 0 && w * h >= (HOLE_RECT.w * HOLE_RECT.h) / 2;
   }
 
   private drawRoom(g: CanvasRenderingContext2D, t: number) {
     const near = this.near;
+    const night = !this.lampOn;
+    // The room itself: walls, window, board, vent, rug, cables, hatch.
     drawShell(g);
     drawWindow(g, t);
     if (!this.reducedMotion) {
@@ -708,57 +780,88 @@ export class Engine {
       else if (sec >= glitch.start && sec < glitch.start + glitch.duration) drawWindowGlitch(g, WINDOW_RECT, glitch, sec - glitch.start, this.frameCount);
     }
     drawCorkboard(g, t);
+    drawVent(g, this.ventOpen);
     drawRug(g);
     drawCables(g);
     drawHatch(g, t, this.hatch.open, near === "hatch");
 
     const p = this.player;
     const bag = this.bagArt();
+    const cat = this.cat;
     // Leaning on it: the beanbag wobbles side to side as it gives.
-    const shake = !this.reducedMotion && this.push.t > 0.08 && !this.bag && !this.bagSlide ? (Math.floor(this.clock * 16) % 2 ? 1 : -1) : 0;
-    // The hole shows as soon as the beanbag starts to move off it.
-    if (this.bag || this.bagSlide || (this.push.dir && this.push.t > 0.3)) drawHole(g, t, this.reducedMotion);
+    const shake = !this.reducedMotion && this.push.t > 0.08 && !this.bagSlide ? (Math.floor(this.clock * 16) % 2 ? 1 : -1) : 0;
+    const holeShown = this.bag !== null || this.bagSlide !== null || (this.push.dir !== "" && this.push.t > 0.3);
+
+    if (night) {
+      // Darkness goes on the room first. Then the Moon's light falls on the wall and the floor, and the
+      // cadet, the cat and the beanbag stand in it: they block it and throw shadows, never sit under it.
+      this.dim(g);
+      const feet = feetBox(p.x, p.y);
+      const blockers: MoonBlocker[] = [
+        { rect: { x: bag.x + 1, y: bag.y + 8, w: 24, h: 10 }, length: 12 },
+        { rect: { x: Math.round(cat.x) + 2, y: Math.round(cat.y) + 5, w: 18, h: 6 }, length: 8 },
+      ];
+      if (this.seat.state === "off") blockers.push({ rect: { x: feet.x, y: feet.y, w: feet.w, h: feet.h }, length: 17 });
+      drawMoonlight(g, this.map.w, this.map.h, blockers);
+    }
+    // The portal, after the darkness: it keeps its own light.
+    if (holeShown) {
+      drawHole(g, t, this.reducedMotion);
+      if (night) drawPortalHalo(g, t, this.reducedMotion);
+    }
+    if (night && this.bagCoversHole(bag)) drawPortalLeak(g, bag.x, bag.y, t, this.reducedMotion);
+
+    // Objects: in the dark they are drawn on their own layer and dimmed there, so the light on the floor
+    // is never laid over them.
+    const layer = night ? this.objectsLayer() : null;
+    const sg = layer ? layer.ctx : g;
+    if (layer) {
+      sg.globalCompositeOperation = "source-over";
+      sg.clearRect(0, 0, this.map.w, this.map.h);
+    }
+    this.drawCtx = sg;
+    this.catEyes = [];
     const cabinets = partnerCabinets;
+    const catAtRest = cat.pose === "loaf";
     const sprites: { y: number; draw: () => void }[] = [
-      { y: 74, draw: () => drawRig(g, t, near === "rig" || this.mode !== "room", this.linked) },
-      { y: 74, draw: () => this.prop("telescope", t, () => drawTelescope(g, t)) },
-      { y: 75, draw: () => this.prop("lamp", t, () => drawLamp(g)) },
-      { y: 126, draw: () => this.prop("vcr", t, () => drawVcrStation(g, t, near === "vcr")) },
-      { y: bag.y + 20, draw: () => this.prop("beanbag", t, () => drawBeanbag(g, bag.x + shake, bag.y), bag.x - BEANBAG_HOME.x + shake, bag.y - BEANBAG_HOME.y) },
-      ...(this.seat.state === "sat" ? [{ y: bag.y + 22, draw: () => drawBeanbagFront(g, bag.x + shake, bag.y) }] : []),
-      { y: 146, draw: () => this.prop("cat", t, () => drawCat(g, t, near === "cat")) },
-      { y: 150, draw: () => this.prop("tar", t, () => drawTarMachine(g, t, near === "tar")) },
+      { y: 74, draw: () => drawRig(sg, t, near === "rig" || this.mode !== "room", this.linked) },
+      { y: 74, draw: () => this.prop("telescope", t, () => drawTelescope(sg, t)) },
+      { y: 75, draw: () => this.prop("lamp", t, () => drawLamp(sg, !night)) },
+      { y: 126, draw: () => this.prop("vcr", t, () => drawVcrStation(sg, t, near === "vcr")) },
+      { y: bag.y + 20, draw: () => this.prop("beanbag", t, () => drawBeanbag(sg, bag.x + shake, bag.y), bag.x - BEANBAG_HOME.x + shake, bag.y - BEANBAG_HOME.y) },
+      ...(this.seat.state === "sat" ? [{ y: bag.y + 22, draw: () => drawBeanbagFront(sg, bag.x + shake, bag.y) }] : []),
+      {
+        y: Math.round(cat.y) + 12,
+        draw: () => {
+          if (catAtRest) this.prop("cat", t, () => drawCat(sg, t, near === "cat", Math.round(cat.x), Math.round(cat.y)), Math.round(cat.x) - 178, Math.round(cat.y) - 134);
+          else this.catEyes = drawCatAwake(sg, cat, t);
+        },
+      },
+      { y: 150, draw: () => this.prop("tar", t, () => drawTarMachine(sg, t, near === "tar")) },
       {
         y: 196,
         draw: () => {
-          drawPartnerStage(g, t);
-          cabinets.forEach((cab, i) => this.prop(cab.id, t, () => drawPartnerCabinet(g, t, cab, i, near === cab.id)));
-          drawPartnerLights(g, t, cabinets);
+          drawPartnerStage(sg, t);
+          cabinets.forEach((cab, i) => this.prop(cab.id, t, () => drawPartnerCabinet(sg, t, cab, i, near === cab.id)));
+          drawPartnerLights(sg, t, cabinets);
         },
       },
-      { y: 196, draw: () => this.prop("trnr", t, () => drawTrnrMachine(g, t, near === "trnr")) },
-      { y: 196, draw: () => this.prop("crate", t, () => drawCrate(g, t, this.shards)) },
-      { y: 208, draw: () => this.prop("plant", t, () => drawPlant(g, t)) },
-      { y: this.seat.state === "sat" ? bag.y + 21 : p.y, draw: () => this.drawPlayer(g) },
+      { y: 196, draw: () => this.prop("trnr", t, () => drawTrnrMachine(sg, t, near === "trnr")) },
+      { y: 196, draw: () => this.prop("crate", t, () => drawCrate(sg, t, this.shards)) },
+      { y: 208, draw: () => this.prop("plant", t, () => drawPlant(sg, t)) },
+      { y: this.seat.state === "sat" ? bag.y + 21 : p.y, draw: () => this.drawPlayer(sg) },
     ];
     sprites.sort((a, b) => a.y - b.y);
     for (const sprite of sprites) sprite.draw();
-    if (!this.lampOn) {
-      // The room dims, but not the window: the Moon is the light now.
-      const win = WINDOW_RECT;
-      g.fillStyle = "rgba(3, 5, 14, 0.42)";
-      g.fillRect(0, 0, this.map.w, win.y);
-      g.fillRect(0, win.y + win.h, this.map.w, this.map.h - win.y - win.h);
-      g.fillRect(0, win.y, win.x, win.h);
-      g.fillRect(win.x + win.w, win.y, this.map.w - win.x - win.w, win.h);
-      g.globalCompositeOperation = "lighter";
-      g.drawImage(moonlightLayer(this.map.w, this.map.h), 0, 0);
-      g.globalCompositeOperation = "source-over";
-      // A hint of the portal: blue light leaking from under the beanbag before it is moved.
-      if (!this.bag && !this.bagSlide) {
-        const bag = this.bagArt();
-        drawPortalLeak(g, bag.x, bag.y, t, this.reducedMotion);
-      }
+    this.drawCtx = null;
+    if (layer) {
+      // Dim only what is on the layer, then lay it over the lit floor.
+      sg.globalCompositeOperation = "source-atop";
+      this.dim(sg);
+      sg.globalCompositeOperation = "source-over";
+      g.drawImage(layer.canvas, 0, 0);
+      // The cat's eyes catch the little light there is.
+      if (this.catEyes.length) drawCatEyes(g, this.catEyes, !this.reducedMotion && Math.floor(this.clock * 1.5) % 9 === 0);
     }
   }
 

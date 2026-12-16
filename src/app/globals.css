@@ -2598,3 +2598,14 @@ kbd {
     padding: 18px 16px 18px;
   }
 }
+
+/* round 8: the way out through the vent */
+.duct-scene {
+  display: block;
+  width: 100%;
+  max-width: 288px;
+  aspect-ratio: 96 / 40;
+  margin: 0 auto 12px;
+  image-rendering: pixelated;
+  border: 3px solid #0c1018;
+}

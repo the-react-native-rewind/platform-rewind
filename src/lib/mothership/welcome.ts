@@ -1,9 +1,9 @@
 /** Terminal lines shown before any model is involved. Safe for the browser bundle. */
 export const WELCOME = [
   "INCOMING TRANSMISSION . . . LOCKED",
-  "Hello, small Earth developer.",
-  "We have watched your planet ship, break and rewind for a very long time.",
-  "Two humans send us their reports. Tune in to one or both, and the line opens.",
+  "Hello, small Earth developer. This is the Mothership, and this terminal is a free email newsletter signup.",
+  "There are two newsletters: The React Native Rewind (weekly React Native news) and The Agentic Rewind (AI tools, tested). Pick one or both below.",
+  "Enter your email and we send you a confirmation email for each one. Nothing starts until you click the link in it. Then the line opens.",
 ];
 
 export const WELCOME_BACK = ["LINE OPEN . . . OK", "Welcome back, Cadet. We kept the channel warm."];

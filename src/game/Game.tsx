@@ -5,7 +5,7 @@ import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
-import { CratePanel, DialogPanel, LogPanel, MachinePanel, SHARDS, PartnerPanel, TelescopePanel } from "@/game/Panels";
+import { CratePanel, DialogPanel, LogPanel, MachinePanel, SHARDS, PartnerPanel, TelescopePanel, VentExitPanel } from "@/game/Panels";
 import { BOARD_RECT, maps, type InteractableId, type MapId } from "@/game/room";
 import { loadSprites } from "@/game/sprites";
 import { addShard, readGame, updateGame, useGame, useReducedMotion } from "@/game/store";
@@ -15,7 +15,7 @@ import { TapeDeck } from "@/game/TapeDeck";
 import { Terminal } from "@/game/Terminal";
 
 type Phase = "boot" | "intro" | "zoom-in" | "terminal" | "board" | "zoom-out" | "room";
-type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "hole" | "window" | "partner-a" | "partner-b" | "log" | "seam";
+type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "hole" | "window" | "partner-a" | "partner-b" | "log" | "seam" | "vent" | "vent-exit";
 
 const SOURCE_NAMES = { trnr: "The React Native Rewind", tar: "The Agentic Rewind" } as const;
 const TRAVEL_MS = 520;
@@ -138,6 +138,19 @@ export function Game() {
         engine?.toggleSeat();
         return;
       }
+      if (id === "vent") {
+        if (!engine) return;
+        engine.setMode("frozen");
+        if (engine.ventReady) {
+          // The beanbag is under it: the cover comes off and the cadet crawls out.
+          engine.ventOpen = true;
+          updateGame((current) => ({ ...current, vent: true }));
+          setPanel("vent-exit");
+        } else {
+          setPanel("vent");
+        }
+        return;
+      }
       if (id === "lamp") {
         engine?.toggleLamp();
         return;
@@ -227,6 +240,7 @@ export function Game() {
     engine.linked = Boolean(state.access) || state.signedUp;
     engine.logRead = state.foundLog;
     engine.restoreBeanbag(state.beanbag);
+    engine.ventOpen = state.vent;
     engine.start();
     void loadSprites().then((sprites) => {
       if (alive) engine.sprites = sprites;
@@ -449,7 +463,8 @@ export function Game() {
       {panel === "telescope" && <TelescopePanel onClose={closePanel} onShard={showShard} />}
       {panel === "box" && <CratePanel onClose={closePanel} />}
       {panel === "log" && <LogPanel onClose={closePanel} onFound={keepLog} />}
-      {(panel === "cat" || panel === "plant" || panel === "seam" || panel === "hole" || panel === "window") && <DialogPanel id={panel} onClose={closePanel} />}
+      {(panel === "cat" || panel === "plant" || panel === "seam" || panel === "hole" || panel === "window" || panel === "vent") && <DialogPanel id={panel} onClose={closePanel} />}
+      {panel === "vent-exit" && <VentExitPanel onClose={closePanel} />}
 
       {toast && (
         <p className="toast" role="status">

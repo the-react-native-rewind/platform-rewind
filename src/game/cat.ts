@@ -1,0 +1,205 @@
+import { CAT_HOME } from "@/game/room";
+
+/**
+ * Pixel the cat. By day it sleeps in a loaf on the rug. With the room light off it wakes: it walks,
+ * zooms between spots, hops, spins after its tail and sits to stare at the cadet. When the light is
+ * back on it pads home and curls up again. Pure state and steps, so it can be tested without a canvas.
+ */
+export type CatPose = "loaf" | "walk" | "zoom" | "hop" | "sit" | "stare" | "spin";
+
+export type Cat = {
+  /** Top-left of the cat's artwork, like CAT_HOME. */
+  x: number;
+  y: number;
+  face: 1 | -1;
+  pose: CatPose;
+  /** Seconds spent in this pose, and how long it lasts. */
+  t: number;
+  dur: number;
+  target: { x: number; y: number } | null;
+  /** How far it is off the floor right now (hops). */
+  lift: number;
+  /** Seconds it has been stuck against something. */
+  stuck: number;
+};
+
+export type CatWorld = {
+  /** Can the cat's footprint stand with its artwork top-left here? */
+  fits(x: number, y: number): boolean;
+  rand(): number;
+  player: { x: number; y: number };
+  /** Reduced motion: slower, no zoomies, hops or spins. */
+  calm: boolean;
+};
+
+export function newCat(): Cat {
+  return { x: CAT_HOME.x, y: CAT_HOME.y, face: -1, pose: "loaf", t: 0, dur: 0, target: null, lift: 0, stuck: 0 };
+}
+
+export const WALK_SPEED = 26;
+export const ZOOM_SPEED = 118;
+const HOME_SPEED = 44;
+/** Artwork top-left bounds the cat wanders in, so it stays on the floor. */
+export const CAT_ROAM = { x0: 12, x1: 350, y0: 58, y1: 192 };
+
+export function atHome(cat: Cat): boolean {
+  return Math.abs(cat.x - CAT_HOME.x) < 0.6 && Math.abs(cat.y - CAT_HOME.y) < 0.6;
+}
+
+function clearLine(cat: Cat, to: { x: number; y: number }, world: CatWorld): boolean {
+  const dist = Math.hypot(to.x - cat.x, to.y - cat.y);
+  const n = Math.max(1, Math.ceil(dist / 3));
+  for (let i = 1; i <= n; i++) {
+    if (!world.fits(cat.x + ((to.x - cat.x) * i) / n, cat.y + ((to.y - cat.y) * i) / n)) return false;
+  }
+  return true;
+}
+
+function pickSpot(cat: Cat, world: CatWorld, minDist: number): { x: number; y: number } | null {
+  for (let i = 0; i < 14; i++) {
+    const spot = {
+      x: Math.round(CAT_ROAM.x0 + world.rand() * (CAT_ROAM.x1 - CAT_ROAM.x0)),
+      y: Math.round(CAT_ROAM.y0 + world.rand() * (CAT_ROAM.y1 - CAT_ROAM.y0)),
+    };
+    if (Math.hypot(spot.x - cat.x, spot.y - cat.y) < minDist) continue;
+    if (world.fits(spot.x, spot.y) && clearLine(cat, spot, world)) return spot;
+  }
+  return null;
+}
+
+function begin(cat: Cat, pose: CatPose, dur: number) {
+  cat.pose = pose;
+  cat.t = 0;
+  cat.dur = dur;
+  cat.lift = 0;
+}
+
+/** Chooses what the awake cat does next. */
+function nextAction(cat: Cat, world: CatWorld) {
+  const roll = world.rand();
+  const toPlayer = world.player.x < cat.x + 11 ? -1 : 1;
+  if (roll < 0.34 || (world.calm && roll < 0.7)) {
+    const spot = pickSpot(cat, world, 24);
+    if (spot) {
+      cat.target = spot;
+      cat.face = spot.x < cat.x ? -1 : 1;
+      begin(cat, "walk", 12);
+      return;
+    }
+  }
+  if (!world.calm && roll < 0.58) {
+    const spot = pickSpot(cat, world, 70);
+    if (spot) {
+      cat.target = spot;
+      cat.face = spot.x < cat.x ? -1 : 1;
+      begin(cat, "zoom", 6);
+      return;
+    }
+  }
+  if (!world.calm && roll < 0.7) {
+    begin(cat, "hop", 0.5 * (2 + Math.floor(world.rand() * 3)));
+    return;
+  }
+  if (!world.calm && roll < 0.78) {
+    begin(cat, "spin", 1.1);
+    return;
+  }
+  if (roll < 0.9) {
+    cat.face = toPlayer;
+    begin(cat, "stare", 1.6 + world.rand() * 2.2);
+    return;
+  }
+  begin(cat, "sit", 1.2 + world.rand() * 1.8);
+}
+
+function moveToward(cat: Cat, speed: number, dt: number, world: CatWorld): boolean {
+  const goal = cat.target;
+  if (!goal) return true;
+  const dx = goal.x - cat.x;
+  const dy = goal.y - cat.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.8) {
+    cat.x = goal.x;
+    cat.y = goal.y;
+    return true;
+  }
+  const step = Math.min(dist, speed * dt);
+  const nx = cat.x + (dx / dist) * step;
+  const ny = cat.y + (dy / dist) * step;
+  if (world.fits(nx, ny)) {
+    cat.x = nx;
+    cat.y = ny;
+    cat.stuck = 0;
+  } else if (world.fits(nx, cat.y)) {
+    cat.x = nx;
+    cat.stuck += dt;
+  } else if (world.fits(cat.x, ny)) {
+    cat.y = ny;
+    cat.stuck += dt;
+  } else {
+    cat.stuck += dt;
+  }
+  if (dx) cat.face = dx < 0 ? -1 : 1;
+  return false;
+}
+
+/** Advances the cat by dt seconds. `night` is the light being off. */
+export function stepCat(cat: Cat, dt: number, night: boolean, world: CatWorld) {
+  cat.t += dt;
+  if (!night) {
+    // Back to the rug, then the loaf.
+    if (cat.pose === "loaf" && atHome(cat)) return;
+    if (cat.pose !== "walk" || !cat.target || cat.target.x !== CAT_HOME.x || cat.target.y !== CAT_HOME.y) {
+      cat.target = { x: CAT_HOME.x, y: CAT_HOME.y };
+      begin(cat, "walk", 60);
+      cat.t = 0;
+    }
+    const arrived = moveToward(cat, HOME_SPEED, dt, world);
+    if (arrived || cat.stuck > 3) {
+      // Stuck behind something for good: curl up where it is, and try again next time round.
+      if (arrived) {
+        cat.x = CAT_HOME.x;
+        cat.y = CAT_HOME.y;
+      }
+      cat.face = -1;
+      cat.target = null;
+      cat.stuck = 0;
+      begin(cat, "loaf", 0);
+    }
+    return;
+  }
+  if (cat.pose === "loaf") {
+    // Wakes up with a stretch and a stare.
+    cat.face = world.player.x < cat.x + 11 ? -1 : 1;
+    begin(cat, "stare", 1.2);
+    return;
+  }
+  switch (cat.pose) {
+    case "walk":
+    case "zoom": {
+      const speed = cat.pose === "zoom" ? ZOOM_SPEED : world.calm ? WALK_SPEED * 0.6 : WALK_SPEED;
+      const done = moveToward(cat, speed, dt, world);
+      if (done || cat.stuck > 0.5 || cat.t > cat.dur) {
+        cat.target = null;
+        cat.stuck = 0;
+        nextAction(cat, world);
+      }
+      break;
+    }
+    case "hop": {
+      const phase = (cat.t / 0.5) % 1;
+      cat.lift = Math.round(Math.sin(phase * Math.PI) * 7);
+      if (cat.t >= cat.dur) nextAction(cat, world);
+      break;
+    }
+    case "spin": {
+      cat.face = Math.floor(cat.t / 0.12) % 2 ? 1 : -1;
+      if (cat.t >= cat.dur) nextAction(cat, world);
+      break;
+    }
+    default: {
+      if (cat.pose === "stare") cat.face = world.player.x < cat.x + 11 ? -1 : 1;
+      if (cat.t >= cat.dur) nextAction(cat, world);
+    }
+  }
+}

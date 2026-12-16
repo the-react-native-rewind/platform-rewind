@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, canPlaceBeanbag, feetBox, HATCH, HOLE_ITEM, HOLE_SOLID, maps, overlaps, placeBeanbag, type GameMap } from "./room";
+import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_STEP, pushedFrom, BEANBAG_SOLID, canPlaceBeanbag, feetBox, HATCH, HOLE_ITEM, HOLE_SOLID, maps, overlaps, placeBeanbag, type GameMap } from "./room";
 import { activeFlash, ALIEN_FLICKER, alienFlashes, bayer, nextWindowGlitch } from "./sim";
 
 function free(map: GameMap, x: number, y: number): boolean {
@@ -87,12 +87,10 @@ describe("the beanbag and the hole", () => {
     expect(maps.room.interactables).not.toContain(HOLE_ITEM);
   });
 
-  it.each(shoves)("can be shoved %s, leaving a solid hole you can still look at", (_name, offset) => {
+  it.each(shoves)("can be shoved one step %s, leaving a hole you can still look at", (_name, offset) => {
     expect(canPlaceBeanbag(offset)).toBe(true);
     placeBeanbag(offset);
-    expect(maps.room.solids).toContain(HOLE_SOLID);
     expect(maps.room.interactables).toContain(HOLE_ITEM);
-    expect(overlaps(BEANBAG_SOLID, HOLE_SOLID)).toBe(false);
     expect(reachable(BEANBAG_ITEM)).toBe(true);
     expect(reachable(HOLE_ITEM)).toBe(true);
     // nothing else was pushed into
@@ -104,10 +102,19 @@ describe("the beanbag and the hole", () => {
     placeBeanbag(BEANBAG_PUSH.left);
     placeBeanbag(BEANBAG_PUSH.up);
     placeBeanbag(null);
-    expect(maps.room.solids.filter((solid) => solid === HOLE_SOLID)).toHaveLength(0);
     expect(maps.room.interactables.filter((item) => item === HOLE_ITEM)).toHaveLength(0);
     expect(BEANBAG_SOLID.x).toBe(274);
     expect(BEANBAG_SOLID.y).toBe(124);
+  });
+
+  it("moves a grid step at a time and clears the hole after a few shoves", () => {
+    expect(BEANBAG_PUSH.left).toEqual({ dx: -BEANBAG_STEP, dy: 0 });
+    let at = pushedFrom(null, "left");
+    for (let i = 0; i < 3; i++) at = pushedFrom(at, "left");
+    expect(canPlaceBeanbag(at)).toBe(true);
+    placeBeanbag(at);
+    expect(overlaps(BEANBAG_SOLID, HOLE_SOLID)).toBe(false);
+    placeBeanbag(null);
   });
 
   it("can be walked into from the side anywhere level with the artwork, not only at its base", () => {

@@ -100,11 +100,11 @@ export function Terminal({
     event.preventDefault();
     if (stage !== "signup") return;
     if (lists.length === 0) {
-      push(entry("error", "Pick at least one signal to tune in to.", true));
+      push(entry("error", "Pick at least one newsletter to subscribe to.", true));
       return;
     }
     setStage("sending");
-    push(entry("system", `TRANSMITTING . . . ${lists.length === 2 ? "2 SIGNALS" : "1 SIGNAL"}`, still));
+    push(entry("system", `SUBSCRIBING . . . ${lists.length === 2 ? "2 NEWSLETTERS" : "1 NEWSLETTER"}`, still));
     const result = await signup(email, lists, honeypot);
     if (!result.ok) {
       push(entry("error", result.error, still));
@@ -189,7 +189,7 @@ export function Terminal({
         {stage !== "chat" && !typing && (
           <form className="term-form" onSubmit={onSignup}>
             <fieldset className="term-lists">
-              <legend>Choose your signals</legend>
+              <legend>Subscribe to our free email newsletters</legend>
               {LISTS.map((list) => (
                 <label key={list.id} className="term-check">
                   <input type="checkbox" checked={lists.includes(list.id)} onChange={() => toggle(list.id)} />
@@ -222,9 +222,9 @@ export function Terminal({
               />
             </label>
             <button className="term-send" type="submit" disabled={stage === "sending"}>
-              {stage === "sending" ? "Transmitting" : "Transmit"}
+              {stage === "sending" ? "Subscribing" : "Subscribe"}
             </button>
-            <p className="term-fine">Each signal sends one confirmation email. Unsubscribe any time.</p>
+            <p className="term-fine">Free. Each newsletter sends you a confirmation email first; you are only subscribed once you click its link. Unsubscribe any time.</p>
           </form>
         )}
 
