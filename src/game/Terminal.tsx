@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { signup, talk } from "@/game/api";
 import { GlyphRain } from "@/game/GlyphRain";
 import { NEWSLETTER_OPTIONS } from "@/game/quickSignup";
-import { addShard, readGame, updateGame, type ChatLine } from "@/game/store";
+import { readGame, updateGame, type ChatLine } from "@/game/store";
 import { WELCOME, WELCOME_BACK, WELCOME_LINKED } from "@/lib/mothership/welcome";
 
 type Kind = "system" | "ship" | "cadet" | "status" | "error";
@@ -24,13 +24,11 @@ export function Terminal({
   still,
   note,
   onLeave,
-  onShard,
 }: {
   linked: boolean;
   still: boolean;
   note: string | null;
   onLeave: () => void;
-  onShard: (shard: number) => void;
 }) {
   const [entries, setEntries] = useState<Entry[]>(() => {
     const opening: Entry[] = [];
@@ -118,11 +116,9 @@ export function Terminal({
       source: state.source ?? "site",
       signedUp: true,
     }));
-    addShard(1);
-    onShard(1);
     push(
       ...result.lines.map((line) => entry("status", line, still)),
-      entry("system", "LINE OPEN . . . SHARD 1 OF 6: SIGNAL", still),
+      entry("system", "LINE OPEN . . . SIGNAL ESTABLISHED", still),
       entry(
         "ship",
         result.pending && !readGame().access

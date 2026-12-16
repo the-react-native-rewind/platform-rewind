@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { addShard, useGame, useReducedMotion } from "@/game/store";
+import { useReducedMotion } from "@/game/store";
 import { SHOW_LABELS, visibleVideos, YOUTUBE_CHANNEL_URL, type Video } from "@/lib/videos";
 
 type Phase = "idle" | "inserting" | "rewind" | "playing" | "paused";
@@ -61,9 +61,8 @@ function Cassette({ video }: { video: Video }) {
 const DRAG_SLOP = 6;
 const DOUBLE_TAP_MS = 380;
 
-export function TapeDeck({ onClose, onShard, startWith }: { onClose: () => void; onShard: (n: number) => void; startWith?: string | null }) {
+export function TapeDeck({ onClose, startWith }: { onClose: () => void; startWith?: string | null }) {
   const tapes = visibleVideos();
-  const game = useGame();
   const initial = startWith ? (tapes.find((video) => video.videoId === startWith) ?? null) : null;
   const [loaded, setLoaded] = useState<Video | null>(initial);
   const [phase, setPhase] = useState<Phase>(initial ? "inserting" : "idle");
@@ -81,18 +80,10 @@ export function TapeDeck({ onClose, onShard, startWith }: { onClose: () => void;
     return () => list.forEach((id) => window.clearTimeout(id));
   }, []);
 
-  const award = () => {
-    if (!game.shards.includes(2)) {
-      addShard(2);
-      onShard(2);
-    }
-  };
-
   const run = (video: Video) => {
     timers.current.forEach((id) => window.clearTimeout(id));
     timers.current = [];
     setLoaded(video);
-    award();
     if (still) {
       setPhase("playing");
       return;
@@ -107,7 +98,6 @@ export function TapeDeck({ onClose, onShard, startWith }: { onClose: () => void;
   useEffect(() => {
     if (started.current || !initial) return;
     started.current = true;
-    award();
     if (still) {
       timers.current.push(window.setTimeout(() => setPhase("playing"), 0));
       return;

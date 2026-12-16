@@ -260,7 +260,7 @@ function drawEdgeHints(ctx: CanvasRenderingContext2D, padX: number, padY: number
 /** Dithered fade to the void at the screen's own borders. Built once per screen size. */
 export function buildScreenFade(w: number, h: number, cell: number): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(w, h);
-  const band = Math.max(cell * 10, Math.round(Math.min(w, h) * 0.07));
+  const band = Math.max(cell * 7, Math.round(Math.min(w, h) * 0.05));
   ctx.fillStyle = "#04060a";
   const cols = Math.ceil(w / cell);
   const rows = Math.ceil(h / cell);
