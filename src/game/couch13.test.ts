@@ -14,7 +14,7 @@ import {
 } from "./cat";
 import { FAST_AFTER_S } from "./engine";
 import {
-  BAG_WALL_GAP,
+  BAG_WALL_OVERLAP,
   BEANBAG_SOLID,
   BEANBAG_HOME,
   CHAMBER_WALK,
@@ -154,11 +154,11 @@ describe("the vent: high up, reached by standing on the beanbag", () => {
   });
 
   it("the beanbag stops on the floor in front of the wall, under the vent", () => {
-    expect(BAG_WALL_GAP).toBeGreaterThan(0);
+    expect(BAG_WALL_OVERLAP).toBeGreaterThan(0);
     placeBeanbag({ dx: -192, dy: -200 });
     // never placed over the wall
-    placeBeanbag({ dx: -192, dy: FLOOR_TOP + BAG_WALL_GAP - BEANBAG_HOME.y });
-    expect(BEANBAG_SOLID.y).toBe(FLOOR_TOP + BAG_WALL_GAP);
+    placeBeanbag({ dx: -192, dy: FLOOR_TOP - BAG_WALL_OVERLAP - BEANBAG_HOME.y });
+    expect(BEANBAG_SOLID.y).toBe(FLOOR_TOP - BAG_WALL_OVERLAP);
     const centre = BEANBAG_SOLID.x + BEANBAG_SOLID.w / 2;
     expect(Math.abs(centre - (VENT.x + VENT.w / 2))).toBeLessThanOrEqual(4);
     placeBeanbag(null);
@@ -167,7 +167,7 @@ describe("the vent: high up, reached by standing on the beanbag", () => {
 
   it("standing on it, the cadet's raised hands reach the vent", () => {
     // perched feet at bag top + 1; raised hands 27 px above the feet
-    const bagTop = FLOOR_TOP + BAG_WALL_GAP;
+    const bagTop = FLOOR_TOP - BAG_WALL_OVERLAP;
     const hands = bagTop + 1 - 27;
     expect(hands).toBeLessThanOrEqual(VENT.y + VENT.h);
     expect(hands).toBeGreaterThanOrEqual(VENT.y);

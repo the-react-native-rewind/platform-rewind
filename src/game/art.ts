@@ -908,14 +908,16 @@ export function drawCadetReaching(ctx: Ctx, fx: number, fy: number) {
   }
 }
 
-/** A beanbag pushed back against the wall: its shadow on the skirting and the sliver of floor behind it. */
+/**
+ * A beanbag pushed back against the wall: its back overlaps the skirting, so all it needs is a
+ * little shade where the two meet: a dithered shadow on the skirting either side of it.
+ */
 export function drawWallContact(ctx: Ctx, bagX: number, bagY: number) {
-  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-  ctx.fillRect(bagX + 1, FLOOR_TOP, 24, bagY + 4 - FLOOR_TOP);
-  // Its shadow up the skirting: solid near the floor, dithered above.
-  ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
-  ctx.fillRect(bagX + 2, FLOOR_TOP - 3, 22, 3);
-  for (let yy = FLOOR_TOP - 6; yy < FLOOR_TOP - 3; yy++) for (let xx = bagX + 3 + (yy % 2); xx < bagX + 23; xx += 2) ctx.fillRect(xx, yy, 1, 1);
+  ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+  for (let yy = bagY; yy < FLOOR_TOP; yy++) {
+    for (const xx of [bagX - 1, bagX + 26]) ctx.fillRect(xx, yy, 1, 1);
+    for (const xx of [bagX - 2, bagX + 27]) if ((yy + xx) % 2 === 0) ctx.fillRect(xx, yy, 1, 1);
+  }
 }
 
 export function drawCadet(ctx: Ctx, fx: number, fy: number, facing: Facing, step: number, moving: boolean, pushing = false) {

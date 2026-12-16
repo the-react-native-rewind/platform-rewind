@@ -6,6 +6,7 @@ import { Goodbye } from "@/game/Goodbye";
 import { sound } from "@/game/sound";
 import { SoundToggle } from "@/game/SoundToggle";
 import { GlyphRain } from "@/game/GlyphRain";
+import { SignalCount, Supporters } from "@/game/Supporters";
 import { NEWSLETTER_OPTIONS } from "@/game/quickSignup";
 import { GLITCH_MS, GREEN_HOLD_MS, shownSegments, type Entrance } from "@/game/termHighlight";
 import { addShard, readGame, updateGame, type ChatLine } from "@/game/store";
@@ -103,11 +104,11 @@ export function Terminal({
     return () => window.clearInterval(timer);
   }, [typing]);
 
-  // Keep the newest line in view.
+  // Keep the newest line in view while it types; once it has all typed, show it from the top.
   useEffect(() => {
     const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
-  }, [entries]);
+    if (log) log.scrollTop = typing || stage === "chat" ? log.scrollHeight : 0;
+  }, [entries, typing, stage]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -189,7 +190,7 @@ export function Terminal({
   };
 
   return (
-    <div className="term" role="dialog" aria-modal="true" aria-label="Mothership terminal">
+    <div className={`term${stage === "bye" ? (still ? " is-leaving-still" : " is-leaving") : ""}`} role="dialog" aria-modal="true" aria-label="Mothership terminal">
       <GlyphRain side="left" still={still} />
       <GlyphRain side="right" still={still} />
       <div className={`term-crt${still ? "" : " term-flicker"}${stage === "chat" ? " is-chat" : ""}${fancy && stage !== "chat" ? ` is-entrance is-${entrance}` : ""}${stage === "bye" ? (still ? " is-bye-still" : " is-bye") : ""}`}>
@@ -219,6 +220,8 @@ export function Terminal({
             </p>
           ))}
         </div>
+
+        {stage !== "chat" && stage !== "bye" && !typing && <SignalCount />}
 
         {stage !== "chat" && !typing && (
           <form className="term-form" onSubmit={onSignup}>
@@ -270,7 +273,8 @@ export function Terminal({
           </form>
         )}
 
-        {stage === "bye" && <Goodbye still={still} onDone={leave} />}
+        {stage !== "chat" && stage !== "bye" && !typing && <Supporters />}
+
 
         {stage === "chat" && !typing && (
           <form className="term-form term-chat" onSubmit={onSend}>
@@ -292,6 +296,7 @@ export function Terminal({
           </form>
         )}
       </div>
+      {stage === "bye" && <Goodbye still={still} onDone={leave} />}
     </div>
   );
 }

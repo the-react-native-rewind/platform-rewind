@@ -8,7 +8,7 @@ import { moonPhase, STILL_FLASH, WEIRD_AFTER_MS, WEIRD_LINE } from "./telescopeM
 import {
   BEANBAG_SOLID,
   BOARD_PATH,
-  BAG_WALL_GAP,
+  BAG_WALL_OVERLAP,
   FLOOR_TOP,
   INTRO_TO,
   WALK_BOUNDS,
@@ -211,8 +211,8 @@ describe("pushing the couch: up against the wall", () => {
 
   it("ends flush with the wall under the vent, no gap", () => {
     const at = shove({ dx: -192, dy: 0 }, "up");
-    // its back on the floor right in front of the skirting: the wall line plus a sliver of floor
-    expect(124 + at.dy).toBe(FLOOR_TOP + BAG_WALL_GAP);
+    // its back on the floor right in front of the skirting: the wall line plus overlapping the skirting
+    expect(124 + at.dy).toBe(FLOOR_TOP - BAG_WALL_OVERLAP);
     expect(pushTarget(at, "up")).toBeNull();
     expect(ventReady(at)).toBe(true);
     expect(beanbagFlush(at)).toBe(true);

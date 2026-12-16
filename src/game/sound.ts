@@ -13,7 +13,8 @@ export type SoundName =
   | "check"
   | "uncheck"
   | "subscribe"
-  | "fall"
+  | "power-down"
+  | "power-up"
   | "click"
   | "light-on"
   | "light-off"
@@ -40,7 +41,7 @@ export type SoundName =
 export const SOUND_KEY = "tpr.sound";
 export const MASTER_GAIN = 0.16;
 /** The quietest a sound may repeat (ms): typing ticks and footsteps never pile up. */
-export const MIN_GAP_MS: Partial<Record<SoundName, number>> = { type: 34, key: 25, step: 120, fall: 90, click: 40 };
+export const MIN_GAP_MS: Partial<Record<SoundName, number>> = { type: 34, key: 25, step: 120, "power-down": 200, "power-up": 200, click: 40 };
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
@@ -96,14 +97,30 @@ export const RECIPES: Record<SoundName, { tones?: Tone[]; noise?: Noise[] }> = {
       { type: "square", from: 784, at: 0.14, dur: 0.14, gain: 0.05 },
     ],
   },
-  // The letters sliding away as digital rain: a low, eerie downward slide with a hiss that thins out.
-  fall: {
+  // An old screen shutting down: a whine that falls away, a rush of air, and a dull thunk at the end.
+  "power-down": {
     tones: [
-      { type: "sawtooth", from: 150, to: 52, dur: 1.7, gain: 0.03 },
-      { type: "square", from: 226, to: 77, at: 0.06, dur: 1.6, gain: 0.012 },
-      { type: "sine", from: 74, to: 41, at: 0.2, dur: 1.5, gain: 0.05 },
+      { type: "sawtooth", from: 1900, to: 70, dur: 0.62, gain: 0.03 },
+      { type: "sine", from: 950, to: 40, dur: 0.62, gain: 0.05 },
+      { type: "sine", from: 90, to: 38, at: 0.6, dur: 0.22, gain: 0.2 },
     ],
-    noise: [{ dur: 1.7, gain: 0.045, filter: "bandpass", freq: 1400, q: 2.5, to: 160 }],
+    noise: [
+      { dur: 0.6, gain: 0.05, filter: "bandpass", freq: 2400, q: 1.5, to: 200 },
+      { at: 0.6, dur: 0.1, gain: 0.14, filter: "lowpass", freq: 300 },
+    ],
+  },
+  // And coming back: a crackle of static, then a mains hum and a rising whine as the tube warms up.
+  "power-up": {
+    tones: [
+      { type: "sine", from: 60, dur: 0.5, gain: 0.05 },
+      { type: "sawtooth", from: 180, to: 1500, at: 0.05, dur: 0.42, gain: 0.02 },
+      { type: "square", from: 2400, to: 1900, at: 0.2, dur: 0.06, gain: 0.015 },
+    ],
+    noise: [
+      { dur: 0.16, gain: 0.16, filter: "highpass", freq: 3200 },
+      { at: 0.18, dur: 0.1, gain: 0.12, filter: "bandpass", freq: 2000, q: 0.8 },
+      { at: 0.32, dur: 0.14, gain: 0.07, filter: "highpass", freq: 4200 },
+    ],
   },
   click: { tones: [{ type: "square", from: 1250, dur: 0.008, gain: 0.04 }], noise: [{ dur: 0.012, gain: 0.05, filter: "highpass", freq: 2500 }] },
   // A wall switch: a crisp snap and a little thump.

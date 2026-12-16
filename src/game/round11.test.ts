@@ -2,28 +2,21 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { skipsIntro } from "@/game/arrival";
 import {
+  BLACK_MS,
   CHAR_MS,
-  emptyAtMs,
+  COLLAPSE_MS,
+  GLITCH_MS,
   GOODBYE_LINES,
   GOODBYE_TEXT,
-  GREEN_LAG_MS,
   HOLD_MS,
-  LAST_START_MS,
   MESSAGE_LENGTH,
-  RAIN_GLITCH_MS,
-  RAIN_SPEED,
-  rainAt,
-  rainChar,
-  rainOf,
-  RAIN_CHARS,
-  SNAP,
-  TRAIL,
-  trailAlpha,
+  POWER_ON_AT_MS,
+  POWER_ON_MS,
   STILL_MS,
-  totalMs,
+  TOTAL_MS,
   typedCount,
   typedLines,
-  typeStartMs,
+  TYPE_START_MS,
 } from "@/game/goodbye";
 
 const src = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -54,79 +47,20 @@ describe("goodbye: the message", () => {
 });
 
 describe("goodbye: the timing", () => {
-  it("glitches first, starts the green right behind the gray, then empties the screen, then types", () => {
-    expect(RAIN_GLITCH_MS).toBeGreaterThanOrEqual(250);
-    // the green letters follow the gray ones without a gap where only they are left on screen
-    expect(GREEN_LAG_MS).toBeGreaterThan(0);
-    expect(GREEN_LAG_MS).toBeLessThanOrEqual(600);
-    for (const height of [844, 900, 1366]) {
-      expect(emptyAtMs(height)).toBeGreaterThan(LAST_START_MS);
-      expect(typeStartMs(height)).toBeGreaterThan(emptyAtMs(height));
-      expect(totalMs(height)).toBe(typeStartMs(height) + MESSAGE_LENGTH * CHAR_MS + HOLD_MS);
-    }
+  it("glitches, shuts down, sits in black, powers on, then types, in that order", () => {
+    expect(GLITCH_MS).toBeLessThanOrEqual(500);
+    expect(COLLAPSE_MS).toBeGreaterThanOrEqual(500);
+    expect(BLACK_MS).toBeGreaterThanOrEqual(300);
+    expect(POWER_ON_AT_MS).toBe(GLITCH_MS + COLLAPSE_MS + BLACK_MS);
+    expect(TYPE_START_MS).toBe(POWER_ON_AT_MS + POWER_ON_MS);
+    expect(TOTAL_MS).toBe(TYPE_START_MS + MESSAGE_LENGTH * CHAR_MS + HOLD_MS);
   });
 
   it("holds briefly on the message, and is over in a few seconds", () => {
     expect(HOLD_MS).toBeGreaterThanOrEqual(1500);
     expect(HOLD_MS).toBeLessThanOrEqual(2500);
-    expect(totalMs(900)).toBeLessThan(9000);
+    expect(TOTAL_MS).toBeLessThan(8000);
     expect(STILL_MS).toBeLessThanOrEqual(3000);
-  });
-});
-
-describe("goodbye: the digital rain", () => {
-  const height = 900;
-  const spots = Array.from({ length: 80 }, (_, i) => ({ x: i * 9, y: (i % 12) * 60 }));
-  const rains = spots.map((spot, i) => rainOf(spot.x, spot.y, i));
-
-  it("starts column by column, after the glitch, and every letter and trail leaves the screen", () => {
-    expect(new Set(rains.map((rain) => Math.round(rain.delay))).size).toBeGreaterThan(20);
-    for (const rain of rains) {
-      expect(rain.delay).toBeGreaterThanOrEqual(RAIN_GLITCH_MS);
-      expect(rainAt(rain, emptyAtMs(height), GREEN_LAG_MS).y - TRAIL * 13).toBeGreaterThanOrEqual(height);
-    }
-  });
-
-  it("slides at one constant speed, with no gravity, the same for gray and green", () => {
-    const rain = rainOf(100, 40, 3);
-    for (const lag of [0, GREEN_LAG_MS]) {
-      const a = rainAt(rain, rain.delay + lag + 600, lag).y;
-      const b = rainAt(rain, rain.delay + lag + 1100, lag).y;
-      const c = rainAt(rain, rain.delay + lag + 1600, lag).y;
-      expect(Math.abs(b - a - (c - b))).toBeLessThanOrEqual(SNAP);
-      expect(Math.abs(b - a - RAIN_SPEED * 500)).toBeLessThanOrEqual(SNAP);
-    }
-  });
-
-  it("only ever moves straight down, and stays put until its turn", () => {
-    for (const rain of rains) {
-      expect(rainAt(rain, 0).y).toBe(Math.round(rain.y / SNAP) * SNAP);
-      expect(rainAt(rain, 0).moving).toBe(false);
-      let last = -Infinity;
-      for (let t = 0; t <= 2400; t += 50) {
-        const at = rainAt(rain, t);
-        expect(at.x).toBe(Math.round(rain.x / SNAP) * SNAP);
-        expect(at.y).toBeGreaterThanOrEqual(last);
-        last = at.y;
-      }
-    }
-  });
-
-  it("keeps every position on the pixel grid so it stays crisp", () => {
-    const rain = rainOf(103, 41, 5);
-    for (let t = 0; t < 2000; t += 37) {
-      const at = rainAt(rain, t, GREEN_LAG_MS);
-      expect(at.x % SNAP).toBe(0);
-      expect(at.y % SNAP).toBe(0);
-    }
-  });
-
-  it("drags a fading trail of flickering characters", () => {
-    for (let k = 1; k < TRAIL; k++) expect(trailAlpha(k + 1)).toBeLessThan(trailAlpha(k));
-    const seen = new Set<string>();
-    for (let t = 0; t < 3000; t += 110) seen.add(rainChar(7, 2, t));
-    expect(seen.size).toBeGreaterThan(4);
-    for (const ch of seen) expect(RAIN_CHARS).toContain(ch);
   });
 });
 
@@ -159,22 +93,36 @@ describe("goodbye: wiring", () => {
     expect(css).toMatch(/\.term-crt\.is-bye-still \.term-head/);
   });
 
-  it("rains the gray letters first and the bright key words right after", () => {
-    expect(goodbye).toContain('parent.closest(".term-key")');
-    expect(goodbye).toContain("glyph.key ? GREEN_LAG_MS : 0");
-    expect(goodbye).toContain("rainChar(rain.seed, k, t)");
+  it("draws no letters of its own: no canvas text, no rain, no band-slip glitch", () => {
+    expect(goodbye).not.toMatch(/fillText|snapshot|rain|Glyph/i);
     expect(goodbye).not.toMatch(/explod|gravity/i);
-    expect(goodbye).not.toMatch(/assignGlyphs|gather|reassembl/i);
+  });
+
+  it("shuts down like a CRT: a line, a dot, black, then power-on with static and a crackle", () => {
+    expect(css).toMatch(/@keyframes crt-off[\s\S]*scale\(1, 0\.01\)[\s\S]*scale\(0\.02, 0\.01\)[\s\S]*scale\(0, 0\)/);
+    expect(css).toContain(`.term-crt.is-bye {\n  animation: crt-off ${COLLAPSE_MS}ms`);
+    expect(css).toContain(`${COLLAPSE_MS}ms cubic-bezier(0.55, 0, 0.85, 0.3) ${GLITCH_MS}ms both`);
+    expect(css).toContain(`animation: bye-glitch ${GLITCH_MS}ms steps(1) both`);
+    expect(css).toMatch(/\.bye\.is-on \.bye-type[\s\S]*animation: crt-on 520ms/);
+    expect(POWER_ON_MS).toBe(520);
+    expect(goodbye).toContain('sound.play("power-down")');
+    expect(goodbye).toContain('sound.play("power-up")');
+  });
+
+  it("the glitch is clean: it only shifts and flashes the screen, no ghost copies or slices", () => {
+    const glitch = css.slice(css.indexOf("@keyframes bye-glitch"), css.indexOf("@keyframes crt-off"));
+    expect(glitch).not.toMatch(/text-shadow|clip-path/);
+  });
+
+  it("reduced motion: a plain fade, no collapse", () => {
+    expect(css).toMatch(/\.term-crt\.is-bye-still \.term-head[\s\S]*?animation: bye-fade-out 400ms/);
+    expect(css).toContain(".bye.is-still .bye-type");
   });
 
   it("types the message from an empty screen with a caret, and keeps it uncluttered", () => {
     expect(goodbye).toContain("typedLines(typed)");
     expect(goodbye).toContain("bye-caret");
     expect(css).toMatch(/\.bye-rest \{\s*visibility: hidden/);
-  });
-
-  it("glitches, then hides the text so the canvas letters take over", () => {
-    expect(css).toMatch(/\.term-crt\.is-bye \.term-head[\s\S]*?animation: term-glitch 900ms steps\(1\) both, term-bye-hide 1ms steps\(1\) 400ms forwards/);
   });
 });
 

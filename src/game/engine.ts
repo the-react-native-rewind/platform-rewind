@@ -36,6 +36,7 @@ import {
   grabHolds,
   pushStarts,
   FLOOR_TOP,
+  BAG_WALL_OVERLAP,
   sideOf,
   pullTarget,
   OPPOSITE,
@@ -1110,7 +1111,7 @@ export class Engine {
     const p = this.player;
     const bag = this.bagArt();
     // Pushed back against the wall: it stands on the floor in front of the skirting, with a shadow.
-    if (bag.y <= FLOOR_TOP + 6) drawWallContact(g, Math.round(bag.x), Math.round(bag.y));
+    if (bag.y <= FLOOR_TOP - BAG_WALL_OVERLAP + 6) drawWallContact(g, Math.round(bag.x), Math.round(bag.y));
     const cat = this.cat;
     // Leaning on it: the beanbag wobbles side to side as it gives.
     const shake = !this.reducedMotion && this.push.t > 0.08 && !this.bagSlide ? (Math.floor(this.clock * 16) % 2 ? 1 : -1) : 0;

@@ -329,8 +329,11 @@ export const WALK_BOUNDS: Rect = { x: 10, y: 54, w: 364, h: 160 };
  * along the strip of floor above the deck. The beanbag is kept out of the lane, so it can never wall
  * the board off.
  */
-/** Pixels of floor between the skirting and the beanbag's back when it is pushed against the wall. */
-export const BAG_WALL_GAP = 2;
+/**
+ * Pushed back against the wall, the beanbag's back overlaps the skirting board by this many pixels,
+ * the way furniture standing against a wall does in this view: no floor strip, no gap behind it.
+ */
+export const BAG_WALL_OVERLAP = 4;
 export const BOARD_PATH: Rect = { x: 64, y: FLOOR_TOP, w: 12, h: 78 };
 
 /** The hatch under the tilted tile, where the cadet climbs down. */
@@ -411,7 +414,7 @@ function standingSpot(rect: Rect, ignore: Rect[]): { x: number; y: number } {
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
   const candidates = [
-    { x: cx, y: rect.y + rect.h + 10 },
+    { x: cx, y: rect.y + rect.h + 14 },
     { x: cx, y: rect.y - 3 },
     { x: rect.x - 8, y: cy + 3 },
     { x: rect.x + rect.w + 8, y: cy + 3 },
@@ -425,9 +428,9 @@ export function canPlaceBeanbag(offset: BeanbagOffset, ignoreCat = false): boole
   rect.x = BEANBAG_SOLID_HOME.x + offset.dx;
   rect.y = BEANBAG_SOLID_HOME.y + offset.dy;
   const w = WALK_BOUNDS;
-  // Its back may go right up to the wall: it stands on the floor just in front of the skirting
-  // (BAG_WALL_GAP shows a sliver of floor and its shadow), a little further than feet can reach.
-  if (rect.x < w.x || rect.y < FLOOR_TOP + BAG_WALL_GAP || rect.x + rect.w > w.x + w.w || rect.y + rect.h > w.y + w.h) return false;
+  // Its back may go right up to the wall and overlap the skirting (BAG_WALL_OVERLAP), a little
+  // further than feet can reach.
+  if (rect.x < w.x || rect.y < FLOOR_TOP - BAG_WALL_OVERLAP || rect.x + rect.w > w.x + w.w || rect.y + rect.h > w.y + w.h) return false;
   if (overlaps(rect, HATCH)) return false;
   // Never in the way of the only path to the corkboard (the gap above the tape deck).
   if (overlaps(rect, BOARD_PATH)) return false;

@@ -25,6 +25,7 @@ import {
 } from "./room";
 import { parseBeanbag } from "./store";
 import { WELCOME } from "../lib/mothership/welcome";
+import { NEWSLETTER_OPTIONS } from "./quickSignup";
 
 const src = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
 
@@ -78,7 +79,7 @@ describe("pushing the couch (the beanbag) around", () => {
   });
 
   it("cannot go through walls or other solid things", () => {
-    expect(canPlaceBeanbag({ dx: 0, dy: -80 })).toBe(false); // into the rig console and the wall
+    expect(canPlaceBeanbag({ dx: 0, dy: -88 })).toBe(false); // into the rig console and the wall
     expect(canPlaceBeanbag({ dx: -300, dy: 0 })).toBe(false); // into the tape deck and out of the room
     expect(canPlaceBeanbag({ dx: 0, dy: 64 })).toBe(false); // into the crate
     for (const spot of reachable().values()) {
@@ -243,12 +244,19 @@ describe("the dark room", () => {
 });
 
 describe("what the terminal and the form say", () => {
-  it("names both newsletters, says free email and a confirmation email, in the terminal welcome", () => {
+  it("says free email newsletter in the welcome, and the form names both and promises a confirmation email", () => {
     const text = WELCOME.join(" ");
-    expect(text).toContain("The React Native Rewind");
-    expect(text).toContain("The Agentic Rewind");
     expect(text).toMatch(/free email newsletter/i);
-    expect(text).toMatch(/confirmation email/i);
+    const terminal = src("./Terminal.tsx");
+    expect(terminal).toContain("NEWSLETTER_OPTIONS");
+    expect(terminal).toMatch(/confirmation email first/i);
+    const names = NEWSLETTER_OPTIONS.map((o) => o.name).join(" ");
+    expect(names).toContain("The React Native Rewind");
+    expect(names).toContain("The Agentic Rewind");
+  });
+
+  it("keeps the opening short: a header line and a single greeting", () => {
+    expect(WELCOME.length).toBe(3);
   });
 
   it("says the same in the HUD form", () => {
