@@ -971,8 +971,7 @@ kbd {
   gap: 4px;
 }
 
-.mini-signup input,
-.dial output {
+.mini-signup input {
   padding: 4px 8px;
   background: rgba(0, 0, 0, 0.35);
   border: 2px solid var(--panel-edge);
@@ -983,40 +982,80 @@ kbd {
   justify-self: start;
 }
 
-/* Telescope */
+/* Telescope: a full-screen night sky, no panel chrome */
 
-.dials {
-  display: flex;
-  gap: 18px;
-  margin: 6px 0 16px;
+.scope-full {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #02030a;
+  animation: term-form-in 160ms steps(2);
 }
 
-.dial {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
+.scope-sky {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.dial button {
-  width: 44px;
-  height: 36px;
-  background: #c9973c;
-  color: var(--ink);
-  border: 0;
-  font-size: 24px;
-  line-height: 1;
+.scope-sky.is-dragging {
+  cursor: grabbing;
 }
 
-.dial output {
-  width: 56px;
-  text-align: center;
-  font-size: 40px;
-  line-height: 1;
-}
-
-.dial span {
+.scope-close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  padding: 4px 10px 2px;
+  background: rgba(2, 3, 10, 0.6);
+  color: var(--cream);
+  border: 2px solid currentColor;
   font-family: var(--pixel);
   font-size: 12px;
+}
+
+.scope-close kbd {
+  background: var(--cream);
+  color: #02030a;
+}
+
+.scope-caption {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 36px;
+  margin: 0;
+  min-height: 1.3em;
+  font-family: var(--pixel);
+  font-size: 15px;
+  color: #9fe8ff;
+  text-shadow: 0 2px 0 rgba(2, 3, 10, 0.9); /* taste-skill-ignore: keeps the caption readable over stars */
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 700ms steps(4);
+}
+
+.scope-caption.is-on {
+  opacity: 1;
+  transition: none;
+}
+
+.scope-hint {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  margin: 0;
+  font-family: var(--pixel);
+  font-size: 11px;
+  color: #4e5c7e;
+  pointer-events: none;
 }
 
 /* Crate */
