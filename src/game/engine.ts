@@ -733,6 +733,11 @@ export class Engine {
     const fit = Math.min(w / room.w, Math.max(1, h - strip * 2) / room.h);
     // An integer scale keeps the pixel art crisp; small screens keep their 3 CSS px per native px.
     const zoom = Math.max(Math.round(3 * dpr), Math.round(fit * FOLLOW_ZOOM));
+    // The car is one small scene with its pad high on the wall: show all of it instead of following.
+    if (this.map.id === "elevator") {
+      const whole = Math.max(1, Math.floor(Math.min(w / mw, Math.max(1, h - strip * 2) / mh)));
+      return { zoom: Math.min(zoom, whole), cx: mw / 2, cy: mh / 2 };
+    }
     // Follow, but let a strip of the void show past the walls.
     const pad = 20;
     const clamp = (value: number, half: number, size: number) => {
