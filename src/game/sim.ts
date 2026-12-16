@@ -48,7 +48,7 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
  * fades out with distance, a few unrendered wireframe blocks, and dead pixels for stars.
  * The canvas covers the map plus a wide margin; `origin` is where map (0,0) sits inside it.
  */
-export function buildVoid(mapW: number, mapH: number, kind: "room" | "chamber" = "room"): { canvas: HTMLCanvasElement; origin: { x: number; y: number } } {
+export function buildVoid(mapW: number, mapH: number, kind: "room" | "chamber" | "elevator" = "room"): { canvas: HTMLCanvasElement; origin: { x: number; y: number } } {
   const padX = 520;
   const padY = 340;
   const w = mapW + padX * 2;
@@ -155,9 +155,10 @@ export function buildVoid(mapW: number, mapH: number, kind: "room" | "chamber" =
 
 type HintPalette = { wallA: string; wallB: string; wallSeam: string; floorA: string; floorB: string; floorSeam: string; edge: string; wallEnd: number };
 
-const HINTS: Record<"room" | "chamber", HintPalette> = {
+const HINTS: Record<"room" | "chamber" | "elevator", HintPalette> = {
   room: { wallA: "#1c2538", wallB: "#161d2d", wallSeam: "#0e1320", floorA: "#47352b", floorB: "#3d2c24", floorSeam: "#251a15", edge: "#2f9a9c", wallEnd: 48 },
   chamber: { wallA: "#2a303b", wallB: "#222731", wallSeam: "#14171d", floorA: "#2b303a", floorB: "#242832", floorSeam: "#14171d", edge: "#2f9a9c", wallEnd: 40 },
+  elevator: { wallA: "#2c3344", wallB: "#232a38", wallSeam: "#141820", floorA: "#3a4254", floorB: "#313848", floorSeam: "#1a1e28", edge: "#2f9a9c", wallEnd: 36 },
 };
 
 /**
@@ -167,7 +168,7 @@ const HINTS: Record<"room" | "chamber", HintPalette> = {
  * it reads as "the next room is being generated" and then turns into the grid.
  * The map's own edge is a finished wall or skirting board, so nothing is drawn under it.
  */
-function drawEdgeHints(ctx: CanvasRenderingContext2D, padX: number, padY: number, mapW: number, mapH: number, kind: "room" | "chamber") {
+function drawEdgeHints(ctx: CanvasRenderingContext2D, padX: number, padY: number, mapW: number, mapH: number, kind: "room" | "chamber" | "elevator") {
   const pal = HINTS[kind];
   const IN = 0; // the room's own border is finished: hints only start outside it
   const put = (mx: number, my: number, color: string) => {

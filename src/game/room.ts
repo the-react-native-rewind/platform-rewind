@@ -12,7 +12,7 @@ export const VOID_PAD = { x: 12, y: 12 };
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
-export type MapId = "room" | "chamber";
+export type MapId = "room" | "chamber" | "elevator";
 
 export type InteractableId =
   | "rig"
@@ -34,7 +34,11 @@ export type InteractableId =
   | "ladder"
   | "log"
   | "seam"
-  | "shelf";
+  | "shelf"
+  | "elevator"
+  | "keypad"
+  | "car-door"
+  | "arcade";
 
 export type Interactable = {
   id: InteractableId;
@@ -107,6 +111,7 @@ export const interactables: Interactable[] = [
   { id: "lamp", name: "Floor lamp", verb: "Flip the lamp switch", anchor: { x: 92, y: 84 }, promptAt: { x: 92, y: 18 }, radius: 18, bounds: { x: 82, y: 24, w: 20, h: 52 } },
   { id: "window", name: "The window", verb: "Look out of the window", anchor: { x: 292, y: 62 }, promptAt: { x: 321, y: 2 }, radius: 20, bounds: { x: 280, y: 6, w: 82, h: 32 } },
   { id: "hatch", name: "A tilted floor tile", verb: "Look at the tilted tile", anchor: { x: 230, y: 206 }, promptAt: { x: 230, y: 176 }, radius: 14, bounds: { x: 220, y: 190, w: 20, h: 12 } },
+  { id: "elevator", name: "The elevator", verb: "Enter the elevator", anchor: { x: 346, y: 76 }, promptAt: { x: 328, y: 58 }, radius: 16, bounds: { x: 374, y: 64, w: 10, h: 28 } },
 ];
 
 /** Solid furniture, as boxes at floor level. The cadet's feet cannot enter them. */
@@ -158,15 +163,84 @@ export const chamberInteractables: Interactable[] = [
   { id: "log", name: "An old console", verb: "Read the console", anchor: { x: 128, y: 82 }, promptAt: { x: 132, y: 44 }, radius: 18, bounds: { x: 114, y: 48, w: 34, h: 30 } },
   { id: "seam", name: "The unfinished wall", verb: "Touch the unfinished wall", anchor: { x: 28, y: 82 }, promptAt: { x: 24, y: 44 }, radius: 18, bounds: { x: 4, y: 40, w: 30, h: 50 } },
   { id: "shelf", name: "The archive shelf", verb: "Study the archive shelf", anchor: { x: 57, y: 46 }, promptAt: { x: 57, y: 2 }, radius: 16, bounds: { x: 44, y: 8, w: 25, h: 28 } },
+  { id: "arcade", name: "Arcade cabinet", verb: "Play the invaders", anchor: { x: 74, y: 96 }, promptAt: { x: 58, y: 58 }, radius: 16, bounds: { x: 46, y: 66, w: 24, h: 28 } },
 ];
 
 export const chamberSolids: Rect[] = [
   { x: 114, y: 64, w: 36, h: 14 }, // console
   { x: 70, y: 32, w: 20, h: 8 }, // ladder foot
+  { x: 48, y: 80, w: 20, h: 12 }, // arcade cabinet
 ];
 
 export const CHAMBER_WALK: Rect = { x: 10, y: 40, w: 140, h: 62 };
 export const CHAMBER_START = { x: 80, y: 56 };
+
+// ---------------------------------------------------------------- the elevator
+
+/** The car, seen from inside. Wide enough for a pad and a door behind the cadet. */
+export const ELEVATOR_W = 176;
+export const ELEVATOR_H = 160;
+export const ELEVATOR_WALK: Rect = { x: 12, y: 100, w: 152, h: 44 };
+/** The open doors. Feet may cross the south edge of the car here. */
+export const ELEVATOR_EXIT_NOTCH: Rect = { x: 70, y: 128, w: 36, h: 30 };
+/** Stepping on this mat leaves the car. */
+export const ELEVATOR_EXIT_SILL: Rect = { x: 78, y: 146, w: 20, h: 12 };
+export const ELEVATOR_START = { x: 88, y: 116 };
+
+/** A narrow door in the right wall. Feet may cross the east edge of the floor here. The sill rides the car. */
+export const ELEVATOR_NOTCH: Rect = { x: 354, y: 66, w: 34, h: 20 };
+export const ELEVATOR_SILL: Rect = { x: 366, y: 68, w: 16, h: 14 };
+/** Where the cadet stands after stepping back out, clear of the sill. */
+export const ELEVATOR_RETURN = { x: 346, y: 76 };
+
+/**
+ * A little pad mounted on the left wall, above the floor. The cadet stands on the
+ * planks in front of it and never on the keys.
+ */
+/** The wall band ends here. Floor planks start on the next row, so the pad must stay above it. */
+export const ELEVATOR_WALL_H = 48;
+export const ELEVATOR_PAD: Rect = { x: 8, y: 6, w: 32, h: 40 };
+export const ELEVATOR_DISPLAY: Rect = { x: 10, y: 8, w: 28, h: 8 };
+export const ELEVATOR_KEY_SIZE = { w: 8, h: 6 };
+
+export type ElevatorKeyId = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "clear" | "call" | "backspace";
+
+const ELEVATOR_KEY_COLS = [10, 19, 28];
+const ELEVATOR_KEY_ROWS = [18, 25, 32, 39];
+const ELEVATOR_KEY_LABELS: ElevatorKeyId[][] = [
+  ["1", "2", "3"],
+  ["4", "5", "6"],
+  ["7", "8", "9"],
+  ["clear", "0", "call"],
+];
+
+export const ELEVATOR_KEYS: { id: ElevatorKeyId; bounds: Rect }[] = ELEVATOR_KEY_ROWS.flatMap((y, row) =>
+  ELEVATOR_KEY_COLS.map((x, col) => ({
+    id: ELEVATOR_KEY_LABELS[row]![col]!,
+    bounds: { x, y, ...ELEVATOR_KEY_SIZE },
+  })),
+);
+
+export function elevatorKeyAt(x: number, y: number): ElevatorKeyId | null {
+  const hit = ELEVATOR_KEYS.find((key) => x >= key.bounds.x && x < key.bounds.x + key.bounds.w && y >= key.bounds.y && y < key.bounds.y + key.bounds.h);
+  return hit?.id ?? null;
+}
+
+/**
+ * No floor is connected. A code never names a room: the car stays where it is.
+ * The return type is `null` on purpose, so a destination cannot be added by accident.
+ */
+export function destinationForCode(code: string): null {
+  void code;
+  return null;
+}
+
+export const MAX_FLOOR_DIGITS = 4;
+
+const elevatorInteractables: Interactable[] = [
+  { id: "keypad", name: "Number pad", verb: "Use the number pad", anchor: { x: 24, y: 112 }, promptAt: { x: 24, y: 86 }, radius: 18, bounds: ELEVATOR_PAD },
+  { id: "car-door", name: "Elevator doors", verb: "Step out", anchor: { x: 88, y: 136 }, promptAt: { x: 88, y: 116 }, radius: 14, bounds: { x: 64, y: 142, w: 48, h: 18 } },
+];
 
 export type GameMap = {
   id: MapId;
@@ -180,7 +254,23 @@ export type GameMap = {
 export const maps: Record<MapId, GameMap> = {
   room: { id: "room", w: ROOM_W, h: ROOM_H, interactables, solids, walk: WALK_BOUNDS },
   chamber: { id: "chamber", w: CHAMBER_W, h: CHAMBER_H, interactables: chamberInteractables, solids: chamberSolids, walk: CHAMBER_WALK },
+  elevator: { id: "elevator", w: ELEVATOR_W, h: ELEVATOR_H, interactables: elevatorInteractables, solids: [], walk: ELEVATOR_WALK },
 };
+
+export function containsRect(outer: Rect, inner: Rect): boolean {
+  return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
+}
+
+/** Whether the cadet's feet may stand here, including the notches through the elevator doors. */
+export function feetAllowed(map: GameMap, x: number, y: number): boolean {
+  const box = feetBox(x, y);
+  const notch = map.id === "room" ? ELEVATOR_NOTCH : map.id === "elevator" ? ELEVATOR_EXIT_NOTCH : null;
+  if (!(notch && containsRect(notch, box))) {
+    const b = map.walk;
+    if (box.x < b.x || box.y < b.y || box.x + box.w > b.x + b.w || box.y + box.h > b.y + b.h) return false;
+  }
+  return !map.solids.some((solid) => overlaps(box, solid));
+}
 
 export function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;

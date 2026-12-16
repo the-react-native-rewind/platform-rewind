@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, canPlaceBeanbag, feetBox, HATCH, HOLE_ITEM, HOLE_SOLID, maps, overlaps, placeBeanbag, type GameMap } from "./room";
+import { BEANBAG_ITEM, BEANBAG_PUSH, BEANBAG_SOLID, ELEVATOR_DISPLAY, ELEVATOR_EXIT_SILL, ELEVATOR_KEYS, ELEVATOR_PAD, ELEVATOR_RETURN, ELEVATOR_SILL, ELEVATOR_START, ELEVATOR_WALK, ELEVATOR_WALL_H, ELEVATOR_W, ELEVATOR_H, HATCH, HOLE_ITEM, HOLE_SOLID, canPlaceBeanbag, destinationForCode, elevatorKeyAt, feetAllowed, feetBox, maps, overlaps, placeBeanbag, type GameMap } from "./room";
 import { activeFlash, ALIEN_FLICKER, alienFlashes, bayer, nextWindowGlitch } from "./sim";
 
 function free(map: GameMap, x: number, y: number): boolean {
@@ -28,6 +28,58 @@ it("puts the hatch on open floor", () => {
 it("lands the cadet on free floor in the chamber", async () => {
   const { CHAMBER_START } = await import("./room");
   expect(free(maps.chamber, CHAMBER_START.x, CHAMBER_START.y)).toBe(true);
+});
+
+it("lands inside the elevator, and back outside it, on open floor", () => {
+  expect(feetAllowed(maps.elevator, ELEVATOR_START.x, ELEVATOR_START.y)).toBe(true);
+  expect(overlaps(feetBox(ELEVATOR_START.x, ELEVATOR_START.y), ELEVATOR_EXIT_SILL)).toBe(false);
+  expect(feetAllowed(maps.room, ELEVATOR_RETURN.x, ELEVATOR_RETURN.y)).toBe(true);
+  expect(overlaps(feetBox(ELEVATOR_RETURN.x, ELEVATOR_RETURN.y), ELEVATOR_SILL)).toBe(false);
+});
+
+it("lets the cadet step through the right-hand elevator and not through the wall beside it", () => {
+  expect(feetAllowed(maps.room, 372, 74)).toBe(true);
+  expect(overlaps(feetBox(372, 74), ELEVATOR_SILL)).toBe(true);
+  expect(feetAllowed(maps.room, 368, 78)).toBe(true);
+  expect(overlaps(feetBox(368, 78), ELEVATOR_SILL)).toBe(true);
+  expect(feetAllowed(maps.room, 372, 110)).toBe(false);
+  expect(feetAllowed(maps.room, 40, 216)).toBe(false);
+  expect(feetAllowed(maps.elevator, 88, 150)).toBe(true);
+  expect(overlaps(feetBox(88, 150), ELEVATOR_EXIT_SILL)).toBe(true);
+  expect(feetAllowed(maps.elevator, 20, 150)).toBe(false);
+});
+
+it("sends no floor code anywhere", () => {
+  for (const code of ["", "0", "1", "42", "724", "0000", "9999", "room", "chamber"]) {
+    expect(destinationForCode(code)).toBeNull();
+  }
+});
+
+it("mounts a little pad on the car wall and leaves the middle clear", () => {
+  expect(ELEVATOR_PAD.w).toBeLessThanOrEqual(36);
+  expect(ELEVATOR_PAD.h).toBeLessThanOrEqual(64);
+  expect(ELEVATOR_PAD.x + ELEVATOR_PAD.w).toBeLessThan(50);
+  expect(ELEVATOR_PAD.y + ELEVATOR_PAD.h).toBeLessThan(ELEVATOR_WALL_H);
+  expect(ELEVATOR_PAD.y + ELEVATOR_PAD.h).toBeLessThan(ELEVATOR_WALK.y);
+  expect(ELEVATOR_DISPLAY.y).toBeGreaterThanOrEqual(ELEVATOR_PAD.y);
+  expect(ELEVATOR_DISPLAY.y + ELEVATOR_DISPLAY.h).toBeLessThanOrEqual(ELEVATOR_PAD.y + ELEVATOR_PAD.h);
+  expect(ELEVATOR_KEYS.every((key) => key.bounds.y >= ELEVATOR_PAD.y && key.bounds.y + key.bounds.h <= ELEVATOR_PAD.y + ELEVATOR_PAD.h)).toBe(true);
+  expect(ELEVATOR_KEYS.every((key) => key.bounds.y + key.bounds.h < ELEVATOR_WALL_H)).toBe(true);
+  expect(overlaps(feetBox(ELEVATOR_START.x, ELEVATOR_START.y), ELEVATOR_PAD)).toBe(false);
+  expect(maps.room.solids.some((solid) => overlaps(solid, { x: 350, y: 64, w: 24, h: 24 }))).toBe(false);
+});
+
+it("puts every elevator key on the car", () => {
+  const ids = ELEVATOR_KEYS.map((key) => key.id);
+  expect(ids).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "call"]);
+  for (const key of ELEVATOR_KEYS) {
+    expect(key.bounds.x).toBeGreaterThanOrEqual(0);
+    expect(key.bounds.y).toBeGreaterThanOrEqual(0);
+    expect(key.bounds.x + key.bounds.w).toBeLessThanOrEqual(ELEVATOR_W);
+    expect(key.bounds.y + key.bounds.h).toBeLessThanOrEqual(ELEVATOR_H);
+    expect(elevatorKeyAt(key.bounds.x + 1, key.bounds.y + 1)).toBe(key.id);
+  }
+  expect(elevatorKeyAt(0, 0)).toBeNull();
 });
 
 describe("sim", () => {

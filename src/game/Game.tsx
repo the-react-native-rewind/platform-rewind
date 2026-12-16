@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
+import { Invaders } from "@/game/Invaders";
 import { takeFragmentParam } from "@/game/link";
 import { Engine } from "@/game/engine";
 import { CatPanel, CratePanel, DialogPanel, HolePanel, LogPanel, MachinePanel, PartnerPanel, ShelfPanel } from "@/game/Panels";
 import { TelescopePanel } from "@/game/Telescope";
-import { BOARD_RECT, maps, type InteractableId, type MapId } from "@/game/room";
+import { BOARD_RECT, MAX_FLOOR_DIGITS, destinationForCode, maps, type InteractableId, type MapId } from "@/game/room";
 import { loadSprites } from "@/game/sprites";
 import { addLog, readGame, updateGame, useGame, useReducedMotion } from "@/game/store";
 import { QuickSignup } from "@/game/QuickSignup";
@@ -16,7 +17,7 @@ import { TapeDeck } from "@/game/TapeDeck";
 import { Terminal } from "@/game/Terminal";
 
 type Phase = "boot" | "intro" | "zoom-in" | "terminal" | "board" | "zoom-out" | "room";
-type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "hole" | "window" | "partner-a" | "partner-b" | "log" | "seam" | "shelf";
+type Panel = "vcr" | "tar" | "trnr" | "telescope" | "box" | "cat" | "plant" | "hole" | "window" | "partner-a" | "partner-b" | "log" | "seam" | "shelf" | "arcade";
 
 const SOURCE_NAMES = { trnr: "The React Native Rewind", tar: "The Agentic Rewind" } as const;
 const TRAVEL_MS = 520;
@@ -42,9 +43,13 @@ export function Game() {
   const [mapId, setMapId] = useState<MapId>("room");
   const [hatchOpen, setHatchOpen] = useState(false);
   const [travel, setTravel] = useState(false);
+  const travelLock = useRef(false);
   const [toast, setToast] = useState<{ kind: "log"; name: string } | null>(null);
   /** How often Pixel's collar tag has been read this visit. Counted when the panel opens, never in render. */
   const [catReads, setCatReads] = useState(0);
+  const codeRef = useRef("");
+  const rejectedRef = useRef(false);
+  const [carToast, setCarToast] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   /** The player has walked or used something: the controls hint can fade away. */
   const [controlsUsed, setControlsUsed] = useState(false);
@@ -91,27 +96,94 @@ export function Game() {
     engine.zoomTo("out");
   }, []);
 
-  /** Down the hatch or up the ladder, behind a short fade. */
+  const resetPad = useCallback(() => {
+    codeRef.current = "";
+    rejectedRef.current = false;
+    setCarToast(null);
+    const engine = engineRef.current;
+    if (engine) engine.elevatorReadout = "";
+  }, []);
+
+  /** A floor code never leaves the car. The readout says so, and the pad keeps the digits. */
+  const applyKey = useCallback((key: string) => {
+    const engine = engineRef.current;
+    const show = (text: string) => {
+      if (engine) engine.elevatorReadout = text;
+    };
+    if (key === "clear") {
+      codeRef.current = "";
+      rejectedRef.current = false;
+      show("");
+      engine?.noteElevatorKey(key);
+      return;
+    }
+    if (key === "backspace") {
+      const next = rejectedRef.current ? "" : codeRef.current.slice(0, -1);
+      rejectedRef.current = false;
+      codeRef.current = next;
+      show(next);
+      return;
+    }
+    if (key === "call") {
+      const code = codeRef.current;
+      if (!code || rejectedRef.current) return;
+      // Stays `null` until a floor is actually wired. The car does not travel.
+      const nowhere: null = destinationForCode(code);
+      void nowhere;
+      rejectedRef.current = true;
+      setCarToast("The car stays put.");
+      window.setTimeout(() => setCarToast((current) => (current === "The car stays put." ? null : current)), 2800);
+      show("STAY");
+      engine?.noteElevatorKey(key);
+      return;
+    }
+    if (!/^[0-9]$/.test(key)) return;
+    const base = rejectedRef.current ? "" : codeRef.current;
+    if (!rejectedRef.current && base.length >= MAX_FLOOR_DIGITS) return;
+    const next = (base + key).slice(0, MAX_FLOOR_DIGITS);
+    rejectedRef.current = false;
+    codeRef.current = next;
+    show(next);
+    engine?.noteElevatorKey(key);
+  }, []);
+
+  /** Down the hatch, up the ladder, or into the elevator, behind a short fade. */
   const goTo = useCallback(
     (id: MapId) => {
       const engine = engineRef.current;
-      if (!engine) return;
+      if (!engine || travelLock.current || engine.mapId === id) return;
+      travelLock.current = true;
+      if (id === "elevator" || engine.mapId === "elevator") resetPad();
       engine.setMode("frozen");
       const swap = () => {
         engine.setMap(id);
         setMapId(id);
         engine.setMode("room");
       };
+      const release = () => {
+        travelLock.current = false;
+      };
       if (still) {
         swap();
+        release();
         return;
       }
       setTravel(true);
       window.setTimeout(swap, TRAVEL_MS / 2);
-      window.setTimeout(() => setTravel(false), TRAVEL_MS);
+      window.setTimeout(() => {
+        setTravel(false);
+        release();
+      }, TRAVEL_MS);
     },
-    [still],
+    [still, resetPad],
   );
+
+  const goToRef = useRef(goTo);
+  const applyKeyRef = useRef(applyKey);
+  useEffect(() => {
+    goToRef.current = goTo;
+    applyKeyRef.current = applyKey;
+  }, [goTo, applyKey]);
 
   const interact = useCallback(
     (id: InteractableId) => {
@@ -147,10 +219,27 @@ export function Game() {
         return;
       }
       if (id === "cat") setCatReads((reads) => reads + 1);
+      if (id === "elevator") {
+        goTo("elevator");
+        return;
+      }
+      if (id === "car-door") {
+        goTo("room");
+        return;
+      }
+      if (id === "keypad") {
+        applyKey("call");
+        return;
+      }
+      if (id === "arcade") {
+        engine?.setMode("frozen");
+        setPanel("arcade");
+        return;
+      }
       engine?.setMode("frozen");
       setPanel(id);
     },
-    [openTerminal, openBoard, goTo],
+    [openTerminal, openBoard, goTo, applyKey],
   );
 
   const closePanel = useCallback(() => {
@@ -206,6 +295,9 @@ export function Game() {
       },
       onSeat: (seated) => setSeated(seated),
       onBeanbagPushed: (offset) => updateGame((current) => ({ ...current, beanbag: offset })),
+      onEnterElevator: () => goToRef.current("elevator"),
+      onLeaveElevator: () => goToRef.current("room"),
+      onElevatorKey: (key) => applyKeyRef.current(key),
       onZoomDone: (direction) => {
         if (direction === "in") {
           setPhase(zoomFor.current === "board" ? "board" : "terminal");
@@ -325,6 +417,22 @@ export function Game() {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
       if ((event.key === "Enter" || event.key === " ") && target?.tagName === "BUTTON") return;
+      if (mapId === "elevator" && /^[0-9]$/.test(event.key)) {
+        event.preventDefault();
+        applyKey(event.key);
+        setControlsUsed(true);
+        return;
+      }
+      if (mapId === "elevator" && event.key === "Backspace") {
+        event.preventDefault();
+        applyKey("backspace");
+        return;
+      }
+      if (mapId === "elevator" && event.key === "Enter" && !near) {
+        event.preventDefault();
+        applyKey("call");
+        return;
+      }
       if (engine.keyDown(event.key)) {
         event.preventDefault();
         setControlsUsed(true);
@@ -337,7 +445,7 @@ export function Game() {
       window.removeEventListener("keydown", down, true);
       window.removeEventListener("keyup", up);
     };
-  }, [panel, phase, closePanel, quick, closeQuick]);
+  }, [panel, phase, closePanel, quick, closeQuick, mapId, near, applyKey]);
 
   const onCanvasPointer = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -402,9 +510,9 @@ export function Game() {
 
       {quick && <QuickSignup onClose={closeQuick} />}
 
-      {phase === "room" && (
+      {phase === "room" && panel !== "arcade" && (
         <p className={`hud-help${controlsUsed ? " is-gone" : ""}`} aria-hidden="true">
-          WASD or arrows to walk · E to use · click to walk there
+          {mapId === "elevator" ? "WASD or arrows to walk · number keys for the pad · E to use" : "WASD or arrows to walk · E to use · click to walk there"}
         </p>
       )}
 
@@ -415,7 +523,7 @@ export function Game() {
       )}
 
       {phase === "room" && (
-        <nav className="room-list" aria-label={mapId === "room" ? "Things in the room" : "Things in the chamber"}>
+        <nav className="room-list" aria-label={mapId === "room" ? "Things in the room" : mapId === "elevator" ? "Things in the elevator" : "Things in the chamber"}>
           <p>Jump to</p>
           {here.map((item) => (
             <button key={item.id} type="button" onClick={() => interact(item.id)}>
@@ -450,6 +558,7 @@ export function Game() {
       {phase === "terminal" && <Terminal key={note ?? "plain"} linked={linked} still={still} note={note} onLeave={leaveTerminal} />}
       {phase === "board" && <Corkboard onLeave={leaveBoard} onPlayTape={playFromBoard} />}
 
+      {panel === "arcade" && <Invaders onClose={closePanel} />}
       {panel === "vcr" && <TapeDeck onClose={closePanel} startWith={tape} />}
       {(panel === "tar" || panel === "trnr") && <MachinePanel id={panel} onClose={closePanel} />}
       {(panel === "partner-a" || panel === "partner-b") && <PartnerPanel id={panel} onClose={closePanel} />}
@@ -460,6 +569,12 @@ export function Game() {
       {panel === "cat" && <CatPanel reads={catReads} onClose={closePanel} />}
       {panel === "hole" && <HolePanel onClose={closePanel} onKeepLog={keepNumberedLog} />}
       {(panel === "plant" || panel === "seam" || panel === "window") && <DialogPanel id={panel} onClose={closePanel} />}
+
+      {carToast && (
+        <p className="toast toast-stay" role="status">
+          {carToast}
+        </p>
+      )}
 
       {toast && (
         <p className="toast" role="status">
