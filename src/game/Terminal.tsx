@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { signup, talk } from "@/game/api";
 import { GlyphRain } from "@/game/GlyphRain";
 import { NEWSLETTER_OPTIONS } from "@/game/quickSignup";
+import { GLITCH_MS, GREEN_HOLD_MS, shownSegments, type Entrance } from "@/game/termHighlight";
 import { addShard, readGame, updateGame, type ChatLine } from "@/game/store";
 import { WELCOME, WELCOME_BACK, WELCOME_LINKED } from "@/lib/mothership/welcome";
 
@@ -55,6 +56,15 @@ export function Terminal({
   const abortRef = useRef<AbortController | null>(null);
 
   const typing = entries.some((item) => item.shown < item.text.length && !item.live);
+  // A first-visit entrance: the welcome types out all green, glitches for under a second, then settles
+  // to gray with only the key words left bright. Linked readers (and reduced motion) skip it.
+  const [entrance, setEntrance] = useState<Entrance>(linked || still ? "settled" : "green");
+  const fancy = !linked;
+  useEffect(() => {
+    if (entrance === "settled" || typing) return;
+    const timer = window.setTimeout(() => setEntrance(entrance === "green" ? "glitch" : "settled"), entrance === "green" ? GREEN_HOLD_MS : GLITCH_MS);
+    return () => window.clearTimeout(timer);
+  }, [entrance, typing]);
 
   // Type the newest lines out, one after another.
   useEffect(() => {
@@ -167,7 +177,7 @@ export function Terminal({
     <div className="term" role="dialog" aria-modal="true" aria-label="Mothership terminal">
       <GlyphRain side="left" still={still} />
       <GlyphRain side="right" still={still} />
-      <div className={`term-crt${still ? "" : " term-flicker"}${stage === "chat" ? " is-chat" : ""}`}>
+      <div className={`term-crt${still ? "" : " term-flicker"}${stage === "chat" ? " is-chat" : ""}${fancy && stage !== "chat" ? ` is-entrance is-${entrance}` : ""}`}>
         <header className="term-head">
           <p className="term-title">Mothership · the Archivist</p>
           <button type="button" className="term-leave" onClick={onLeave}>
@@ -180,7 +190,15 @@ export function Terminal({
             <p key={item.id} className={`term-line term-${item.kind}`}>
               {item.kind === "cadet" ? <span className="term-who">Cadet&gt; </span> : null}
               {item.kind === "ship" ? <span className="term-who">Mothership&gt; </span> : null}
-              {item.text.slice(0, item.shown)}
+              {shownSegments(item.text, item.shown).map((segment, i) =>
+                segment.key ? (
+                  <strong key={i} className="term-key">
+                    {segment.text}
+                  </strong>
+                ) : (
+                  <span key={i}>{segment.text}</span>
+                ),
+              )}
               {(item.live || item.shown < item.text.length) && <span className="term-caret" aria-hidden="true" />}
             </p>
           ))}
@@ -189,17 +207,27 @@ export function Terminal({
         {stage !== "chat" && !typing && (
           <form className="term-form" onSubmit={onSignup}>
             <fieldset className="term-lists">
-              <legend>Subscribe to our free email newsletters</legend>
-              {LISTS.map((list) => (
-                <label key={list.id} className="term-check">
-                  <input type="checkbox" checked={lists.includes(list.id)} onChange={() => toggle(list.id)} />
-                  <span className="term-box" aria-hidden="true">{lists.includes(list.id) ? "x" : " "}</span>
-                  <span>
-                    <strong>{list.name}</strong>
-                    <span className="term-sub">{list.line}</span>
-                  </span>
-                </label>
-              ))}
+              <legend>
+                <strong className="term-key term-headline">Subscribe to our free email newsletters</strong>
+                <span className="term-pick">Pick your newsletters. Tick one or both:</span>
+              </legend>
+              {LISTS.map((list) => {
+                const on = lists.includes(list.id);
+                return (
+                  <label key={list.id} className={`term-check${on ? " is-on" : ""}`}>
+                    <input type="checkbox" checked={on} onChange={() => toggle(list.id)} />
+                    <span className="term-box" aria-hidden="true">
+                      <span key={on ? "on" : "off"} className={on ? "term-x is-on" : "term-x"}>
+                        {on ? "X" : " "}
+                      </span>
+                    </span>
+                    <span className="term-option">
+                      <strong className="term-key">{list.name}</strong>
+                      <span className="term-sub">{list.line}</span>
+                    </span>
+                  </label>
+                );
+              })}
             </fieldset>
             <div className="term-hp" aria-hidden="true">
               <label>
@@ -221,8 +249,8 @@ export function Terminal({
                 disabled={stage === "sending"}
               />
             </label>
-            <button className="term-send" type="submit" disabled={stage === "sending"}>
-              {stage === "sending" ? "Subscribing" : "Subscribe"}
+            <button className="term-send term-subscribe" type="submit" disabled={stage === "sending"} aria-busy={stage === "sending"}>
+              {stage === "sending" ? "Subscribing…" : "Subscribe"}
             </button>
             <p className="term-fine">Free. Each newsletter sends you a confirmation email first; you are only subscribed once you click its link. Unsubscribe any time.</p>
           </form>

@@ -2609,3 +2609,255 @@ kbd {
   image-rendering: pixelated;
   border: 3px solid #0c1018;
 }
+
+/* ---------------------------------------------------------------- terminal entrance (first visit) */
+/* All green while the welcome types, a short glitch, then gray: only the key words stay bright. */
+
+.term-key {
+  font-weight: inherit;
+  color: var(--g1);
+}
+
+.term-crt.is-entrance .term-key {
+  color: #8dffab;
+}
+
+.term-headline {
+  display: block;
+  font-family: var(--pixel);
+  font-weight: 700;
+  font-size: 0.86em;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.term-pick {
+  display: block;
+  margin-top: 6px;
+  color: var(--g2);
+}
+
+.term-lists legend {
+  width: 100%;
+}
+
+.term-crt.is-glitch .term-log,
+.term-crt.is-glitch .term-form {
+  animation: term-glitch 900ms steps(1) both;
+}
+
+.term-crt.is-glitch .term-line,
+.term-crt.is-glitch .term-sub,
+.term-crt.is-glitch .term-pick,
+.term-crt.is-glitch .term-fine,
+.term-crt.is-glitch .term-input span,
+.term-crt.is-glitch .term-who {
+  animation: term-gray-in 900ms steps(1) both;
+}
+
+@keyframes term-glitch {
+  0% {
+    transform: none;
+    text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+  }
+  10% {
+    transform: translateX(4px);
+    text-shadow: -3px 0 0 rgba(255, 40, 110, 0.75), 3px 0 0 rgba(40, 220, 255, 0.75); /* taste-skill-ignore: hard RGB split, no blur */
+  }
+  18% {
+    transform: translateX(-3px) skewX(-6deg);
+    clip-path: inset(18% 0 52% 0);
+  }
+  26% {
+    transform: none;
+    clip-path: none;
+    text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+  }
+  40% {
+    transform: translateX(-5px);
+    text-shadow: 4px 0 0 rgba(255, 40, 110, 0.7), -4px 0 0 rgba(40, 220, 255, 0.7); /* taste-skill-ignore: hard RGB split, no blur */
+  }
+  48% {
+    transform: translateX(2px);
+    clip-path: inset(60% 0 8% 0);
+  }
+  58% {
+    transform: none;
+    clip-path: none;
+    text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+  }
+  76% {
+    transform: translateX(3px);
+    text-shadow: -2px 0 0 rgba(255, 40, 110, 0.6), 2px 0 0 rgba(40, 220, 255, 0.6); /* taste-skill-ignore: hard RGB split, no blur */
+  }
+  84%,
+  100% {
+    transform: none;
+    clip-path: none;
+    text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+  }
+}
+
+@keyframes term-gray-in {
+  0%,
+  26% {
+    color: var(--g1);
+  }
+  12%,
+  40%,
+  62%,
+  84%,
+  100% {
+    color: var(--term-gray);
+  }
+  52%,
+  72% {
+    color: var(--g2);
+  }
+}
+
+.term-crt {
+  --term-gray: #87928b;
+}
+
+.term-crt.is-settled .term-line,
+.term-crt.is-settled .term-system,
+.term-crt.is-settled .term-status,
+.term-crt.is-settled .term-who,
+.term-crt.is-settled .term-sub,
+.term-crt.is-settled .term-pick,
+.term-crt.is-settled .term-fine,
+.term-crt.is-settled .term-input span,
+.term-crt.is-settled .term-title {
+  color: var(--term-gray);
+  text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+}
+
+.term-crt.is-settled .term-key {
+  color: #8dffab;
+  text-shadow: 0 0 8px rgba(93, 255, 138, 0.55), 0 0 1px rgba(141, 255, 171, 0.95); /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+}
+
+/* The two options: a big [ ]/[X] box, the name, one line about it. The whole row is the control. */
+.term-lists {
+  gap: 10px;
+}
+
+.term-check {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 2px solid var(--g4);
+  background: transparent;
+}
+
+.term-check:hover {
+  border-color: var(--g2);
+}
+
+.term-check.is-on {
+  border-color: var(--g1);
+  background: rgba(93, 255, 138, 0.07);
+}
+
+.term-check:has(input:focus-visible) {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.term-check input:focus-visible + .term-box {
+  outline: none;
+}
+
+.term-box {
+  font-family: var(--pixel);
+  font-weight: 700;
+  font-size: 1.15em;
+  line-height: 1;
+  color: var(--g1);
+}
+
+.term-x {
+  display: inline-block;
+  width: 1.1em;
+  text-align: center;
+}
+
+.term-x.is-on {
+  animation: term-x-in 380ms steps(1) both;
+}
+
+@keyframes term-x-in {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(-3px);
+    color: #ff4d8d;
+  }
+  30% {
+    transform: translateX(3px);
+    color: #39e1ff;
+  }
+  45% {
+    opacity: 0.2;
+    transform: none;
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-2px);
+    color: #ff4d8d;
+  }
+  75%,
+  100% {
+    opacity: 1;
+    transform: none;
+    color: var(--g1);
+  }
+}
+
+.term-option strong {
+  display: block;
+}
+
+/* Subscribe: the full width of the form, big heavy pixel letters. */
+.term-send.term-subscribe {
+  justify-self: stretch;
+  width: 100%;
+  padding: 14px 16px 12px;
+  font-family: var(--pixel);
+  font-weight: 700;
+  font-size: clamp(24px, 1.4vw + 16px, 34px);
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 3px solid var(--g1);
+  box-shadow: 4px 4px 0 var(--g4);
+}
+
+.term-send.term-subscribe:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--g4);
+}
+
+@media (max-width: 719px) {
+  .term-check {
+    padding: 8px 10px;
+    gap: 10px;
+  }
+
+  .term-headline {
+    font-size: 0.8em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .term-crt.is-glitch .term-log,
+  .term-crt.is-glitch .term-form,
+  .term-x.is-on {
+    animation: none;
+  }
+}

@@ -1,7 +1,7 @@
 /** Terminal lines shown before any model is involved. Safe for the browser bundle. */
 export const WELCOME = [
   "INCOMING TRANSMISSION . . . LOCKED",
-  "Hello, small Earth developer. This is the Mothership, and this terminal is a free email newsletter signup.",
+  "Hello, small Earth developer. This is the Mothership, and this terminal is a FREE EMAIL NEWSLETTER SIGNUP.",
   "There are two newsletters: The React Native Rewind (weekly React Native news) and The Agentic Rewind (AI tools, tested). Pick one or both below.",
   "Enter your email and we send you a confirmation email for each one. Nothing starts until you click the link in it. Then the line opens.",
 ];
