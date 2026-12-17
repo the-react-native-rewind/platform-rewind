@@ -12,7 +12,7 @@ export const VOID_PAD = { x: 12, y: 12 };
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
-export type MapId = "room" | "chamber";
+export type MapId = "room" | "chamber" | "elevator" | "floor2015" | "floor2018" | "floor2024";
 
 export type InteractableId =
   | "rig"
@@ -34,7 +34,17 @@ export type InteractableId =
   | "hatch"
   | "ladder"
   | "log"
-  | "seam";
+  | "seam"
+  | "shelf"
+  | "elevator"
+  | "keypad"
+  | "car-door"
+  | "arcade"
+  | "plaque"
+  | "stones"
+  | "inscription"
+  | "log2"
+  | "log4";
 
 export type Interactable = {
   id: InteractableId;
@@ -313,6 +323,7 @@ export const interactables: Interactable[] = [
   { id: "lamp", name: "Floor lamp", verb: "Flip the lamp switch", anchor: { x: 92 + LAMP_DX, y: 84 }, promptAt: { x: 92 + LAMP_DX, y: 18 }, radius: 18, bounds: { x: 82 + LAMP_DX, y: 24, w: 20, h: 52 } },
   { id: "window", name: "The window", verb: "Look out of the window", anchor: { x: 292, y: 62 }, promptAt: { x: 321, y: 2 }, radius: 20, bounds: { x: 280, y: 6, w: 82, h: 32 } },
   { id: "hatch", name: "A tilted floor tile", verb: "Look at the tilted tile", anchor: { x: 230, y: 206 }, promptAt: { x: 230, y: 176 }, radius: 14, bounds: { x: 220, y: 190, w: 20, h: 12 } },
+  { id: "elevator", name: "The elevator", verb: "Enter the elevator", anchor: { x: 346, y: 76 }, promptAt: { x: 328, y: 58 }, radius: 16, bounds: { x: 374, y: 64, w: 10, h: 28 } },
 ];
 
 /** Solid furniture, as boxes at floor level. The cadet's feet cannot enter them. */
@@ -374,15 +385,175 @@ export const chamberInteractables: Interactable[] = [
   { id: "ladder", name: "Ladder up to the room", verb: "Climb back up", anchor: { x: 80, y: 50 }, promptAt: { x: 80, y: 2 }, radius: 18, bounds: { x: 70, y: 0, w: 20, h: 44 } },
   { id: "log", name: "An old console", verb: "Read the console", anchor: { x: 128, y: 82 }, promptAt: { x: 132, y: 44 }, radius: 18, bounds: { x: 114, y: 48, w: 34, h: 30 } },
   { id: "seam", name: "The unfinished wall", verb: "Touch the unfinished wall", anchor: { x: 28, y: 82 }, promptAt: { x: 24, y: 44 }, radius: 18, bounds: { x: 4, y: 40, w: 30, h: 50 } },
+  { id: "shelf", name: "The archive shelf", verb: "Study the archive shelf", anchor: { x: 57, y: 46 }, promptAt: { x: 57, y: 2 }, radius: 16, bounds: { x: 44, y: 8, w: 25, h: 28 } },
+  { id: "arcade", name: "Arcade cabinet", verb: "Play the invaders", anchor: { x: 74, y: 96 }, promptAt: { x: 58, y: 58 }, radius: 16, bounds: { x: 46, y: 66, w: 24, h: 28 } },
 ];
 
 export const chamberSolids: Rect[] = [
   { x: 114, y: 64, w: 36, h: 14 }, // console
   { x: 70, y: 32, w: 20, h: 8 }, // ladder foot
+  { x: 48, y: 80, w: 20, h: 12 }, // arcade cabinet
 ];
 
 export const CHAMBER_WALK: Rect = { x: 10, y: 40, w: 140, h: 62 };
 export const CHAMBER_START = { x: 80, y: 56 };
+
+// ---------------------------------------------------------------- the elevator
+
+/** The car, seen from inside. Wide enough for a pad and a door behind the cadet. */
+export const ELEVATOR_W = 176;
+export const ELEVATOR_H = 160;
+export const ELEVATOR_WALK: Rect = { x: 12, y: 100, w: 152, h: 44 };
+/** The open doors. Feet may cross the south edge of the car here. */
+export const ELEVATOR_EXIT_NOTCH: Rect = { x: 70, y: 128, w: 36, h: 30 };
+/** Stepping on this mat leaves the car. */
+export const ELEVATOR_EXIT_SILL: Rect = { x: 78, y: 146, w: 20, h: 12 };
+export const ELEVATOR_START = { x: 88, y: 116 };
+
+/** A narrow door in the right wall. Feet may cross the east edge of the floor here. The sill rides the car. */
+export const ELEVATOR_NOTCH: Rect = { x: 354, y: 66, w: 34, h: 20 };
+export const ELEVATOR_SILL: Rect = { x: 366, y: 68, w: 16, h: 14 };
+/** Where the cadet stands after stepping back out, clear of the sill. */
+export const ELEVATOR_RETURN = { x: 346, y: 76 };
+
+/**
+ * A little pad mounted on the left wall, above the floor. The cadet stands on the
+ * planks in front of it and never on the keys.
+ */
+/** The wall band ends here. Floor planks start on the next row, so the pad must stay above it. */
+export const ELEVATOR_WALL_H = 48;
+export const ELEVATOR_PAD: Rect = { x: 8, y: 6, w: 32, h: 40 };
+export const ELEVATOR_DISPLAY: Rect = { x: 10, y: 8, w: 28, h: 8 };
+export const ELEVATOR_KEY_SIZE = { w: 8, h: 6 };
+
+export type ElevatorKeyId = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "clear" | "call" | "backspace";
+
+const ELEVATOR_KEY_COLS = [10, 19, 28];
+const ELEVATOR_KEY_ROWS = [18, 25, 32, 39];
+const ELEVATOR_KEY_LABELS: ElevatorKeyId[][] = [
+  ["1", "2", "3"],
+  ["4", "5", "6"],
+  ["7", "8", "9"],
+  ["clear", "0", "call"],
+];
+
+export const ELEVATOR_KEYS: { id: ElevatorKeyId; bounds: Rect }[] = ELEVATOR_KEY_ROWS.flatMap((y, row) =>
+  ELEVATOR_KEY_COLS.map((x, col) => ({
+    id: ELEVATOR_KEY_LABELS[row]![col]!,
+    bounds: { x, y, ...ELEVATOR_KEY_SIZE },
+  })),
+);
+
+export function elevatorKeyAt(x: number, y: number): ElevatorKeyId | null {
+  const hit = ELEVATOR_KEYS.find((key) => x >= key.bounds.x && x < key.bounds.x + key.bounds.w && y >= key.bounds.y && y < key.bounds.y + key.bounds.h);
+  return hit?.id ?? null;
+}
+
+/**
+ * The wired floors. Years are codes: the archive stacks its eras. 0076 honours the version
+ * number that removed the bridge, and 2013, the year it was born, always rides home.
+ */
+export const FLOOR_CODES: Readonly<Record<string, MapId>> = {
+  "2013": "room",
+  "2015": "floor2015",
+  "2018": "floor2018",
+  "2024": "floor2024",
+  "0076": "floor2024",
+};
+
+/** What the Archivist calls each floor, for the car's toast. */
+export const FLOOR_TAGS: Readonly<Partial<Record<MapId, string>>> = {
+  room: "the Rewind Room",
+  floor2015: "the bridge deck",
+  floor2018: "the memorial garden",
+  floor2024: "the clean floor",
+};
+
+export function destinationForCode(code: string): MapId | null {
+  return FLOOR_CODES[code] ?? null;
+}
+
+/** What the car says about a code that goes nowhere. The readout is at most four glyphs. */
+export function stayNoteForCode(code: string): { readout: string; line: string } {
+  if (code === "10" || code === "100" || code === "0100") {
+    return { readout: "SOON", line: "A polite chime: 1.0 is on the horizon. The car stops one floor short." };
+  }
+  if (code === "0256") {
+    return { readout: "2?!6", line: "Render error. We have logged it." };
+  }
+  const year = Number(code);
+  if (code.length === 4 && year >= 1300 && year < 2013) {
+    return { readout: "OLD", line: "No floor. Earth signal too old. Try the chamber." };
+  }
+  return { readout: "STAY", line: "The car stays put." };
+}
+
+export const MAX_FLOOR_DIGITS = 4;
+
+const elevatorInteractables: Interactable[] = [
+  { id: "keypad", name: "Number pad", verb: "Use the number pad", anchor: { x: 24, y: 112 }, promptAt: { x: 24, y: 86 }, radius: 18, bounds: ELEVATOR_PAD },
+  { id: "car-door", name: "Elevator doors", verb: "Step out", anchor: { x: 88, y: 136 }, promptAt: { x: 88, y: 116 }, radius: 14, bounds: { x: 64, y: 142, w: 48, h: 18 } },
+];
+
+// ---------------------------------------------------------------- the era floors
+
+/**
+ * Each floor is one small screen, reached by its year on the car's pad. A door back to the car
+ * sits in the top-left wall; stepping on the mat in front of it rides home, and so does pressing E.
+ */
+
+export const FLOOR_STARTS: Readonly<Partial<Record<MapId, { x: number; y: number }>>> = {
+  floor2015: { x: 22, y: 68 },
+  floor2018: { x: 22, y: 64 },
+  floor2024: { x: 22, y: 68 },
+};
+
+/** The mat in front of each floor's elevator door. Walking onto it returns to the car. */
+export const FLOOR_DOOR_SILLS: Readonly<Partial<Record<MapId, Rect>>> = {
+  floor2015: { x: 14, y: 48, w: 16, h: 8 },
+  floor2018: { x: 14, y: 44, w: 16, h: 8 },
+  floor2024: { x: 14, y: 48, w: 16, h: 8 },
+};
+
+// The Bridge deck (2015): two platforms over the void, joined by the exhibit itself.
+export const BRIDGE_W = 224;
+export const BRIDGE_H = 120;
+/** The chasm between the platforms. The bridge band is the only way across. */
+export const BRIDGE_GAP: Rect = { x: 64, y: 0, w: 96, h: BRIDGE_H };
+export const BRIDGE_BAND: Rect = { x: 56, y: 64, w: 112, h: 20 };
+const bridgeInteractables: Interactable[] = [
+  { id: "elevator", name: "The elevator", verb: "Ride back down", anchor: { x: 22, y: 54 }, promptAt: { x: 22, y: 8 }, radius: 16, bounds: { x: 10, y: 16, w: 24, h: 30 } },
+  { id: "plaque", name: "A brass plaque", verb: "Read the plaque", anchor: { x: 192, y: 54 }, promptAt: { x: 192, y: 12 }, radius: 18, bounds: { x: 178, y: 20, w: 30, h: 24 } },
+  { id: "log2", name: "An old console", verb: "Read the console", anchor: { x: 190, y: 96 }, promptAt: { x: 198, y: 66 }, radius: 16, bounds: { x: 196, y: 72, w: 24, h: 22 } },
+];
+const bridgeSolids: Rect[] = [
+  // The void above and below the bridge band: only the planks cross the gap.
+  { x: BRIDGE_GAP.x - 8, y: 40, w: BRIDGE_GAP.w + 16, h: BRIDGE_BAND.y - 40 },
+  { x: BRIDGE_GAP.x - 8, y: BRIDGE_BAND.y + BRIDGE_BAND.h, w: BRIDGE_GAP.w + 16, h: BRIDGE_H - BRIDGE_BAND.y - BRIDGE_BAND.h },
+  // The LOG 002 console on the right platform.
+  { x: 198, y: 74, w: 20, h: 18 },
+];
+
+// The Breakup garden (2018): grass, a hedge, and two stones.
+export const GARDEN_W = 192;
+export const GARDEN_H = 112;
+export const GARDEN_STONE: Rect = { x: 108, y: 56, w: 18, h: 14 };
+export const GARDEN_STONE_SMALL: Rect = { x: 138, y: 66, w: 10, h: 8 };
+const gardenInteractables: Interactable[] = [
+  { id: "elevator", name: "The elevator", verb: "Ride back down", anchor: { x: 22, y: 50 }, promptAt: { x: 22, y: 8 }, radius: 16, bounds: { x: 10, y: 14, w: 24, h: 28 } },
+  { id: "stones", name: "Two stones in the garden", verb: "Read the stones", anchor: { x: 123, y: 84 }, promptAt: { x: 126, y: 36 }, radius: 18, bounds: { x: 104, y: 44, w: 48, h: 32 } },
+];
+const gardenSolids: Rect[] = [GARDEN_STONE, GARDEN_STONE_SMALL];
+
+// The New Architecture floor (2024): the clean one. Nothing dissolves here.
+export const CLEAN_W = 224;
+export const CLEAN_H = 128;
+const cleanInteractables: Interactable[] = [
+  { id: "elevator", name: "The elevator", verb: "Ride back down", anchor: { x: 22, y: 54 }, promptAt: { x: 22, y: 8 }, radius: 16, bounds: { x: 10, y: 16, w: 24, h: 30 } },
+  { id: "inscription", name: "A wall inscription", verb: "Read the wall", anchor: { x: 124, y: 54 }, promptAt: { x: 124, y: 4 }, radius: 20, bounds: { x: 86, y: 8, w: 76, h: 34 } },
+  { id: "log4", name: "An old console", verb: "Read the console", anchor: { x: 184, y: 96 }, promptAt: { x: 196, y: 60 }, radius: 16, bounds: { x: 190, y: 66, w: 26, h: 24 } },
+];
+const cleanSolids: Rect[] = [{ x: 192, y: 68, w: 22, h: 18 }];
 
 export type GameMap = {
   id: MapId;
@@ -396,7 +567,26 @@ export type GameMap = {
 export const maps: Record<MapId, GameMap> = {
   room: { id: "room", w: ROOM_W, h: ROOM_H, interactables, solids, walk: WALK_BOUNDS },
   chamber: { id: "chamber", w: CHAMBER_W, h: CHAMBER_H, interactables: chamberInteractables, solids: chamberSolids, walk: CHAMBER_WALK },
+  elevator: { id: "elevator", w: ELEVATOR_W, h: ELEVATOR_H, interactables: elevatorInteractables, solids: [], walk: ELEVATOR_WALK },
+  floor2015: { id: "floor2015", w: BRIDGE_W, h: BRIDGE_H, interactables: bridgeInteractables, solids: bridgeSolids, walk: { x: 8, y: 48, w: BRIDGE_W - 16, h: 56 } },
+  floor2018: { id: "floor2018", w: GARDEN_W, h: GARDEN_H, interactables: gardenInteractables, solids: gardenSolids, walk: { x: 10, y: 44, w: GARDEN_W - 20, h: 58 } },
+  floor2024: { id: "floor2024", w: CLEAN_W, h: CLEAN_H, interactables: cleanInteractables, solids: cleanSolids, walk: { x: 10, y: 48, w: CLEAN_W - 20, h: 70 } },
 };
+
+export function containsRect(outer: Rect, inner: Rect): boolean {
+  return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
+}
+
+/** Whether the cadet's feet may stand here, including the notches through the elevator doors. */
+export function feetAllowed(map: GameMap, x: number, y: number): boolean {
+  const box = feetBox(x, y);
+  const notch = map.id === "room" ? ELEVATOR_NOTCH : map.id === "elevator" ? ELEVATOR_EXIT_NOTCH : null;
+  if (!(notch && containsRect(notch, box))) {
+    const b = map.walk;
+    if (box.x < b.x || box.y < b.y || box.x + box.w > b.x + b.w || box.y + box.h > b.y + b.h) return false;
+  }
+  return !map.solids.some((solid) => overlaps(box, solid));
+}
 
 export function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;

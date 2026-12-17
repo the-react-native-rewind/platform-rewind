@@ -799,7 +799,7 @@ export function drawCadetSeated(ctx: Ctx, fx: number, fy: number) {
   r(ctx, x + 4, y - 8, 2, 2, C.skin);
 }
 
-export function drawCrate(ctx: Ctx, t: number, shards: number[]) {
+export function drawCrate(ctx: Ctx, t: number) {
   const x = 266;
   const y = 168;
   r(ctx, x, y, 36, 28, C.ink);
@@ -810,14 +810,12 @@ export function drawCrate(ctx: Ctx, t: number, shards: number[]) {
   // Metal straps.
   r(ctx, x + 6, y + 1, 3, 26, C.metal);
   r(ctx, x + 27, y + 1, 3, 26, C.metal);
-  // Six sockets: green when that shard is held.
+  // Six dark sockets. Nobody knows what fits them.
   for (let i = 0; i < 6; i++) {
     const sx = x + 11 + (i % 3) * 5;
     const sy = y + 11 + Math.floor(i / 3) * 6;
     r(ctx, sx - 1, sy - 1, 5, 5, C.ink);
-    const held = shards.includes(i + 1);
-    const pulse = held && Math.floor(t * 2 + i) % 3 === 0;
-    r(ctx, sx, sy, 3, 3, held ? (pulse ? C.g1 : C.g2) : "#2b2018");
+    r(ctx, sx, sy, 3, 3, "#2b2018");
   }
   drawText(ctx, "?", x + 32, y - 7, Math.floor(t * 1.5) % 2 ? C.amber : C.brassLo);
 }

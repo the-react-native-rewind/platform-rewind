@@ -2,19 +2,10 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { signup } from "@/game/api";
-import { addShard, updateGame, useGame, useReducedMotion } from "@/game/store";
-import { TelescopeMoon } from "@/game/TelescopeMoon";
+import { updateGame, useGame } from "@/game/store";
 import type { InteractableId } from "@/game/room";
 import { partnerCabinets } from "@/data/partnerCabinets";
-
-export const SHARDS = [
-  { n: 1, name: "Signal", where: "Link with the Mothership at the quantum rig." },
-  { n: 2, name: "Tape", where: "Play a tape on the VCR." },
-  { n: 3, name: "Agent", where: "Answer The Agentic Rewind machine." },
-  { n: 4, name: "Bridge", where: "Answer The React Native Rewind machine." },
-  { n: 5, name: "Star", where: "Find the coordinates and use the telescope." },
-  { n: 6, name: "Liaison", where: "Never sent by wire. Franz or Luke hand it over in person." },
-] as const;
+import { artifacts, catTagLine, LOG_002_LINES, LOG_004_LINES, LOG_005_LINES } from "@/data/archive";
 
 function Frame({ title, tone, onClose, children, wide }: { title: string; tone: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
@@ -76,6 +67,30 @@ const dialogs: Partial<Record<InteractableId, { title: string; lines: string[] }
   plant: {
     title: "The plant",
     lines: ["An Earth plant. Every leaf leans toward the window, as if it knows where the ship is parked.", "Someone painted a 2 on the pot."],
+  },
+  plaque: {
+    title: "A brass plaque",
+    lines: [
+      "THE BRIDGE, 2015–2024. IT BATCHED. IT WAITED. IT MEANT WELL.",
+      "Under it, in smaller letters: EVERY WORD BETWEEN THE TWO WORLDS CROSSED HERE, IN ORDER, EVENTUALLY.",
+      "The planks under your feet answer your steps a beat late. The plaque does not apologise for this.",
+    ],
+  },
+  stones: {
+    title: "Two stones in the garden",
+    lines: [
+      "The tall stone: A MIGRATION, 2016–2018. SUNSET, NOT FORGOTTEN.",
+      "The small stone beside it: BSD+PATENTS, 2017–2018.",
+      "The dates on the tall stone look re-carved. Depending on who tells the story, they move.",
+    ],
+  },
+  inscription: {
+    title: "A wall inscription",
+    lines: [
+      "0.76. THE BRIDGE IS GONE. WE KEPT A PICTURE.",
+      "Beside the words hangs a small framed photograph of a rope bridge. The frame is perfectly level.",
+      "Nothing on this floor dissolves. After the rest of the building, that is the strangest thing in it.",
+    ],
   },
 };
 
@@ -144,6 +159,65 @@ function DuctScene({ cat = false }: { cat?: boolean }) {
   return <canvas ref={ref} width={96} height={40} className="duct-scene" role="img" aria-label={cat ? "The cadet crawling down a narrow metal duct, with Pixel the cat a little way ahead" : "The cadet crawling away down a narrow metal duct"} />;
 }
 
+// ---------------------------------------------------------------- Pixel
+
+/** `reads` counts how often the tag has been read this visit; the caller keeps the count. */
+export function CatPanel({ reads, onClose }: { reads: number; onClose: () => void }) {
+  return (
+    <Frame title="Pixel" tone="room" onClose={onClose}>
+      <p className="panel-text">Pixel opens one green eye and purrs at a frequency your phone cannot record.</p>
+      <p className="panel-text">{catTagLine(reads)}</p>
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------- the hole and LOG 005
+
+const HOLE_LINES = [
+  "Colours you have no name for turn slowly down there, one ring after another. Sparks come up and go out before they reach your hands.",
+  "Whatever is under here has not been rendered yet. It looks like it is waiting for something.",
+];
+
+export function HolePanel({ onClose, onKeepLog, catPlace = "room" }: { onClose: () => void; onKeepLog: (n: number) => void; catPlace?: string }) {
+  const game = useGame();
+  const kept = game.logs.includes(5);
+  const [reading, setReading] = useState(false);
+
+  if (reading) {
+    return (
+      <Frame title="LOG 005" tone="log" onClose={onClose}>
+        {LOG_005_LINES.map((line) => (
+          <p key={line} className="panel-text">
+            {line}
+          </p>
+        ))}
+        {kept ? (
+          <p className="panel-fine">Kept. Four numbers sit between this one and LOG 000. Two of them wait on the era floors; the others are not yet rendered.</p>
+        ) : (
+          <button type="button" className="panel-action" onClick={() => onKeepLog(5)}>
+            Keep the log
+          </button>
+        )}
+      </Frame>
+    );
+  }
+
+  return (
+    <Frame title="A hole in the floor" tone="room" onClose={onClose}>
+      {HOLE_LINES.map((line) => (
+        <p key={line} className="panel-text">
+          {line}
+        </p>
+      ))}
+      {catPlace === "portal" && <p className="panel-text panel-cat">{CAT_IN_PORTAL}</p>}
+      <p className="panel-text">{kept ? "Under the rim, the tape that held LOG 005 flaps in a draught that comes up from nowhere." : "Something pale is taped just under the rim, where the light does not reach."}</p>
+      <button type="button" className="panel-action" onClick={() => setReading(true)}>
+        {kept ? "Read LOG 005 again" : "Reach under the rim"}
+      </button>
+    </Frame>
+  );
+}
+
 export function VentExitPanel({ onClose, catInDuct = false }: { onClose: () => void; catInDuct?: boolean }) {
   return (
     <Frame title="Out through the vent" tone="room" onClose={onClose}>
@@ -154,6 +228,58 @@ export function VentExitPanel({ onClose, catInDuct = false }: { onClose: () => v
       <button type="button" className="quick-submit" onClick={onClose} autoFocus>
         Crawl back into the room
       </button>
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------- the floor logs
+
+const FLOOR_LOG_LINES: Record<number, string[]> = { 2: LOG_002_LINES, 4: LOG_004_LINES };
+
+/** A numbered log on a floor console: read it, keep it once. */
+export function FloorLogPanel({ n, onClose, onKeep }: { n: number; onClose: () => void; onKeep: (n: number) => void }) {
+  const game = useGame();
+  const kept = game.logs.includes(n);
+  const name = `LOG ${String(n).padStart(3, "0")}`;
+  return (
+    <Frame title={name} tone="log" onClose={onClose}>
+      {(FLOOR_LOG_LINES[n] ?? []).map((line) => (
+        <p key={line} className="panel-text">
+          {line}
+        </p>
+      ))}
+      {kept ? (
+        <p className="panel-fine">Kept. The console keeps a copy. It seems relieved.</p>
+      ) : (
+        <button type="button" className="panel-action" onClick={() => onKeep(n)}>
+          Keep the log
+        </button>
+      )}
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------- the archive shelf
+
+export function ShelfPanel({ onClose }: { onClose: () => void }) {
+  const [openId, setOpenId] = useState(artifacts[0]?.id ?? null);
+  const open = artifacts.find((artifact) => artifact.id === openId);
+  return (
+    <Frame title="The archive shelf" tone="log" onClose={onClose} wide>
+      <p className="panel-text">Two planks screwed to the concrete, holding things the ship chose to keep. Under each one, a small plate engraved in the Archivist&apos;s hand.</p>
+      <div className="quiz-options">
+        {artifacts.map((artifact) => (
+          <button type="button" key={artifact.id} className={artifact.id === openId ? "is-held" : ""} onClick={() => setOpenId(artifact.id)}>
+            {artifact.name}
+          </button>
+        ))}
+      </div>
+      {open &&
+        open.label.map((line) => (
+          <p key={line} className="panel-text shelf-label">
+            {line}
+          </p>
+        ))}
     </Frame>
   );
 }
@@ -171,11 +297,10 @@ const machines = {
       "We test the AI hype so you only get what actually ships.",
       "The cabinet hums. A small face on the screen studies you, then asks its one question.",
     ],
-    shard: 3,
     question: "An agent wakes up in a terminal with a model and a loop. What does it still need before it can do real work?",
     options: ["A mascot", "More hype", "A goal and tools"],
     answer: 2,
-    win: "The face smiles. A lime shard drops into the coin tray.",
+    win: "The face smiles. Somewhere inside the cabinet, a relay clicks its approval.",
   },
   trnr: {
     title: "The React Native Rewind",
@@ -187,11 +312,10 @@ const machines = {
       "The weekly React Native newsletter that doesn't suck.",
       "The atom on the screen spins faster as you lean in. A question scrolls up.",
     ],
-    shard: 4,
     question: "The old bridge between JavaScript and native is gone. What do the new-architecture tribes use instead?",
     options: ["A ferry", "JSI", "XML"],
     answer: 1,
-    win: "The atom locks into place. A cream shard slides out of the coin door.",
+    win: "The atom locks into place and spins, steady and bright. The cabinet hums, satisfied.",
   },
 } as const;
 
@@ -232,17 +356,16 @@ function MiniSignup({ list, name }: { list: string; name: string }) {
   );
 }
 
-export function MachinePanel({ id, onClose, onShard }: { id: "tar" | "trnr"; onClose: () => void; onShard: (n: number) => void }) {
+export function MachinePanel({ id, onClose }: { id: "tar" | "trnr"; onClose: () => void }) {
   const machine = machines[id];
   const game = useGame();
   const [wrong, setWrong] = useState<number | null>(null);
-  const solved = game.shards.includes(machine.shard);
+  const [solved, setSolved] = useState(false);
 
   const answer = (index: number) => {
     if (index === machine.answer) {
       setWrong(null);
-      addShard(machine.shard);
-      onShard(machine.shard);
+      setSolved(true);
     } else {
       setWrong(index);
     }
@@ -267,7 +390,7 @@ export function MachinePanel({ id, onClose, onShard }: { id: "tar" | "trnr"; onC
           )}
         </div>
         <div className="machine-quiz">
-          <h3>{solved ? "Shard received" : "The question"}</h3>
+          <h3>{solved ? "Answered" : "The question"}</h3>
           {solved ? (
             <p className="panel-text">{machine.win}</p>
           ) : (
@@ -289,98 +412,23 @@ export function MachinePanel({ id, onClose, onShard }: { id: "tar" | "trnr"; onC
   );
 }
 
-// ---------------------------------------------------------------- telescope
-
-const DIALS = [
-  { key: "cat", label: "Collar" },
-  { key: "plant", label: "Pot" },
-  { key: "board", label: "Board" },
-] as const;
-
-export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onShard: (n: number) => void }) {
-  const game = useGame();
-  const still = useReducedMotion();
-  const [digits, setDigits] = useState([0, 0, 0]);
-  const [miss, setMiss] = useState(false);
-  const solved = game.shards.includes(5);
-
-  const turn = (i: number, by: number) => {
-    setMiss(false);
-    setDigits((current) => current.map((value, j) => (j === i ? (value + by + 10) % 10 : value)));
-  };
-
-  const focus = (event: FormEvent) => {
-    event.preventDefault();
-    if (digits.join("") === "724") {
-      addShard(5);
-      onShard(5);
-    } else {
-      setMiss(true);
-    }
-  };
-
-  return (
-    <Frame title="The telescope" tone="room" onClose={onClose}>
-      {solved ? (
-        <>
-          <p className="panel-text">The lens finds the Moon. Something just behind it blinks green, three times. Shard 5 is yours.</p>
-          <TelescopeMoon still={still} />
-        </>
-      ) : (
-        <form onSubmit={focus}>
-          <p className="panel-text">Three brass dials. Someone scratched a word under each one.</p>
-          <div className="dials">
-            {DIALS.map((dial, i) => (
-              <div key={dial.key} className="dial">
-                <button type="button" onClick={() => turn(i, 1)} aria-label={`${dial.label} up`}>
-                  +
-                </button>
-                <output aria-label={dial.label}>{digits[i]}</output>
-                <button type="button" onClick={() => turn(i, -1)} aria-label={`${dial.label} down`}>
-                  −
-                </button>
-                <span>{dial.label}</span>
-              </div>
-            ))}
-          </div>
-          <button type="submit" className="panel-action">
-            Focus
-          </button>
-          {miss && <p className="panel-error">Only stars. Those are not the coordinates.</p>}
-        </form>
-      )}
-    </Frame>
-  );
-}
+// The telescope lives in Telescope.tsx: a full-screen night sky, not a panel of dials.
 
 // ---------------------------------------------------------------- the crate
 
 export function CratePanel({ onClose }: { onClose: () => void }) {
   const game = useGame();
   return (
-    <Frame title="The sealed crate" tone="room" onClose={onClose} wide>
-      <p className="panel-text">
-        Six sockets in the lid. A stencil on the side: THE BOX IS ON EARTH. You hold {game.shards.length} of 6 shards.
-      </p>
-      <ul className="shards">
-        {SHARDS.map((shard) => {
-          const held = game.shards.includes(shard.n);
-          return (
-            <li key={shard.n} className={held ? "is-held" : ""}>
-              <span className="shard-gem" aria-hidden="true" />
-              <span>
-                <strong>
-                  {shard.name}
-                  {held ? " · held" : ""}
-                </strong>
-                <span>{shard.where}</span>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+    <Frame title="The sealed crate" tone="room" onClose={onClose}>
+      <p className="panel-text">Six sockets in the lid. A stencil on the side: THE BOX IS ON EARTH.</p>
+      <p className="panel-text">The lid does not move. Whatever fits those sockets, it is not in this room.</p>
       {game.foundLog && <p className="panel-text crate-log">Under the six sockets sits a smaller one, scratched with a 0. It glows: you kept LOG 000.</p>}
-      <p className="panel-fine">When all six are in, the crate asks where to send what is inside.</p>
+      {game.logs.length > 0 && (
+        <p className="panel-text crate-log">
+          Beside it, {game.logs.length === 1 ? "another small socket, scratched" : "more small sockets, scratched"} {game.logs.join(" and ")}. The {game.logs.length === 1 ? "log hums" : "logs hum"} in your pocket, as if still counting.
+        </p>
+      )}
+      <p className="panel-fine">The crate is waiting for something. It will not say what.</p>
     </Frame>
   );
 }
@@ -429,7 +477,6 @@ export function PartnerPanel({ id, onClose }: { id: "partner-a" | "partner-b"; o
 export const LOG_LINES = [
   "LOG 000. WRITTEN BEFORE THE ROOM WAS FINISHED.",
   "We built the room as a copy of a real one on Earth, so the Cadet would feel at home. We ran out of render before we reached the floor. If you are reading this, you walked under it.",
-  "The Rewind Key was cut into six shards so no single signal could open the box. Five of them can be found up there. The sixth is carried by hand.",
   "One more thing. The box is not empty. It is addressed. That is all we may say on this line.",
 ];
 

@@ -9,7 +9,7 @@ import { GlyphRain } from "@/game/GlyphRain";
 import { ReaderCount, Supporters } from "@/game/Supporters";
 import { NEWSLETTER_OPTIONS } from "@/game/quickSignup";
 import { GLITCH_MS, GREEN_HOLD_MS, shownSegments, type Entrance } from "@/game/termHighlight";
-import { addShard, readGame, updateGame, type ChatLine } from "@/game/store";
+import { readGame, updateGame, type ChatLine } from "@/game/store";
 import { WELCOME, WELCOME_BACK, WELCOME_LINKED } from "@/lib/mothership/welcome";
 import { ALL, BOX, boxClass, FORM_CHARS_PER_TICK, FORM_TICK_MS, revealPlan, Typed } from "@/game/reveal";
 import { SUPPORTERS } from "@/data/supporters";
@@ -60,13 +60,11 @@ export function Terminal({
   still,
   note,
   onLeave,
-  onShard,
 }: {
   linked: boolean;
   still: boolean;
   note: string | null;
   onLeave: () => void;
-  onShard: (shard: number) => void;
 }) {
   const [entries, setEntries] = useState<Entry[]>(() => {
     const opening: Entry[] = [];
@@ -89,15 +87,9 @@ export function Terminal({
   const [busy, setBusy] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  // The new-shard toast waits for the room, so it does not sit on top of the goodbye.
-  const shardPending = useRef(false);
   const leave = useCallback(() => {
-    if (shardPending.current) {
-      shardPending.current = false;
-      onShard(1);
-    }
     onLeave();
-  }, [onLeave, onShard]);
+  }, [onLeave]);
 
   const typing = entries.some((item) => item.shown < item.text.length && !item.live);
   // After the greeting, the form types itself in (a first visit only). ALL = all of it, at once.
@@ -201,8 +193,6 @@ export function Terminal({
       source: state.source ?? "site",
       signedUp: true,
     }));
-    addShard(1);
-    shardPending.current = true;
     // Nothing more loads here: the screen says goodbye, then the player is in the room.
     setStage("bye");
   }

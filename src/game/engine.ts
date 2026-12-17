@@ -25,7 +25,7 @@ import {
   drawWindow,
   type Facing,
 } from "@/game/art";
-import { drawChamber, drawHatch, drawHole, drawPortalHalo, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
+import { drawBridgeDeck, drawChamber, drawCleanFloor, drawElevator, drawElevatorBay, drawGarden, drawHatch, drawHole, drawPortalHalo, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
 import {
   BEANBAG_HOME,
   BEANBAG_PUSH,
@@ -45,9 +45,17 @@ import {
   WALK_BOUNDS,
   BEANBAG_SOLID,
   CHAMBER_START,
+  ELEVATOR_EXIT_SILL,
+  ELEVATOR_RETURN,
+  ELEVATOR_SILL,
+  ELEVATOR_START,
   HATCH,
   INTRO_FROM,
   INTRO_TO,
+  elevatorKeyAt,
+  feetAllowed,
+  FLOOR_DOOR_SILLS,
+  FLOOR_STARTS,
   maps,
   overlaps,
   feetBox,
@@ -58,6 +66,7 @@ import {
   VOID_PAD,
   WINDOW_RECT,
   type GameMap,
+  type ElevatorKeyId,
   type InteractableId,
   type MapId,
   type Rect,
@@ -96,6 +105,12 @@ export type EngineEvents = {
   onPerched?(): void;
   /** The beanbag was pushed aside, for good. */
   onBeanbagPushed?(offset: BeanbagOffset): void;
+  /** The cadet walked into the open elevator. */
+  onEnterElevator?(): void;
+  /** The cadet walked back out of the car. */
+  onLeaveElevator?(): void;
+  /** A key on the elevator pad. */
+  onElevatorKey?(key: ElevatorKeyId): void;
   /** A footfall while walking (for a very soft step sound). */
   onStep?(): void;
 };
@@ -103,6 +118,10 @@ export type EngineEvents = {
 type View = { cx: number; cy: number; zoom: number };
 
 const SPEED = 74; // native pixels per second
+/** How long the bridge deck holds a keypress before the step lands. The delay is the exhibit. */
+const BRIDGE_LAG = 150;
+/** How quickly the camera catches the cadet up, per second: lower trails further behind. */
+const FOLLOW_RATE = 7;
 const ZOOM_MS = 1500;
 const HATCH_MS = 650;
 const DRIFTERS = 90;
@@ -142,6 +161,8 @@ export class Engine {
   /** The floor lamp. Off dims the whole room a little. */
   lampOn = true;
   private view: View = { cx: 192, cy: 112, zoom: 1 };
+  /** Jump the follow camera to its target on the next frame (a new map, the first frame). */
+  private camSnap = true;
   private arrived = false;
   private map: GameMap = maps.room;
   private drifters: Drifter[] = [];
@@ -182,8 +203,16 @@ export class Engine {
   private litCaptures: { rect: Rect; data: ImageData }[] = [];
   private glowCanvas: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
   private seat: { state: "off" | "sitting" | "sat"; from: { x: number; y: number }; start: number } = { state: "off", from: { x: 0, y: 0 }, start: 0 };
+  /** Armed once the cadet has let go of the controls, so a held key cannot immediately leave the new map. */
+  private portalArmed = false;
+  /** What the car's readout shows. Empty draws a blank row. "STAY" means the last code went nowhere. */
+  elevatorReadout = "";
+  private elevatorFlash: { id: string; until: number } | null = null;
+  /** Movement keys held back for the bridge deck's deliberate input lag. */
+  private lagQueue: { key: string; down: boolean; at: number }[] = [];
+  /** Which numbered logs the cadet kept; floor consoles dim once read. */
+  keptLogs: number[] = [];
   player = { x: START_IN_ROOM.x, y: START_IN_ROOM.y, facing: "up" as Facing, step: 0, moving: false };
-  shards: number[] = [];
   linked = false;
   logRead = false;
   reducedMotion = false;
@@ -253,23 +282,42 @@ export class Engine {
     this.target = null;
   }
 
-  /** Moves the cadet to another map: down the hatch, or back up the ladder. */
+  /** Moves the cadet to another map: the hatch, the ladder, or the elevator. */
   setMap(id: MapId) {
+    const from = this.map.id;
     this.map = maps[id];
+    this.camSnap = true;
     this.drifters = [];
     this.near = null;
+    this.target = null;
+    this.portalArmed = false;
     this.events.onNear(null);
     this.grab = null;
     this.perch = { state: "off", from: { x: 0, y: 0 }, start: 0 };
+    this.lagQueue = [];
+    const floorStart = FLOOR_STARTS[id];
     if (id === "chamber") {
       this.player = { x: CHAMBER_START.x, y: CHAMBER_START.y, facing: "down", step: 0, moving: false };
       // The cat ran down the hatch: it is on the ladder when the cadet gets there.
       if (catPlace(this.cat) === "chamber") arriveInChamber(this.chamberCat);
+    } else if (id === "elevator") {
+      this.player = { x: ELEVATOR_START.x, y: ELEVATOR_START.y, facing: "up", step: 0, moving: false };
+      this.elevatorReadout = "";
+      this.elevatorFlash = null;
+    } else if (floorStart) {
+      this.player = { x: floorStart.x, y: floorStart.y, facing: "down", step: 0, moving: false };
+    } else if (from === "elevator") {
+      this.player = { x: ELEVATOR_RETURN.x, y: ELEVATOR_RETURN.y, facing: "left", step: 0, moving: false };
     } else {
       this.player = { x: HATCH.x + HATCH.w / 2, y: HATCH.y + HATCH.h + 14, facing: "down", step: 0, moving: false };
       // Back up the ladder: the cat follows a moment later.
       if (catPlace(this.cat) === "chamber") this.cat.t = Math.max(this.cat.t, AWAY_S - FOLLOW_UP_S);
     }
+  }
+
+  /** Lights a pad key for a moment. The room decides what the key does. */
+  noteElevatorKey(id: string) {
+    this.elevatorFlash = { id, until: performance.now() + 160 };
   }
 
   /** The ways out of the room that are open right now. */
@@ -529,8 +577,10 @@ export class Engine {
       return true;
     }
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(k)) {
-      this.keys.add(k);
       this.target = null;
+      // On the bridge deck the steps land a beat after the keys: the input delay is the exhibit.
+      if (this.map.id === "floor2015") this.lagQueue.push({ key: k, down: true, at: performance.now() });
+      else this.keys.add(k);
       return true;
     }
     return false;
@@ -539,7 +589,21 @@ export class Engine {
   keyUp(key: string) {
     const k = key.toLowerCase();
     if (k === "shift" || k === "b") this.setPull(false);
+    if (this.map.id === "floor2015") {
+      this.lagQueue.push({ key: k, down: false, at: performance.now() });
+      return;
+    }
     this.keys.delete(k);
+  }
+
+  /** Applies bridge-lagged key events once their beat has passed. */
+  private pumpLag(now: number) {
+    while (this.lagQueue.length && now - (this.lagQueue[0]?.at ?? now) >= BRIDGE_LAG) {
+      const entry = this.lagQueue.shift();
+      if (!entry) break;
+      if (entry.down) this.keys.add(entry.key);
+      else this.keys.delete(entry.key);
+    }
   }
 
   setPad(dx: number, dy: number) {
@@ -565,6 +629,19 @@ export class Engine {
     const { ox, oy, zoom } = this.offset(this.view);
     const wx = (cssX * dpr - ox) / zoom;
     const wy = (cssY * dpr - oy) / zoom;
+    if (this.map.id === "elevator") {
+      const key = elevatorKeyAt(wx, wy);
+      if (key) {
+        if (this.near === "keypad") {
+          this.noteElevatorKey(key);
+          this.events.onElevatorKey?.(key);
+        } else {
+          const pad = this.map.interactables.find((item) => item.id === "keypad");
+          if (pad) this.target = { x: pad.anchor.x, y: pad.anchor.y, then: null };
+        }
+        return;
+      }
+    }
     const hit = this.map.interactables.find((item) => wx >= item.bounds.x && wx <= item.bounds.x + item.bounds.w && wy >= item.bounds.y && wy <= item.bounds.y + item.bounds.h);
     if (hit) {
       if (this.near === hit.id) {
@@ -580,10 +657,34 @@ export class Engine {
   // ------------------------------------------------------------ simulation
 
   private blocked(x: number, y: number): boolean {
-    const box = feetBox(x, y);
-    const b = this.map.walk;
-    if (box.x < b.x || box.y < b.y || box.x + box.w > b.x + b.w || box.y + box.h > b.y + b.h) return true;
-    return this.map.solids.some((solid) => overlaps(box, solid));
+    return !feetAllowed(this.map, x, y);
+  }
+
+  /** Walks into the elevator, or back out through its doors. */
+  private checkDoors() {
+    if (this.seat.state !== "off") return;
+    if (!this.portalArmed) {
+      const held = this.keys.size > 0 || this.pad.dx !== 0 || this.pad.dy !== 0 || this.target !== null;
+      if (!held) this.portalArmed = true;
+      return;
+    }
+    const feet = feetBox(this.player.x, this.player.y);
+    if (this.map.id === "room" && overlaps(feet, ELEVATOR_SILL)) {
+      this.portalArmed = false;
+      this.events.onEnterElevator?.();
+      return;
+    }
+    if (this.map.id === "elevator" && overlaps(feet, ELEVATOR_EXIT_SILL)) {
+      this.portalArmed = false;
+      this.events.onLeaveElevator?.();
+      return;
+    }
+    // On an era floor, the mat in front of the elevator door rides back to the car.
+    const floorSill = FLOOR_DOOR_SILLS[this.map.id];
+    if (floorSill && overlaps(feet, floorSill)) {
+      this.portalArmed = false;
+      this.events.onEnterElevator?.();
+    }
   }
 
   /**
@@ -723,6 +824,7 @@ export class Engine {
         this.events.onIntroArrive();
       }
     } else if (this.mode === "room") {
+      this.pumpLag(performance.now());
       let dx = 0;
       let dy = 0;
       if (this.keys.has("arrowleft") || this.keys.has("a")) dx -= 1;
@@ -901,6 +1003,7 @@ export class Engine {
         this.near = best;
         this.events.onNear(best);
       }
+      this.checkDoors();
     }
 
     if (this.mode !== "room" && this.near) {
@@ -927,12 +1030,24 @@ export class Engine {
     } else if (this.zoomedIn) {
       this.view = this.screenView();
     } else {
-      this.view = this.baseView();
+      // The follow camera eases after the cadet rather than riding locked to them.
+      const target = this.baseView();
+      const prev = this.view;
+      if (this.camSnap || this.reducedMotion || prev.zoom !== target.zoom) this.view = target;
+      else {
+        const k = 1 - Math.exp(-dt * FOLLOW_RATE);
+        this.view = { zoom: target.zoom, cx: prev.cx + (target.cx - prev.cx) * k, cy: prev.cy + (target.cy - prev.cy) * k };
+      }
+      this.camSnap = false;
     }
 
     // The simulation: loose pixels drift off the edges; now and then the frame tears.
+    // Except on the clean floor, which renders clean. That is the whole point of it.
     const sec = now / 1000;
-    if (!this.reducedMotion) {
+    if (this.map.id === "floor2024") {
+      this.drifters = [];
+      this.tear = null;
+    } else if (!this.reducedMotion) {
       this.drifters = this.drifters.filter((d) => sec - d.born < d.life);
       while (this.drifters.length < DRIFTERS) {
         const d = spawnDrifter(this.map.w, this.map.h, sec);
@@ -979,10 +1094,6 @@ export class Engine {
     return { w, h, dpr };
   }
 
-  /**
-   * The resting camera: the whole map with a margin of simulation around it, at an integer scale,
-   * or a camera that follows the cadet on a small screen.
-   */
   baseView(): View {
     const { w, h, dpr } = this.deviceSize();
     const mw = this.map.w;
@@ -991,15 +1102,15 @@ export class Engine {
     const strip = Math.round(30 * dpr);
     const fitH = (hh: number) => Math.max(1, h - strip * 2) / hh;
     let fit = Math.floor(Math.min(w / (mw + VOID_PAD.x * 2), fitH(mh)));
-    if (this.map.id === "chamber") {
-      // The little chamber should not be drawn far chunkier than the room above it.
+    if (this.map.id !== "room") {
+      // The smaller scenes (chamber, car, era floors) should not be drawn far chunkier than the room.
       const room = maps.room;
       const roomFit = Math.floor(Math.min(w / (room.w + VOID_PAD.x * 2), fitH(room.h)));
       fit = Math.min(fit, roomFit + 1);
     }
     if (fit / dpr >= 2) return { zoom: fit, cx: mw / 2, cy: mh / 2 };
     const tight = Math.floor(Math.min(w / mw, h / mh));
-    if (tight / dpr >= 2 && this.map.id === "chamber") return { zoom: tight, cx: mw / 2, cy: mh / 2 };
+    if (tight / dpr >= 2 && this.map.id !== "room") return { zoom: tight, cx: mw / 2, cy: mh / 2 };
     const zoom = Math.max(1, Math.round(3 * dpr));
     // Follow, but let a strip of the void show past the walls.
     const pad = 20;
@@ -1225,8 +1336,9 @@ export class Engine {
           lit("trnr");
         },
       },
-      { y: 196, draw: () => this.prop("crate", t, () => drawCrate(sg, t, this.shards)) },
+      { y: 196, draw: () => this.prop("crate", t, () => drawCrate(sg, t)) },
       { y: 208, draw: () => this.prop("plant", t, () => drawPlant(sg, t)) },
+      { y: 88, draw: () => drawElevatorBay(sg, t, near === "elevator") },
       { y: this.seat.state === "sat" || this.perch.state === "up" || (this.perch.state === "climbing" && p.y < bag.y + 16) ? bag.y + 21 : p.y, draw: () => this.drawPlayer(sg) },
     ];
     sprites.sort((a, b) => a.y - b.y);
@@ -1302,7 +1414,7 @@ export class Engine {
     g.clearRect(0, 0, this.map.w, this.map.h);
     if (this.map.id === "room") {
       this.drawRoom(g, t);
-    } else {
+    } else if (this.map.id === "chamber") {
       drawChamber(g, t, this.near, this.logRead);
       // Pixel ran down here: on the ladder at first, then about the chamber.
       const catHere = catPlace(this.cat) === "chamber";
@@ -1317,6 +1429,19 @@ export class Engine {
         drawKitty();
         this.drawPlayer(g);
       }
+    } else if (this.map.id === "floor2015") {
+      drawBridgeDeck(g, t, this.near, this.keptLogs.includes(2));
+      this.drawPlayer(g);
+    } else if (this.map.id === "floor2018") {
+      drawGarden(g, t, this.near);
+      this.drawPlayer(g);
+    } else if (this.map.id === "floor2024") {
+      drawCleanFloor(g, t, this.near, this.keptLogs.includes(4));
+      this.drawPlayer(g);
+    } else {
+      const flash = this.elevatorFlash && performance.now() < this.elevatorFlash.until ? this.elevatorFlash.id : null;
+      drawElevator(g, t, this.near, this.elevatorReadout, flash);
+      this.drawPlayer(g);
     }
 
     const ctx = this.ctx;
@@ -1365,8 +1490,11 @@ export class Engine {
       const item = near ? this.map.interactables.find((entry) => entry.id === near) : null;
       if (item && this.mode === "room") {
         const cssScale = w / Math.max(1, this.canvas.clientWidth);
-        const sx = (ox + item.promptAt.x * zoom) / cssScale;
-        const sy = (oy + item.promptAt.y * zoom) / cssScale;
+        // The follow camera can leave the prompt's spot just off screen: pin it inside the view.
+        const cw = this.canvas.clientWidth;
+        const ch = this.canvas.clientHeight;
+        const sx = Math.min(cw - 70, Math.max(70, (ox + item.promptAt.x * zoom) / cssScale));
+        const sy = Math.min(ch - 64, Math.max(36, (oy + item.promptAt.y * zoom) / cssScale));
         this.promptEl.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, 0)`;
       }
     }

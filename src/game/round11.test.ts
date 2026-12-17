@@ -129,9 +129,8 @@ describe("goodbye: wiring", () => {
     expect(terminal).toMatch(/stage === "bye" && <Goodbye still=\{still\} email=\{email\} onDone=\{leave\}/);
   });
 
-  it("keeps the honeypot, the API call and the shard", () => {
+  it("keeps the honeypot and the API call", () => {
     expect(terminal).toContain("signup(email, lists, honeypot)");
-    expect(terminal).toContain("addShard(1)");
   });
 
   it("can be skipped by Escape, a key, a tap or the button, and respects reduced motion", () => {

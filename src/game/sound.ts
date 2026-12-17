@@ -35,12 +35,22 @@ export type SoundName =
   | "machine"
   | "step"
   | "open"
-  | "close";
+  | "close"
+  | "pad"
+  | "elevator"
+  | "ding"
+  | "deny"
+  | "zap"
+  | "boom"
+  | "pulse"
+  | "powerup"
+  | "constellation"
+  | "log-keep";
 
 export const SOUND_KEY = "tpr.sound";
 export const MASTER_GAIN = 0.16;
 /** The quietest a sound may repeat (ms): typing ticks and footsteps never pile up. */
-export const MIN_GAP_MS: Partial<Record<SoundName, number>> = { type: 34, key: 25, step: 120, tick: 45, click: 40 };
+export const MIN_GAP_MS: Partial<Record<SoundName, number>> = { type: 34, key: 25, step: 120, tick: 45, click: 40, pad: 50, zap: 70, boom: 90 };
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
@@ -168,6 +178,39 @@ export const RECIPES: Record<SoundName, { tones?: Tone[]; noise?: Noise[] }> = {
   step: { noise: [{ dur: 0.02, gain: 0.03, filter: "lowpass", freq: 500 }] },
   open: { tones: [{ type: "triangle", from: 520, to: 780, dur: 0.06, gain: 0.04 }] },
   close: { tones: [{ type: "triangle", from: 700, to: 460, dur: 0.06, gain: 0.04 }] },
+  // A chunky key on the elevator pad: lower and rounder than a keyboard key.
+  pad: { tones: [{ type: "square", from: 440, dur: 0.045, gain: 0.05 }], noise: [{ dur: 0.015, gain: 0.06, filter: "highpass", freq: 2000 }] },
+  // The car hums: the doors meet and the motor winds up for the ride.
+  elevator: {
+    tones: [
+      { type: "sine", from: 72, to: 52, dur: 0.1, gain: 0.14 },
+      { type: "sawtooth", from: 55, to: 110, at: 0.16, dur: 0.85, gain: 0.03 },
+    ],
+    noise: [{ at: 0.1, dur: 0.85, gain: 0.04, filter: "lowpass", freq: 300 }],
+  },
+  // A polite elevator chime: two notes, doors about to open.
+  ding: { tones: [{ type: "sine", from: 988, dur: 0.12, gain: 0.05 }, { type: "sine", from: 1319, at: 0.12, dur: 0.3, gain: 0.04 }] },
+  // The pad refuses: a flat little buzz, nothing moves.
+  deny: { tones: [{ type: "square", from: 160, dur: 0.16, gain: 0.05 }, { type: "square", from: 110, at: 0.02, dur: 0.16, gain: 0.04 }] },
+  // A shot leaving the little ship.
+  zap: { tones: [{ type: "square", from: 1600, to: 300, dur: 0.08, gain: 0.035 }] },
+  // An invader bursting into pixels.
+  boom: { noise: [{ dur: 0.18, gain: 0.16, filter: "lowpass", freq: 900, to: 200 }], tones: [{ type: "square", from: 140, to: 60, dur: 0.12, gain: 0.05 }] },
+  // The pulse: a ring sweeping out across the field.
+  pulse: { noise: [{ dur: 0.4, gain: 0.1, filter: "bandpass", freq: 600, q: 1, to: 2400 }], tones: [{ type: "sine", from: 220, to: 880, dur: 0.35, gain: 0.04 }] },
+  // A power picked from the cabinet's menu: a small rising fanfare.
+  powerup: {
+    tones: [
+      { type: "triangle", from: 523, dur: 0.06, gain: 0.05 },
+      { type: "triangle", from: 659, at: 0.06, dur: 0.06, gain: 0.05 },
+      { type: "triangle", from: 784, at: 0.12, dur: 0.06, gain: 0.05 },
+      { type: "triangle", from: 1047, at: 0.18, dur: 0.12, gain: 0.05 },
+    ],
+  },
+  // A constellation lighting: two soft stars, far away.
+  constellation: { tones: [{ type: "sine", from: 1047, dur: 0.1, gain: 0.03 }, { type: "sine", from: 1568, at: 0.1, dur: 0.25, gain: 0.025 }] },
+  // A log kept in the pocket: a tidy archival chime.
+  "log-keep": { tones: [{ type: "triangle", from: 659, dur: 0.06, gain: 0.045 }, { type: "triangle", from: 988, at: 0.07, dur: 0.12, gain: 0.045 }] },
 };
 
 class SoundManager {
