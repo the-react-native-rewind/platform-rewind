@@ -407,11 +407,17 @@ const GLANCES: [number, number, boolean][] = [
 ];
 
 function drawAlienFlicker(g: Ctx, rect: Rect, glitch: WindowGlitch, t: number) {
-  const flashes = glitch.flashes ?? [];
-  const i = activeFlash(flashes, t * 1000);
+  const i = activeFlash(glitch.flashes ?? [], t * 1000);
   if (i < 0) return;
-  const { x, y } = rect;
-  // The Moon goes green, in its own exact shape: same disc, same craters, nothing added outside it.
+  drawMoonAlien(g, rect.x, rect.y, i, glitch.eyes === 1 ? 1 : 2);
+}
+
+/**
+ * The Moon's alien frame: the Moon goes green in its own exact shape (same disc, same craters,
+ * nothing outside it) and one or two small eyes glance. (x, y) is the window's top-left, the origin
+ * MOON_DISC is measured from; `flash` picks the glance. Shared by the window and the telescope.
+ */
+export function drawMoonAlien(g: Ctx, x: number, y: number, flash: number, eyes: 1 | 2) {
   for (const m of MOON_DISC) {
     g.fillStyle = "#7dff9e";
     g.fillRect(x + m.x, y + m.y, m.w, m.h);
@@ -421,8 +427,8 @@ function drawAlienFlicker(g: Ctx, rect: Rect, glitch: WindowGlitch, t: number) {
     g.fillRect(x + m.x, y + m.y, m.w, m.h);
   }
   // One or two small eyes, 3 x 2 each under a lid line, with a 1 px pupil that moves between flashes.
-  const [dx, dy, open] = GLANCES[Math.min(i, GLANCES.length - 1)] ?? [0, 0, true];
-  const spots = glitch.eyes === 1 ? [x + 62] : [x + 59, x + 66];
+  const [dx, dy, open] = GLANCES[Math.min(flash, GLANCES.length - 1)] ?? [0, 0, true];
+  const spots = eyes === 1 ? [x + 62] : [x + 59, x + 66];
   const ey = y + 11;
   for (const ex of spots) {
     g.fillStyle = "#0b3a1c";
@@ -602,4 +608,58 @@ export function moonlightLayer(w: number, h: number): HTMLCanvasElement {
   }
   moonlight = canvas;
   return canvas;
+}
+
+
+let moonScratch: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
+let shadowScratch: [HTMLCanvasElement, CanvasRenderingContext2D] | null = null;
+
+/** Something that stands in the moonlight: its footprint on the floor, and how far its shadow reaches. */
+export type MoonBlocker = { rect: Rect; length: number };
+
+/**
+ * Draws the moonlight onto the room the way light behaves: onto the wall and the floor, before the
+ * furniture and the cadet go on top of it. Whatever stands in the beam (the cadet, the cat, the
+ * beanbag) blocks it and throws a hard-edged, pixel-stepped shadow away from the window; the shadow
+ * is dark only where the beam would have fallen, so it reads as light taken away, not paint.
+ */
+export function drawMoonlight(g: Ctx, w: number, h: number, blockers: MoonBlocker[]) {
+  if (!moonScratch) moonScratch = makeCanvas(w, h);
+  if (!shadowScratch) shadowScratch = makeCanvas(w, h);
+  const [lightCanvas, lg] = moonScratch;
+  const [shadowCanvas, sg] = shadowScratch;
+  const beam = moonlightLayer(w, h);
+  const win = WINDOW_RECT;
+  const sx = win.x + win.w / 2;
+  const sy = win.y + win.h;
+  lg.globalCompositeOperation = "source-over";
+  lg.clearRect(0, 0, w, h);
+  lg.drawImage(beam, 0, 0);
+  sg.globalCompositeOperation = "source-over";
+  sg.clearRect(0, 0, w, h);
+  sg.fillStyle = "#000";
+  for (const blocker of blockers) {
+    const { rect } = blocker;
+    const dx = rect.x + rect.w / 2 - sx;
+    const dy = rect.y + rect.h / 2 - sy;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    for (let step = 0; step <= blocker.length; step++) {
+      sg.fillRect(Math.round(rect.x + (dx / len) * step), Math.round(rect.y + (dy / len) * step), rect.w, rect.h);
+    }
+  }
+  // The beam, minus everything in its way.
+  lg.globalCompositeOperation = "destination-out";
+  lg.drawImage(shadowCanvas, 0, 0);
+  lg.globalCompositeOperation = "source-over";
+  g.globalCompositeOperation = "lighter";
+  g.drawImage(lightCanvas, 0, 0);
+  g.globalCompositeOperation = "source-over";
+  // The shadow itself: dark, but only on the pixels the beam would have lit.
+  sg.globalCompositeOperation = "source-in";
+  sg.fillStyle = "rgba(2, 3, 10, 0.7)";
+  sg.fillRect(0, 0, w, h);
+  sg.globalCompositeOperation = "destination-in";
+  sg.drawImage(beam, 0, 0);
+  sg.globalCompositeOperation = "source-over";
+  g.drawImage(shadowCanvas, 0, 0);
 }

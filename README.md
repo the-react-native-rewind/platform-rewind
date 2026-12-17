@@ -213,3 +213,22 @@ One address can succeed while another fails. The response is `207` and the termi
 ## Interviews and podcasts
 
 The VCR in the room plays the episodes in `src/lib/videos.ts`, which come from the public YouTube feed of The Platform Rewind channel (`https://www.youtube.com/feeds/videos.xml?channel_id=UC0zRY459oOhRE6UoHjIwTvQ`). Shorts are left out. Each entry has `videoId`, `title`, `guest`, `date` (YYYY-MM-DD), `show` (`TRNR`, `TAR` or `Platform`) and `kind`. `hidden: true` keeps a private or not-yet-live video off the shelf; delete the flag when it goes public. A tape loads a `youtube-nocookie.com` embed only when someone presses it.
+
+## Round 8 notes
+
+- **Signup copy.** The terminal welcome (`src/lib/mothership/welcome.ts`) and the HUD form both say it
+  plainly: a free email newsletter signup for The React Native Rewind and The Agentic Rewind, with a
+  confirmation email for each. The API behaviour is unchanged.
+- **The couch is the purple beanbag.** It is pushed like a box, one 8 px grid step per shove, in all four
+  directions (`pushedFrom` in `room.ts`), and cannot go through walls or furniture. Its position is saved
+  (`beanbag` in `tpr.v1`; saves from before the grid are snapped onto it). The hole it hid is walkable.
+- **The vent.** The floor lamp now stands 24 px further right, leaving a path from the right of the room
+  to the top-left corner. A vent panel sits on the wall above that corner. With the beanbag pushed up
+  against the wall under it (`ventReady`), the vent can be opened: a short "out through the vent" scene
+  (nothing out there yet), then back into the room. Opening it is saved (`vent`).
+- **After dark.** With the lamp off Pixel the cat wakes with glowing eyes and roams (`cat.ts`); the
+  moonlight is drawn on the floor and walls before the objects and the cadet, which block it and cast
+  pixel-stepped shadows; the portal and the glow under the beanbag are drawn after the darkness, so
+  they keep full brightness.
+- **Carpet and cabinets.** The carpet has no outline, and its alien wears two patches (an atom for TRNR, a
+  face for TAR). Cabinet names are two lines at most (`labels.ts`).

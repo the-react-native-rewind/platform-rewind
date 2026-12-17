@@ -48,7 +48,7 @@ export function QuickSignup({ onClose }: { onClose: () => void }) {
     <div className="panel-backdrop" onClick={onClose}>
       <section className="panel panel-quick" role="dialog" aria-modal="true" aria-labelledby="quick-title" onClick={(event) => event.stopPropagation()}>
         <header className="panel-head">
-          <h2 id="quick-title">{state.kind === "done" ? "Check your inbox" : "Get the newsletters"}</h2>
+          <h2 id="quick-title">{state.kind === "done" ? "Check your inbox" : "Subscribe to the newsletters"}</h2>
           <button type="button" className="panel-close" onClick={onClose}>
             Close <kbd>Esc</kbd>
           </button>
@@ -67,7 +67,7 @@ export function QuickSignup({ onClose }: { onClose: () => void }) {
           </div>
         ) : (
           <form className="quick-form" onSubmit={submit} noValidate>
-            <p className="quick-pitch">Two free weekly emails from the people behind this room. Pick one or both.</p>
+            <p className="quick-pitch">Subscribe to our free email newsletters: The React Native Rewind (weekly React Native news) and The Agentic Rewind (AI tools, tested). Pick one or both.</p>
             <fieldset className="quick-lists">
               <legend className="sr-only">Newsletters</legend>
               {NEWSLETTER_OPTIONS.map((option) => (
@@ -114,7 +114,7 @@ export function QuickSignup({ onClose }: { onClose: () => void }) {
             <button type="submit" className="quick-submit" disabled={state.kind === "sending"} aria-busy={state.kind === "sending"}>
               {state.kind === "sending" ? "Sending…" : "Subscribe"}
             </button>
-            <p className="panel-fine">Double opt-in: we email you a link to confirm. Unsubscribe any time.</p>
+            <p className="panel-fine">Free. We email you a confirmation link first; you are only subscribed once you click it. Unsubscribe any time.</p>
           </form>
         )}
       </section>

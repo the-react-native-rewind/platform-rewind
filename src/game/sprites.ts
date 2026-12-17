@@ -165,6 +165,6 @@ export const PROP_SPOTS: Record<Exclude<SpriteName, "cadet">, { x: number; y: nu
   plant: { x: 361, y: 208 },
   crate: { x: 284, y: 196 },
   telescope: { x: 325, y: 74 },
-  lamp: { x: 92, y: 75 },
+  lamp: { x: 116, y: 75 },
   beanbag: { x: 287, y: 144 },
 };

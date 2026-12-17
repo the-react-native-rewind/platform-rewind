@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { signup } from "@/game/api";
-import { addShard, updateGame, useGame } from "@/game/store";
+import { addShard, updateGame, useGame, useReducedMotion } from "@/game/store";
+import { TelescopeMoon } from "@/game/TelescopeMoon";
 import type { InteractableId } from "@/game/room";
 import { partnerCabinets } from "@/data/partnerCabinets";
 
@@ -54,6 +55,13 @@ const dialogs: Partial<Record<InteractableId, { title: string; lines: string[] }
       "Whatever is under here has not been rendered yet. It looks like it is waiting for something.",
     ],
   },
+  vent: {
+    title: "A ventilation panel",
+    lines: [
+      "A metal grille high on the wall, held on by four screws. Too high to reach from the floor.",
+      "Something solid to stand on, right underneath it, would help.",
+    ],
+  },
   window: {
     title: "The window",
     lines: [
@@ -71,7 +79,11 @@ const dialogs: Partial<Record<InteractableId, { title: string; lines: string[] }
   },
 };
 
-export function DialogPanel({ id, onClose }: { id: InteractableId; onClose: () => void }) {
+/** What you see of Pixel when he has run into the scene behind an exit. */
+export const CAT_IN_PORTAL = "Two green eyes blink up at you from between the turning rings. Pixel is down there, quite calm, washing a paw. He will come back up when he is ready.";
+export const CAT_IN_DUCT = "Pixel is already in here, a little way ahead. He looks back at you over his shoulder, tail up, and waits.";
+
+export function DialogPanel({ id, onClose, catPlace = "room" }: { id: InteractableId; onClose: () => void; catPlace?: string }) {
   const dialog = dialogs[id];
   if (!dialog) return null;
   return (
@@ -81,6 +93,67 @@ export function DialogPanel({ id, onClose }: { id: InteractableId; onClose: () =
           {line}
         </p>
       ))}
+      {id === "hole" && catPlace === "portal" && <p className="panel-text panel-cat">{CAT_IN_PORTAL}</p>}
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------- out through the vent
+
+/** A short pixel scene: the duct, seen from inside, and the cadet's back crawling away down it. */
+function DuctScene({ cat = false }: { cat?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const g = ref.current?.getContext("2d");
+    if (!g) return;
+    g.fillStyle = "#05070d";
+    g.fillRect(0, 0, 96, 40);
+    // Square rings of duct, getting smaller and darker towards the far end.
+    for (let i = 0; i < 6; i++) {
+      const inset = i * 6;
+      g.fillStyle = i % 2 ? "#0e1626" : "#141e33";
+      g.fillRect(inset, inset * 0.45, 96 - inset * 2, 40 - inset * 0.9);
+    }
+    g.fillStyle = "#05070d";
+    g.fillRect(30, 12, 36, 16);
+    g.fillStyle = "#1a2a44";
+    g.fillRect(44, 18, 8, 4);
+    // The cadet from behind: hood, head, hoodie, boots.
+    g.fillStyle = "#3a2a22";
+    g.fillRect(41, 24, 14, 5);
+    g.fillStyle = "#e8743b";
+    g.fillRect(39, 28, 18, 9);
+    g.fillStyle = "#b9561f";
+    g.fillRect(39, 34, 18, 3);
+    g.fillStyle = "#1b1428";
+    g.fillRect(41, 37, 5, 3);
+    g.fillRect(50, 37, 5, 3);
+    if (cat) {
+      // Pixel, further down the duct, looking back: a small gray cat with green eyes.
+      g.fillStyle = "#8b90a0";
+      g.fillRect(52, 15, 9, 5);
+      g.fillRect(58, 12, 5, 5);
+      g.fillRect(58, 11, 1, 1);
+      g.fillRect(62, 11, 1, 1);
+      g.fillRect(50, 12, 1, 4);
+      g.fillStyle = "#5dff8a";
+      g.fillRect(59, 14, 1, 1);
+      g.fillRect(61, 14, 1, 1);
+    }
+  }, [cat]);
+  return <canvas ref={ref} width={96} height={40} className="duct-scene" role="img" aria-label={cat ? "The cadet crawling down a narrow metal duct, with Pixel the cat a little way ahead" : "The cadet crawling away down a narrow metal duct"} />;
+}
+
+export function VentExitPanel({ onClose, catInDuct = false }: { onClose: () => void; catInDuct?: boolean }) {
+  return (
+    <Frame title="Out through the vent" tone="room" onClose={onClose}>
+      <DuctScene cat={catInDuct} />
+      {catInDuct && <p className="panel-text panel-cat">{CAT_IN_DUCT}</p>}
+      <p className="panel-text">The grille comes off after two turns of each screw. Behind it is a narrow duct, just wide enough for you and a hoodie.</p>
+      <p className="panel-text">You crawl through it on your elbows and come out the other side, out of the room. There is nothing out here yet. The way back is the way you came.</p>
+      <button type="button" className="quick-submit" onClick={onClose} autoFocus>
+        Crawl back into the room
+      </button>
     </Frame>
   );
 }
@@ -226,6 +299,7 @@ const DIALS = [
 
 export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onShard: (n: number) => void }) {
   const game = useGame();
+  const still = useReducedMotion();
   const [digits, setDigits] = useState([0, 0, 0]);
   const [miss, setMiss] = useState(false);
   const solved = game.shards.includes(5);
@@ -248,7 +322,10 @@ export function TelescopePanel({ onClose, onShard }: { onClose: () => void; onSh
   return (
     <Frame title="The telescope" tone="room" onClose={onClose}>
       {solved ? (
-        <p className="panel-text">The lens finds a spot just behind the Moon. Something up there blinks green, three times. Shard 5 is yours.</p>
+        <>
+          <p className="panel-text">The lens finds the Moon. Something just behind it blinks green, three times. Shard 5 is yours.</p>
+          <TelescopeMoon still={still} />
+        </>
       ) : (
         <form onSubmit={focus}>
           <p className="panel-text">Three brass dials. Someone scratched a word under each one.</p>
