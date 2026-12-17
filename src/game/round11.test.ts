@@ -186,7 +186,8 @@ describe("arriving already subscribed", () => {
   it("starts in the room for them, and waits for a #rw= link before choosing for a first visit", () => {
     const game = src("./Game.tsx");
     expect(game).toMatch(/if \(skipsIntro\(current\) && !again\) \{[\s\S]*?setPhase\("room"\)/);
-    expect(game).toMatch(/else void redeemed\.then\(\(\) => \(frame = requestAnimationFrame\(start\)\)\)/);
+    // Everyone waits for the link check while the beam frame is up (round 18), then chooses.
+    expect(game).toMatch(/void redeemed\.then\(\(\) => \(frame = requestAnimationFrame\(start\)\)\)/);
     expect(game).toContain('takeFragmentParam(window.location, window.history, "rw")');
   });
 });

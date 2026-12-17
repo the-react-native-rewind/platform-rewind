@@ -31,7 +31,11 @@ export async function signup(email: string, lists: string[], honeypot: string): 
   }
 }
 
-export type LinkResult = { ok: true; access: string; lists: string[]; source: "trnr" | "tar" } | { ok: false; error: string };
+/**
+ * A signed hand-off from a sister site. `confirmed` is true for the link after the confirmation email
+ * (it brings an access token); false for the beam-up right after a signup (no access yet).
+ */
+export type LinkResult = { ok: true; access: string | null; confirmed: boolean; lists: string[]; source: "trnr" | "tar" } | { ok: false; error: string };
 
 export async function redeemLink(link: string): Promise<LinkResult> {
   try {
@@ -39,14 +43,17 @@ export async function redeemLink(link: string): Promise<LinkResult> {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ link }),
+      signal: AbortSignal.timeout(6000),
     });
     const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!body || body.ok !== true || typeof body.access !== "string") {
+    const confirmed = body?.confirmed !== false;
+    if (!body || body.ok !== true || (confirmed && typeof body.access !== "string")) {
       return { ok: false, error: typeof body?.error === "string" ? body.error : "That link does not check out." };
     }
     return {
       ok: true,
-      access: body.access,
+      confirmed,
+      access: typeof body.access === "string" ? body.access : null,
       lists: Array.isArray(body.lists) ? (body.lists as string[]) : [],
       source: body.source === "tar" ? "tar" : "trnr",
     };

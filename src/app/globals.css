@@ -3365,3 +3365,52 @@ input.bye-gone-box {
 .term-supporters.is-waiting {
   border-color: transparent;
 }
+
+/* ---------------------------------------------------------------- the beam-in cover */
+/* The last frame of a sister site's "beaming you up": the Mothership's dark, one pixel beam column.
+   Shown only when the address carries a hand-off (an inline script sets data-beam before the first paint). */
+.beam-cover {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--term-bg);
+  pointer-events: none;
+}
+
+html[data-beam] .beam-cover {
+  display: block;
+}
+
+html[data-beam="lifting"] .beam-cover {
+  opacity: 0;
+  transition: opacity 700ms steps(7, end);
+}
+
+.beam-cover-column {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: clamp(56px, 22vw, 112px);
+  transform: translateX(-50%);
+  border-inline: 4px solid var(--g1);
+  background: repeating-linear-gradient(0deg, rgba(93, 255, 138, 0.34) 0 4px, rgba(22, 144, 58, 0.26) 4px 8px);
+  animation: beam-cover-climb 600ms steps(2) infinite;
+}
+
+@keyframes beam-cover-climb {
+  to {
+    background-position-y: -8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beam-cover-column {
+    animation: none;
+  }
+
+  html[data-beam="lifting"] .beam-cover {
+    transition: none;
+  }
+}

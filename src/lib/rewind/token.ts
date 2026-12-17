@@ -7,12 +7,15 @@ import { isNewsletterId, type NewsletterId } from "@/lib/newsletters";
  *
  * - `link`: minted by The React Native Rewind or The Agentic Rewind after a confirmed signup and
  *   sent here in `#rw=`. Seven days.
+ * - `beam`: minted by the sister sites right after a signup (before the confirmation email is
+ *   clicked) for the "beaming you up" hand-off. It only says "this browser just signed up there":
+ *   the game marks the cadet as subscribed and skips the intro, but it opens no chat. Fifteen minutes.
  * - `access`: minted here after a signup or a valid link. It lets the browser talk to the
  *   Mothership. Thirty days.
  *
  * No email is ever inside a token.
  */
-export type TokenKind = "link" | "access";
+export type TokenKind = "link" | "access" | "beam";
 export type TokenSource = "trnr" | "tar" | "site";
 
 export type RewindClaims = {
@@ -25,6 +28,7 @@ export type RewindClaims = {
 
 export const LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const ACCESS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const BEAM_TTL_MS = 15 * 60 * 1000;
 
 const sources = new Set<string>(["trnr", "tar", "site"]);
 
@@ -71,7 +75,7 @@ export function signRewindToken(
   source: TokenSource,
   lists: NewsletterId[],
   now: number = Date.now(),
-  ttlMs: number = kind === "link" ? LINK_TTL_MS : ACCESS_TTL_MS,
+  ttlMs: number = kind === "link" ? LINK_TTL_MS : kind === "beam" ? BEAM_TTL_MS : ACCESS_TTL_MS,
 ): string {
   const claims: RewindClaims = { k: kind, s: source, l: lists, x: now + ttlMs, i: randomBytes(9).toString("base64url") };
   const body = Buffer.from(JSON.stringify(claims)).toString("base64url");

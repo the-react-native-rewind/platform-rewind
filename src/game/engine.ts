@@ -25,7 +25,7 @@ import {
   drawWindow,
   type Facing,
 } from "@/game/art";
-import { drawChamber, drawHatch, drawHole, drawPortalHalo, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
+import { drawBeamIn, drawChamber, drawHatch, drawHole, drawPortalHalo, drawPortalLeak, drawPartnerCabinet, drawPartnerLights, drawPartnerStage } from "@/game/art-extra";
 import {
   BEANBAG_HOME,
   BEANBAG_PUSH,
@@ -80,6 +80,7 @@ import {
 import { drawSprite, PROP_SPOTS, type LoadedSprite, type SpriteName } from "@/game/sprites";
 import { arriveInChamber, AWAY_S, CAT_RESPAWN_S, catPlace, FOLLOW_UP_S, newCat, pickExit, sendHome, spookCat, stepCat, stepChamberCat, type Cat, type CatExit, type CatPlace } from "@/game/cat";
 import { partnerCabinets } from "@/data/partnerCabinets";
+import { beamPhase, beamProgress } from "@/game/beamIn";
 
 export type EngineMode = "intro" | "room" | "frozen";
 
@@ -98,6 +99,8 @@ export type EngineEvents = {
   onBeanbagPushed?(offset: BeanbagOffset): void;
   /** A footfall while walking (for a very soft step sound). */
   onStep?(): void;
+  /** The beam-in has finished: the cadet is whole and can walk. */
+  onBeamDone?(): void;
 };
 
 type View = { cx: number; cy: number; zoom: number };
@@ -477,6 +480,21 @@ export class Engine {
     return this.bag !== null;
   }
 
+  /** The cadet materialises in a beam where they stand (arriving from a sister site). Input waits for it. */
+  private beam: { start: number } | null = null;
+
+  beamIn() {
+    if (this.reducedMotion) {
+      this.events.onBeamDone?.();
+      return;
+    }
+    this.beam = { start: performance.now() };
+  }
+
+  get beaming(): boolean {
+    return this.beam !== null;
+  }
+
   beginIntro() {
     this.player = { x: INTRO_FROM.x, y: INTRO_FROM.y, facing: "up", step: 0, moving: true };
     this.arrived = false;
@@ -694,6 +712,11 @@ export class Engine {
   private tick(dt: number, now: number) {
     this.clock += this.reducedMotion ? dt * 0.25 : dt;
     const p = this.player;
+
+    if (this.beam && beamProgress(now - this.beam.start) >= 1) {
+      this.beam = null;
+      this.events.onBeamDone?.();
+    }
 
     if (this.bagSlide && (now - this.bagSlide.start >= this.bagSlide.ms || this.reducedMotion)) {
       const to = this.bagSlide.to;
@@ -1231,6 +1254,10 @@ export class Engine {
     ];
     sprites.sort((a, b) => a.y - b.y);
     for (const sprite of sprites) sprite.draw();
+    if (this.beam) {
+      const { width, glow } = beamPhase(beamProgress(performance.now() - this.beam.start));
+      drawBeamIn(sg, this.player.x, this.player.y, width, glow, this.clock);
+    }
     this.drawCtx = null;
     if (layer) {
       const glow = this.machineLight(sg);
@@ -1280,6 +1307,21 @@ export class Engine {
   }
 
   private drawPlayer(g: CanvasRenderingContext2D) {
+    if (this.beam) {
+      // Revealed from the head down while the beam is on them.
+      const { reveal } = beamPhase(beamProgress(performance.now() - this.beam.start));
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, this.map.w, Math.round(this.player.y - 24 + 26 * reveal));
+      g.clip();
+      this.drawPlayerBody(g);
+      g.restore();
+      return;
+    }
+    this.drawPlayerBody(g);
+  }
+
+  private drawPlayerBody(g: CanvasRenderingContext2D) {
     const p = this.player;
     if (this.perch.state === "up") {
       drawCadetReaching(g, p.x, p.y);

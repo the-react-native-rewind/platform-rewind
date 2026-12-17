@@ -4,7 +4,8 @@ import { linkSecret, verifyRewindToken } from "@/lib/rewind/token";
 import { clientKey, createRateLimiter } from "@/lib/subscribe/rateLimit";
 
 // Swaps a signed link from The React Native Rewind or The Agentic Rewind for an access token.
-const limiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 12, maxKeys: 5000 });
+// Every beam-up lands here too, so an office or a conference behind one address must not be turned away.
+const limiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 60, maxKeys: 5000 });
 
 export async function POST(request: Request) {
   if (isCrossSite(request)) {
@@ -31,10 +32,18 @@ export async function POST(request: Request) {
   }
   const check = verifyRewindToken(secret, link, "link");
   if (!check.ok) {
-    return Response.json({ ok: false, error: check.reason === "expired" ? "That link expired." : "That link does not check out." }, { status: 400 });
+    // A "beam" token (the hand-off right after a signup, before the confirmation email is clicked)
+    // marks the browser as subscribed but opens no chat: no access token comes back.
+    const beam = check.reason === "invalid" ? verifyRewindToken(secret, link, "beam") : null;
+    if (beam?.ok) {
+      return Response.json({ ok: true, confirmed: false, source: beam.claims.s, lists: beam.claims.l, access: null });
+    }
+    const expired = check.reason === "expired" || (beam && !beam.ok && beam.reason === "expired");
+    return Response.json({ ok: false, error: expired ? "That link expired." : "That link does not check out." }, { status: 400 });
   }
   return Response.json({
     ok: true,
+    confirmed: true,
     source: check.claims.s,
     lists: check.claims.l,
     access: issueAccess(check.claims.s, check.claims.l),
