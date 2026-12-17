@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { drawText, textWidth } from "@/game/font";
+import { sound } from "@/game/sound";
 import { addConstellation, useGame, useReducedMotion } from "@/game/store";
 import {
   centreOf,
@@ -305,6 +306,7 @@ export function TelescopePanel({ onClose }: { onClose: () => void }) {
         litAt.current.set(constellation.id, now);
         lit.push(constellation.id);
         addConstellation(constellation.id);
+        sound.play("constellation");
         setCaption({ name: constellation.name, note: constellation.note, on: true });
       }
 

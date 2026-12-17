@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { sound } from "@/game/sound";
 import {
   FIELD_H,
   FIELD_W,
@@ -196,8 +197,15 @@ export function Invaders({ onClose }: { onClose: () => void }) {
       frame = requestAnimationFrame(loop);
       const dt = Math.min(0.05, last ? (now - last) / 1000 : 0);
       last = now;
-      const next = tickInvaders(stateRef.current, dt, inputRef.current);
+      const before = stateRef.current;
+      const next = tickInvaders(before, dt, inputRef.current);
       stateRef.current = next;
+      // The cabinet's own speaker: a zap per shot, a burst per kill, a sweep per pulse, a crackle per hit taken.
+      const playerShots = (state: InvaderState) => state.shots.reduce((count, shot) => (shot.kind === "player" ? count + 1 : count), 0);
+      if (playerShots(next) > playerShots(before)) sound.play("zap");
+      if (next.score > before.score) sound.play("boom");
+      if (!before.pulseFx && next.pulseFx) sound.play("pulse");
+      if (next.lives < before.lives) sound.play("glitch");
       if (dt > 0) inputRef.current = { ...inputRef.current, pulse: false };
       paint(ctx, next);
       setHud((current) => {
@@ -240,6 +248,7 @@ export function Invaders({ onClose }: { onClose: () => void }) {
         const id = stateRef.current.offers[Number(key) - 1];
         if (!id) return;
         stateRef.current = choosePower(stateRef.current, id);
+        sound.play("powerup");
         setHud(readHud(stateRef.current));
         event.preventDefault();
       }
@@ -264,6 +273,7 @@ export function Invaders({ onClose }: { onClose: () => void }) {
 
   const take = (id: PowerId) => {
     stateRef.current = choosePower(stateRef.current, id);
+    sound.play("powerup");
     setHud(readHud(stateRef.current));
   };
 

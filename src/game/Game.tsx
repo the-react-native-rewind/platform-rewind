@@ -152,6 +152,7 @@ export function Game() {
       codeRef.current = "";
       rejectedRef.current = false;
       show("");
+      sound.play("pad");
       engine?.noteElevatorKey(key);
       return;
     }
@@ -160,6 +161,7 @@ export function Game() {
       rejectedRef.current = false;
       codeRef.current = next;
       show(next);
+      sound.play("pad");
       return;
     }
     if (key === "call") {
@@ -171,11 +173,16 @@ export function Game() {
       if (dest) {
         const tag = FLOOR_TAGS[dest] ?? "another floor";
         setCarToast(`The car hums. The doors open on ${tag}.`);
+        sound.play("elevator");
         carAt.current = dest;
         setRide(dest);
         return;
       }
       const note = stayNoteForCode(code);
+      // The one code that chimes politely, the one that glitches, and the rest just refuse.
+      if (note.readout === "SOON") sound.play("ding");
+      else if (/[^0-9]/.test(note.readout) && note.readout !== "STAY" && note.readout !== "OLD") sound.play("glitch");
+      else sound.play("deny");
       setCarToast(note.line);
       window.setTimeout(() => setCarToast((current) => (current === note.line ? null : current)), 2800);
       show(note.readout);
@@ -188,6 +195,7 @@ export function Game() {
     rejectedRef.current = false;
     codeRef.current = next;
     show(next);
+    sound.play("pad");
     engine?.noteElevatorKey(key);
   }, []);
 
@@ -238,6 +246,7 @@ export function Game() {
       setCarToast((current) => (current?.startsWith("The car hums") ? null : current));
       setRide(null);
       goTo(ride);
+      sound.play("ding");
     }, 1100);
     return () => window.clearTimeout(timer);
   }, [ride, goTo]);
@@ -331,10 +340,12 @@ export function Game() {
       }
       if (id === "cat") setCatReads((reads) => reads + 1);
       if (id === "elevator") {
+        sound.play("open");
         goTo("elevator");
         return;
       }
       if (id === "car-door") {
+        sound.play("open");
         goTo(carAt.current);
         return;
       }
@@ -343,6 +354,7 @@ export function Game() {
         return;
       }
       if (id === "arcade") {
+        sound.play("machine");
         engine?.setMode("frozen");
         setPanel("arcade");
         return;
@@ -363,6 +375,7 @@ export function Game() {
   }, [phase]);
 
   const logToast = useCallback((name: string) => {
+    sound.play("log-keep");
     setToast({ kind: "log", name });
     window.setTimeout(() => setToast((current) => (current?.kind === "log" && current.name === name ? null : current)), 2800);
   }, []);
