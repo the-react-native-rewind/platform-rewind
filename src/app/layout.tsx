@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Permanent_Marker, Silkscreen, VT323 } from "next/font/google";
+import { BEAM_COVER_SCRIPT } from "@/game/beamIn";
 import "./globals.css";
 
 const terminal = VT323({ weight: "400", subsets: ["latin"], variable: "--font-terminal", display: "swap" });
@@ -27,7 +28,16 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${terminal.variable} ${pixel.variable} ${marker.variable}`}>
-      <body>{children}</body>
+      <head>
+        {/* Arriving from a sister site's "beaming you up": paint its last frame from the very first frame. */}
+        <script dangerouslySetInnerHTML={{ __html: BEAM_COVER_SCRIPT }} />
+      </head>
+      <body>
+        {children}
+        <div className="beam-cover" aria-hidden="true">
+          <div className="beam-cover-column" />
+        </div>
+      </body>
     </html>
   );
 }

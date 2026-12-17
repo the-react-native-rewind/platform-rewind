@@ -406,3 +406,47 @@ export function drawPortalHalo(ctx: Ctx, t: number, still: boolean, blockers: { 
   shade.globalCompositeOperation = "source-over";
   ctx.drawImage(shade.canvas, 0, 0);
 }
+
+// ---------------------------------------------------------------- the beam-in
+
+/**
+ * The beam the cadet arrives in: a pixel column from the top of the room to their feet, bright edges,
+ * stripes climbing the column, a ring on the floor and a few sparks. `width` and `glow` (0-1) open and
+ * close it (see beamPhase); `t` is seconds.
+ */
+export function drawBeamIn(g: Ctx, fx: number, fy: number, width: number, glow: number, t: number) {
+  if (width <= 0.02) return;
+  const x = Math.round(fx);
+  const y = Math.round(fy);
+  const half = Math.max(1, Math.round(9 * width));
+  const tick = Math.floor(t * 14);
+  // Body of the column: stripes that climb.
+  for (let row = 0; row < y; row += 1) {
+    const lit = (row + tick) % 4 < 2;
+    g.fillStyle = lit ? `rgba(93,255,138,${0.34 * glow})` : `rgba(22,144,58,${0.26 * glow})`;
+    g.fillRect(x - half, row, half * 2, 1);
+  }
+  // Bright edges and a brighter core near the feet.
+  g.fillStyle = `rgba(93,255,138,${0.95 * glow})`;
+  g.fillRect(x - half - 1, 0, 1, y);
+  g.fillRect(x + half, 0, 1, y);
+  const core = Math.max(1, Math.round(3 * width));
+  for (let row = Math.max(0, y - 40); row < y; row += 1) {
+    g.fillStyle = `rgba(253,250,237,${0.28 * glow * ((row - (y - 40)) / 40)})`;
+    g.fillRect(x - core, row, core * 2, 1);
+  }
+  // The ring on the floor.
+  for (let i = 0; i < 3; i += 1) {
+    const rw = half + 4 - i * 2;
+    g.fillStyle = i === 0 ? `rgba(93,255,138,${0.9 * glow})` : `rgba(47,220,94,${0.5 * glow})`;
+    g.fillRect(x - rw, y - 1 + i, rw * 2, 1);
+  }
+  // Sparks rising inside the column.
+  for (let i = 0; i < 9; i += 1) {
+    const phase = (t * (0.9 + (i % 3) * 0.35) + i * 0.37) % 1;
+    const sx = x - half + 1 + ((i * 7) % Math.max(1, half * 2 - 1));
+    const sy = Math.round(y - phase * Math.min(y, 70));
+    g.fillStyle = i % 2 ? `rgba(253,250,237,${glow})` : `rgba(93,255,138,${glow})`;
+    g.fillRect(sx, sy, 1, 1);
+  }
+}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
 import { skipsIntro, wantsIntroReplay } from "@/game/arrival";
+import { COVER_MAX_MS, liftBeamCover } from "@/game/beamIn";
 import { nextPetSound, sound, type SoundName } from "@/game/sound";
 import { SoundToggle } from "@/game/SoundToggle";
 import { takeFragmentParam } from "@/game/link";
@@ -219,6 +220,13 @@ export function Game() {
     },
     [openTerminal, openBoard, goTo, openVent],
   );
+  // The room's one-time setup below must not restart when this changes (it does, once, after hydration,
+  // when the reduced-motion preference is read): a restart would lose the #rw hand-off it already took.
+  const interactRef = useRef(interact);
+  useEffect(() => {
+    interactRef.current = interact;
+  }, [interact]);
+
 
   const closePanel = useCallback(() => {
     sound.play("close");
@@ -252,7 +260,10 @@ export function Game() {
     let alive = true;
     const engine = new Engine(canvas, {
       onNear: (id) => setNear(id),
-      onInteract: (id) => interact(id),
+      onInteract: (id) => interactRef.current(id),
+      onBeamDone: () => {
+        if (alive) engine.setMode("room");
+      },
       onIntroArrive: () => {
         window.setTimeout(() => {
           if (!alive) return;
@@ -316,6 +327,9 @@ export function Game() {
     });
 
     // Arriving from a newsletter (#rw=) or already subscribed: straight into the room, no signup screen.
+    // From a good hand-off the page has been holding the beam frame the sister site ended on (see
+    // beamIn.ts): the cadet materialises in a beam as that frame fades.
+    let beamed = false;
     const start = () => {
       if (!alive) return;
       const current = readGame();
@@ -324,7 +338,12 @@ export function Game() {
       if (skipsIntro(current) && !again) {
         if (!current.seenIntro) updateGame((game) => ({ ...game, seenIntro: true }));
         engine.placeAtRig();
-        engine.setMode("room");
+        if (beamed && !engine.reducedMotion) {
+          engine.setMode("frozen");
+          engine.beamIn();
+        } else {
+          engine.setMode("room");
+        }
         setPhase("room");
       } else if (engine.reducedMotion) {
         engine.snapIn();
@@ -333,7 +352,10 @@ export function Game() {
         engine.beginIntro();
         setPhase("intro");
       }
+      // The room (or the intro) is drawing now: let the beam frame go.
+      requestAnimationFrame(() => liftBeamCover());
     };
+    const coverGuard = window.setTimeout(() => liftBeamCover(), COVER_MAX_MS);
 
     let frame = 0;
     const link = takeFragmentParam(window.location, window.history, "rw");
@@ -341,29 +363,37 @@ export function Game() {
       const redeemed = redeemLink(link).then((result) => {
         if (!alive) return;
         if (result.ok) {
+          beamed = true;
           updateGame((current) => ({
             ...current,
-            access: result.access,
+            access: result.access ?? current.access,
             lists: Array.from(new Set([...current.lists, ...result.lists])),
             source: result.source,
+            // A beam-up straight after a signup: subscribed here too, with the confirmation email still to click.
+            signedUp: current.signedUp || !result.confirmed,
           }));
           addShard(1);
-          setToast({ kind: "link", text: `Welcome from ${SOURCE_NAMES[result.source]} · Shard 1 of 6` });
-          window.setTimeout(() => setToast((now) => (now?.kind === "link" ? null : now)), 3600);
+          setToast({
+            kind: "link",
+            text: result.confirmed
+              ? `Welcome from ${SOURCE_NAMES[result.source]} · Shard 1 of 6`
+              : `Beamed up from ${SOURCE_NAMES[result.source]} · Check your inbox to confirm · Shard 1 of 6`,
+          });
+          window.setTimeout(() => setToast((now) => (now?.kind === "link" ? null : now)), result.confirmed ? 3600 : 7000);
         } else {
           setNote(`LINK REJECTED: ${result.error.toUpperCase()}`);
         }
       });
-      // Someone already past the intro does not wait for the link check; a first visit does, so a
-      // good link skips the signup screen and a bad one still lands on it.
-      if (skipsIntro(state) || wantsIntroReplay(window.location)) frame = requestAnimationFrame(start);
-      else void redeemed.then(() => (frame = requestAnimationFrame(start)));
+      // The beam frame is up while the link is checked, so everyone waits for it: a good link skips
+      // the signup screen and beams the cadet in, a bad one still lands on the normal intro.
+      void redeemed.then(() => (frame = requestAnimationFrame(start)));
     } else {
       frame = requestAnimationFrame(start);
     }
 
     return () => {
       alive = false;
+      window.clearTimeout(coverGuard);
       cancelAnimationFrame(frame);
       engine.stop();
       if (process.env.NODE_ENV !== "production") {
@@ -373,7 +403,7 @@ export function Game() {
       }
       engineRef.current = null;
     };
-  }, [interact]);
+  }, []);
 
   // Sound: the browser allows it from the first key or tap. Buttons click; the room hums, very low.
   useEffect(() => {
