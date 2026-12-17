@@ -95,7 +95,8 @@ function takeApart(source: HTMLElement, layer: HTMLElement): { letters: HTMLElem
 /**
  * The goodbye: every letter on the terminal goes, one by one in a random order (and the borders,
  * buttons and logos with them), the screen sits empty for a second, then the Mothership types a short
- * message and offers to open the reader's inbox. It holds for a few seconds, then closes into the room.
+ * message and offers to open the reader's inbox. It holds for 12 seconds, and for as long as the reader
+ * points at or tabs to its buttons, then closes into the room.
  * Escape, any other key, a tap or "Enter the room" skips it; the inbox link opens in a new tab and then
  * closes it too. With reduced motion the screen simply fades to the message.
  */
@@ -105,6 +106,10 @@ export function Goodbye({ still, email, onDone }: { still: boolean; email: strin
   const inboxRef = useRef<HTMLAnchorElement>(null);
   const doneRef = useRef(onDone);
   const finished = useRef(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  /** The timer that closes the goodbye on its own; cleared for good once the reader engages. */
+  const closeTimer = useRef(0);
+  const engaged = useRef(false);
   const [typed, setTyped] = useState(still ? MESSAGE_LENGTH : 0);
   const [ready, setReady] = useState(still);
   const [inbox] = useState(() => inboxFor(email));
@@ -119,16 +124,33 @@ export function Goodbye({ still, email, onDone }: { still: boolean; email: strin
     doneRef.current();
   };
 
-  // Before the first paint: lay the copy over the terminal (the real one is hidden by the CSS).
+  /** The reader is here: pointing at a button, or tabbing. The message then waits for them. */
+  const engage = () => {
+    engaged.current = true;
+    window.clearTimeout(closeTimer.current);
+  };
+
+  // Before the first paint: the message goes exactly where the terminal's text was (its screen, not
+  // the whole window), and the copy is laid over the terminal (the real one is hidden by the CSS).
   const parts = useRef<{ letters: HTMLElement[]; boxes: HTMLElement[] } | null>(null);
   useLayoutEffect(() => {
-    if (still) return;
     const source = rootRef.current?.closest(".term")?.querySelector<HTMLElement>(".term-crt");
+    const root = rootRef.current;
+    const card = cardRef.current;
+    const place = () => {
+      if (!source || !root || !card) return;
+      const area = source.getBoundingClientRect();
+      const box = root.getBoundingClientRect();
+      if (!area.width || !area.height) return;
+      Object.assign(card.style, { left: `${area.left - box.left}px`, top: `${area.top - box.top}px`, width: `${area.width}px`, height: `${area.height}px`, right: "auto", bottom: "auto" });
+    };
+    place();
+    window.addEventListener("resize", place);
     const layer = layerRef.current;
-    if (!source || !layer) return;
-    parts.current = takeApart(source, layer);
+    if (!still && source && layer) parts.current = takeApart(source, layer);
     return () => {
-      layer.replaceChildren();
+      window.removeEventListener("resize", place);
+      layer?.replaceChildren();
       parts.current = null;
     };
   }, [still]);
@@ -144,7 +166,12 @@ export function Goodbye({ still, email, onDone }: { still: boolean; email: strin
     const armed = performance.now() + 250;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") return end();
-      if (event.repeat || performance.now() < armed || ["Shift", "Control", "Alt", "Meta", "Tab"].includes(event.key)) return;
+      if (event.key === "Tab") {
+        engaged.current = true;
+        window.clearTimeout(closeTimer.current);
+        return;
+      }
+      if (event.repeat || performance.now() < armed || ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
       // Enter or Space on one of the buttons is that button's click, not a skip.
       const target = event.target as Element | null;
       if ((event.key === "Enter" || event.key === " ") && target?.closest?.(".bye a, .bye button")) return;
@@ -153,7 +180,7 @@ export function Goodbye({ still, email, onDone }: { still: boolean; email: strin
     window.addEventListener("keydown", onKey);
 
     if (still) {
-      timers.push(window.setTimeout(end, STILL_MS));
+      closeTimer.current = window.setTimeout(() => !engaged.current && end(), STILL_MS);
     } else {
       const pieces = parts.current;
       const plan = pieces ? clearSchedule(pieces.letters.length, pieces.boxes.length) : { letters: [], boxes: [] };
@@ -190,11 +217,12 @@ export function Goodbye({ still, email, onDone }: { still: boolean; email: strin
       };
       frame = requestAnimationFrame(loop);
       timers.push(window.setTimeout(() => setReady(true), TYPED_MS));
-      timers.push(window.setTimeout(end, TOTAL_MS));
+      closeTimer.current = window.setTimeout(() => !engaged.current && end(), TOTAL_MS);
     }
     return () => {
       cancelAnimationFrame(frame);
       timers.forEach((id) => window.clearTimeout(id));
+      window.clearTimeout(closeTimer.current);
       window.removeEventListener("keydown", onKey);
     };
   }, [still]);
@@ -211,7 +239,7 @@ export function Goodbye({ still, email, onDone }: { still: boolean; email: strin
   return (
     <div ref={rootRef} className={`bye${still ? " is-still" : ""}${ready ? " is-ready" : ""}`} onPointerDown={finish}>
       <div ref={layerRef} className="bye-layer" aria-hidden="true" />
-      <div className="bye-card">
+      <div ref={cardRef} className="bye-card">
         <div className="bye-type" aria-hidden="true">
           {GOODBYE_LINES.map((line, i) => (
             <p key={line} className="bye-line">
@@ -221,7 +249,7 @@ export function Goodbye({ still, email, onDone }: { still: boolean; email: strin
             </p>
           ))}
         </div>
-        <div className="bye-actions" aria-hidden={!ready}>
+        <div className="bye-actions" aria-hidden={!ready} onPointerEnter={ready ? engage : undefined} onPointerMove={ready ? engage : undefined}>
           {inbox && (
             <a
               ref={inboxRef}

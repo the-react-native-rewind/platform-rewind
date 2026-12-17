@@ -7,12 +7,12 @@ const src = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8
 const keysOf = (text: string) => splitKeys(text).filter((s) => s.key).map((s) => s.text);
 
 describe("terminal entrance: what stays bright", () => {
-  it("keeps the signup line bright in the welcome, and both newsletter names bright in the form", () => {
-    const keys = WELCOME.flatMap(keysOf).map((k) => k.toLowerCase());
-    expect(keys).toContain("free email newsletter signup");
+  it("keeps nothing bright in the greeting; the form's heading and both newsletter names stay bright", () => {
+    expect(WELCOME.flatMap(keysOf)).toEqual([]);
     const terminal = src("./Terminal.tsx");
-    expect(terminal).toContain('<strong className="term-key">{list.name}</strong>');
-    expect(terminal).toContain('<strong className="term-key term-headline">Subscribe to our free email newsletters</strong>');
+    expect(terminal).toMatch(/<strong className="term-key">\s*<Typed text=\{list\.name\}/);
+    expect(terminal).toMatch(/<strong className="term-key term-headline">\s*<Typed text=\{HEADLINE\}/);
+    expect(terminal).toContain('const HEADLINE = "Subscribe to our free email newsletters"');
   });
 
   it("splits a line without losing or reordering any text", () => {
@@ -60,20 +60,20 @@ describe("terminal entrance: wiring", () => {
     expect(terminal).toContain("Pick your newsletters");
     expect(terminal).toMatch(/<label key=\{list\.id\} className=\{`term-check/);
     // A real, styled checkbox (no bracket art), with a short glitch each time it is ticked.
-    expect(terminal).toMatch(/<input type="checkbox" className="term-tick" checked=\{on\}/);
+    expect(terminal).toMatch(/<input type="checkbox" className=\{`term-tick\$\{boxClass\(/);
     expect(terminal).not.toContain("term-box");
     expect(css).toMatch(/\.term-tick:checked \{[\s\S]*?animation: term-tick-in/);
     expect(css).toMatch(/\.term-tick \{[\s\S]*?appearance: none;[\s\S]*?border: 2px solid var\(--g1\);/);
   });
 
   it("makes Subscribe a full-width, heavy pixel button", () => {
-    expect(terminal).toMatch(/className="term-send term-subscribe" type="submit"/);
+    expect(terminal).toMatch(/className=\{`term-send term-subscribe\$\{boxClass\([\s\S]*?type="submit"/);
     expect(css).toMatch(/\.term-send\.term-subscribe \{[\s\S]*?width: 100%;[\s\S]*?font-family: var\(--pixel\);[\s\S]*?font-weight: 700;/);
   });
 
   it("makes the email field an obvious box, focused only on fine pointers", () => {
     expect(terminal).toContain('placeholder="your@email.com"');
-    expect(terminal).toMatch(/ref=\{focusIfFinePointer\}/);
+    expect(terminal).toMatch(/focusIfFinePointer\(emailRef\.current\)/);
     expect(terminal).toContain('matchMedia("(pointer: fine)")');
     expect(css).toMatch(/\.term-email input \{[\s\S]*?border: 2px solid/);
   });

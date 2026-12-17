@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { redeemLink } from "@/game/api";
 import { Corkboard } from "@/game/Corkboard";
-import { skipsIntro } from "@/game/arrival";
+import { skipsIntro, wantsIntroReplay } from "@/game/arrival";
 import { nextPetSound, sound, type SoundName } from "@/game/sound";
 import { SoundToggle } from "@/game/SoundToggle";
 import { takeFragmentParam } from "@/game/link";
@@ -55,6 +55,8 @@ export function Game() {
   const game = useGame();
   const still = useReducedMotion();
   const linked = Boolean(game.access) || game.signedUp;
+  // ?intro=1 or #intro: the signup intro again, as on a first visit, until the terminal is left once.
+  const [replay, setReplay] = useState(false);
 
   const showShard = useCallback((shard: number) => {
     setToast({ kind: "shard", n: shard });
@@ -87,6 +89,7 @@ export function Game() {
     const engine = engineRef.current;
     if (!engine) return;
     updateGame((state) => ({ ...state, seenIntro: true }));
+    setReplay(false);
     engine.placeAtRig();
     setPhase("zoom-out");
     engine.zoomTo("out");
@@ -316,7 +319,9 @@ export function Game() {
     const start = () => {
       if (!alive) return;
       const current = readGame();
-      if (skipsIntro(current)) {
+      const again = wantsIntroReplay(window.location);
+      if (again) setReplay(true);
+      if (skipsIntro(current) && !again) {
         if (!current.seenIntro) updateGame((game) => ({ ...game, seenIntro: true }));
         engine.placeAtRig();
         engine.setMode("room");
@@ -351,7 +356,7 @@ export function Game() {
       });
       // Someone already past the intro does not wait for the link check; a first visit does, so a
       // good link skips the signup screen and a bad one still lands on it.
-      if (skipsIntro(state)) frame = requestAnimationFrame(start);
+      if (skipsIntro(state) || wantsIntroReplay(window.location)) frame = requestAnimationFrame(start);
       else void redeemed.then(() => (frame = requestAnimationFrame(start)));
     } else {
       frame = requestAnimationFrame(start);
@@ -531,7 +536,7 @@ export function Game() {
         </p>
       )}
 
-      {(phase === "intro" || (phase === "zoom-in" && zoomKind === "terminal" && !game.seenIntro)) && (
+      {(phase === "intro" || (phase === "zoom-in" && zoomKind === "terminal" && (!game.seenIntro || replay))) && (
         <button type="button" className="skip" onClick={skipIntro}>
           Skip intro
         </button>
@@ -575,7 +580,7 @@ export function Game() {
         </div>
       )}
 
-      {phase === "terminal" && <Terminal key={note ?? "plain"} linked={linked} still={still} note={note} onLeave={leaveTerminal} onShard={showShard} />}
+      {phase === "terminal" && <Terminal key={note ?? "plain"} linked={linked && !replay} still={still} note={note} onLeave={leaveTerminal} onShard={showShard} />}
       {phase === "board" && <Corkboard onLeave={leaveBoard} onPlayTape={playFromBoard} />}
 
       {panel === "vcr" && <TapeDeck onClose={closePanel} onShard={showShard} startWith={tape} />}

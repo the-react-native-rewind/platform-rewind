@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { READER_SOURCES, formatReaders, readersTotal, showReaders } from "@/data/readers";
 import { SUPPORTERS, supporterLogo } from "@/data/supporters";
-import { readReaders, resendSegmentCount } from "@/lib/readers/live";
+import { readReaders, resendUniqueSubscribers } from "@/lib/readers/live";
 import { WELCOME } from "@/lib/mothership/welcome";
 
 const read = (path: string) => readFileSync(path, "utf8");
@@ -53,7 +53,7 @@ describe("Earthling supporters", () => {
 
   it("is shown in the terminal before the room (and taken apart with it by the goodbye), never in the chat", () => {
     const term = read("src/game/Terminal.tsx");
-    expect(term).toContain('stage !== "chat" && (!typing || sendingOrBye) && <Supporters />');
+    expect(term).toContain('stage !== "chat" && <Supporters shown={formShown} at={at} />');
   });
 
   it("puts Amazon Developer where Bitrise was, and Bitrise where Amazon Developer was", () => {
@@ -62,11 +62,14 @@ describe("Earthling supporters", () => {
 });
 
 describe("the reader count", () => {
-  it("adds email (live or saved) and LinkedIn (by hand); Medium stays out", () => {
+  it("adds email (each address once, live or saved) and LinkedIn (by hand); Medium stays out", () => {
     const { total, counted, missing } = readersTotal();
-    expect(counted).toEqual(["trnr-email", "tar-email", "trnr-linkedin", "tar-linkedin"]);
-    expect(total).toBe(810 + 53 + 1150 + 622);
+    expect(counted).toEqual(["email", "trnr-linkedin", "tar-linkedin"]);
+    expect(total).toBe(848 + 1150 + 622);
+    expect(total).toBe(2620);
     expect(missing).toEqual(["medium"]);
+    const email = READER_SOURCES.find((s) => s.id === "email");
+    expect([email?.count, email?.asOf, email?.include]).toEqual([848, "2026-12-17", true]);
     const linkedin = READER_SOURCES.filter((s) => s.id.endsWith("linkedin"));
     expect(linkedin.map((s) => [s.count, s.asOf, s.include])).toEqual([
       [1150, "2026-12-16", true],
@@ -80,9 +83,9 @@ describe("the reader count", () => {
       if (s.count !== null) expect(s.asOf, s.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
     const off = READER_SOURCES.map((s) => (s.id === "medium" ? { ...s, count: 60, include: false } : s));
-    expect(readersTotal(off).total).toBe(2635);
+    expect(readersTotal(off).total).toBe(2620);
     const on = READER_SOURCES.map((s) => (s.id === "medium" ? { ...s, count: 60, include: true } : s));
-    expect(readersTotal(on).total).toBe(2695);
+    expect(readersTotal(on).total).toBe(2680);
   });
 
   it("hides the counter without a real total, and formats the rest", () => {
@@ -108,42 +111,49 @@ describe("the reader count", () => {
   });
 });
 
-const page = (rows: { id: string; unsubscribed?: boolean }[], more: boolean) => ({
-  ok: true,
-  json: async () => ({ data: rows, has_more: more }),
-});
-
 describe("live email counts", () => {
-  it("counts contacts that are still subscribed, across pages", async () => {
+  type Row = { id: string; email: string; unsubscribed?: boolean };
+  const page = (rows: Row[], more: boolean) => ({ ok: true, json: async () => ({ data: rows, has_more: more }) });
+
+  it("counts subscribed contacts across the whole account, each email once, across pages", async () => {
     const calls: string[] = [];
     const fetcher = (async (url: URL) => {
       calls.push(String(url));
-      return url.searchParams.get("after") ? page([{ id: "c" }, { id: "d", unsubscribed: true }], false) : page([{ id: "a" }, { id: "b", unsubscribed: true }], true);
+      return url.searchParams.get("after")
+        ? page([{ id: "c", email: "B@x.dev" }, { id: "d", email: "d@x.dev", unsubscribed: true }], false)
+        : page([{ id: "a", email: "a@x.dev" }, { id: "b", email: "b@x.dev" }], true);
     }) as unknown as typeof fetch;
-    expect(await resendSegmentCount("key", "seg", fetcher)).toBe(2);
+    expect(await resendUniqueSubscribers("key", null, fetcher)).toBe(2);
     expect(calls).toHaveLength(2);
+    expect(calls[0]).not.toContain("segment_id");
     expect(calls[1]).toContain("after=b");
-    expect(calls[0]).toContain("segment_id=seg");
+  });
+
+  it("with segments, counts someone on both lists once", async () => {
+    const lists: Record<string, Row[]> = {
+      rn: [{ id: "1", email: "both@x.dev" }, { id: "2", email: "rn@x.dev" }, { id: "3", email: "gone@x.dev", unsubscribed: true }],
+      ag: [{ id: "1", email: "both@x.dev" }, { id: "4", email: "ag@x.dev" }],
+    };
+    const fetcher = (async (url: URL) => page(lists[url.searchParams.get("segment_id") ?? ""] ?? [], false)) as unknown as typeof fetch;
+    expect(await resendUniqueSubscribers("key", ["rn", "ag"], fetcher)).toBe(3);
   });
 
   it("gives null when Resend refuses", async () => {
     const fetcher = (async () => ({ ok: false, json: async () => ({}) })) as unknown as typeof fetch;
-    expect(await resendSegmentCount("key", "seg", fetcher)).toBeNull();
+    expect(await resendUniqueSubscribers("key", null, fetcher)).toBeNull();
   });
 
-  it("uses the saved numbers without keys, or when Resend fails", async () => {
+  it("uses the saved 848 without a key, or when Resend fails", async () => {
     const failing = (async () => {
       throw new Error("down");
     }) as unknown as typeof fetch;
-    expect(await readReaders({} as NodeJS.ProcessEnv, failing)).toMatchObject({ total: 2635, from: "config" });
-    const env = { RESEND_API_KEY: "k", RESEND_REACT_NATIVE_SEGMENT_ID: "a", RESEND_AGENTIC_SEGMENT_ID: "b" } as unknown as NodeJS.ProcessEnv;
-    expect(await readReaders(env, failing)).toMatchObject({ total: 2635, from: "config" });
+    expect(await readReaders({} as NodeJS.ProcessEnv, failing)).toMatchObject({ total: 2620, from: "config" });
+    expect(await readReaders({ RESEND_API_KEY: "k" } as unknown as NodeJS.ProcessEnv, failing)).toMatchObject({ total: 2620, from: "config" });
   });
 
-  it("uses live counts when both segments answer", async () => {
-    const env = { RESEND_API_KEY: "k", RESEND_REACT_NATIVE_SEGMENT_ID: "a", RESEND_AGENTIC_SEGMENT_ID: "b" } as unknown as NodeJS.ProcessEnv;
-    const fetcher = (async (url: URL) => page(url.searchParams.get("segment_id") === "a" ? [{ id: "1" }, { id: "2" }, { id: "3" }] : [{ id: "9" }], false)) as unknown as typeof fetch;
-    expect(await readReaders(env, fetcher, new Date("2027-01-05T10:00:00Z"))).toEqual({ total: 4 + 1150 + 622, from: "live", asOf: "2027-01-05" });
+  it("uses the live email count, plus LinkedIn, when Resend answers", async () => {
+    const fetcher = (async () => page([{ id: "1", email: "a@x.dev" }, { id: "2", email: "b@x.dev" }, { id: "3", email: "A@x.dev" }], false)) as unknown as typeof fetch;
+    expect(await readReaders({ RESEND_API_KEY: "k" } as unknown as NodeJS.ProcessEnv, fetcher, new Date("2027-01-05T10:00:00Z"))).toEqual({ total: 2 + 1150 + 622, from: "live", asOf: "2027-01-05" });
   });
 
   it("has a dynamic route that caches for an hour", () => {

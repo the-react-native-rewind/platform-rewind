@@ -1,14 +1,15 @@
 /**
  * How many people read us: one number per source, with the day it was last checked.
- * The terminal's "Signal reaching N Earthlings" line adds up the sources whose number is verified.
+ * The terminal's small "N Earthlings" count adds up the sources whose number is verified.
  * A source whose number we could not verify has `count: null` and is left out (never guessed).
  *
- * Email counts are read live from Resend by /api/readers (src/lib/readers/live.ts), which the terminal
- * fetches on every visit; the email numbers here are only the fallback. The LinkedIn numbers have no
+ * The email count is read live from Resend by /api/readers (src/lib/readers/live.ts), which the terminal
+ * fetches on every visit: subscribed contacts, each address once even when it is on both lists. The
+ * email number here is only the fallback. The LinkedIn numbers have no
  * API: update them here by hand (count and asOf).
  */
 export type ReaderSource = {
-  id: "trnr-email" | "tar-email" | "trnr-linkedin" | "tar-linkedin" | "medium";
+  id: "email" | "trnr-linkedin" | "tar-linkedin" | "medium";
   label: string;
   /** Verified number, or null when we do not have one. */
   count: number | null;
@@ -22,19 +23,12 @@ export type ReaderSource = {
 
 export const READER_SOURCES: readonly ReaderSource[] = [
   {
-    id: "trnr-email",
-    label: "The React Native Rewind, email",
-    count: 810,
-    asOf: "2026-12-16",
-    source: "Resend segment 'The React Native Rewind': 825 contacts, 15 unsubscribed (read-only count)",
-    include: true,
-  },
-  {
-    id: "tar-email",
-    label: "The Agentic Rewind, email",
-    count: 53,
-    asOf: "2026-12-16",
-    source: "Resend segment 'The Agentic Rewind': 54 contacts, 1 unsubscribed (read-only count)",
+    id: "email",
+    label: "Email, both newsletters (each address once)",
+    count: 848,
+    asOf: "2026-12-17",
+    source:
+      "Resend, stated by Franz on 2026-12-17: every contact in the account that has not unsubscribed, each email address counted once (979 contacts, 131 unsubscribed). Read live by /api/readers when RESEND_API_KEY is set.",
     include: true,
   },
   {

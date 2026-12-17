@@ -57,8 +57,7 @@ describe("goodbye: the timing", () => {
   });
 
   it("holds the finished message (and its buttons) for about 6 s", () => {
-    expect(HOLD_MS).toBeGreaterThanOrEqual(5500);
-    expect(HOLD_MS).toBeLessThanOrEqual(7000);
+    expect(HOLD_MS).toBeGreaterThanOrEqual(12000);
     expect(STILL_MS).toBeGreaterThanOrEqual(HOLD_MS);
   });
 
@@ -140,7 +139,7 @@ describe("goodbye: wiring", () => {
     expect(goodbye).toContain('event.key === "Escape"');
     expect(goodbye).toContain("onPointerDown={finish}");
     expect(goodbye).toContain("Enter the room");
-    expect(goodbye).toMatch(/if \(still\) \{\s*timers\.push\(window\.setTimeout\(end, STILL_MS\)\)/);
+    expect(goodbye).toMatch(/if \(still\) \{\s*closeTimer\.current = window\.setTimeout\(\(\) => !engaged\.current && end\(\), STILL_MS\)/);
     expect(goodbye).toContain("useState(still ? MESSAGE_LENGTH : 0)");
     expect(terminal).toContain("is-leaving-still");
     expect(css).toMatch(/\.term\.is-leaving-still > \.term-crt \{\s*visibility: visible;\s*animation: bye-fade-out 400ms/);
@@ -186,7 +185,7 @@ describe("arriving already subscribed", () => {
 
   it("starts in the room for them, and waits for a #rw= link before choosing for a first visit", () => {
     const game = src("./Game.tsx");
-    expect(game).toMatch(/if \(skipsIntro\(current\)\) \{[\s\S]*?setPhase\("room"\)/);
+    expect(game).toMatch(/if \(skipsIntro\(current\) && !again\) \{[\s\S]*?setPhase\("room"\)/);
     expect(game).toMatch(/else void redeemed\.then\(\(\) => \(frame = requestAnimationFrame\(start\)\)\)/);
     expect(game).toContain('takeFragmentParam(window.location, window.history, "rw")');
   });

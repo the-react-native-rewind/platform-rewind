@@ -11,16 +11,42 @@ import { NEWSLETTER_OPTIONS } from "@/game/quickSignup";
 import { GLITCH_MS, GREEN_HOLD_MS, shownSegments, type Entrance } from "@/game/termHighlight";
 import { addShard, readGame, updateGame, type ChatLine } from "@/game/store";
 import { WELCOME, WELCOME_BACK, WELCOME_LINKED } from "@/lib/mothership/welcome";
+import { ALL, BOX, boxClass, FORM_CHARS_PER_TICK, FORM_TICK_MS, revealPlan, Typed } from "@/game/reveal";
+import { SUPPORTERS } from "@/data/supporters";
 
 /** Put the caret in the email field on desktop; on touch screens don't pop the keyboard on its own. */
 function focusIfFinePointer(input: HTMLInputElement | null) {
   if (input && window.matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
 }
 
+const HEADLINE = "Subscribe to our free email newsletters";
+const PICK = "Pick your newsletters. Tick one or both:";
+const EMAIL_LABEL = "Your email>";
+const SUBSCRIBE = "Subscribe";
+const FINE = "Free. Each newsletter sends you a confirmation email first; you are only subscribed once you click its link. Unsubscribe any time.";
+const SUPPORTERS_TITLE = "Earthling supporters";
+
 type Kind = "system" | "ship" | "cadet" | "status" | "error";
 type Entry = { id: number; kind: Kind; text: string; shown: number; live?: boolean };
 
 const LISTS = NEWSLETTER_OPTIONS;
+
+/** The order the form types in, after the greeting. */
+export const FORM_REVEAL = revealPlan([
+  { key: "headline", length: HEADLINE.length },
+  { key: "pick", length: PICK.length },
+  ...LISTS.flatMap((list) => [
+    { key: `tick-${list.id}`, length: BOX },
+    { key: `name-${list.id}`, length: list.name.length },
+    { key: `line-${list.id}`, length: list.line.length },
+  ]),
+  { key: "email", length: EMAIL_LABEL.length },
+  { key: "field", length: BOX },
+  { key: "subscribe", length: SUBSCRIBE.length },
+  { key: "fine", length: FINE.length },
+  { key: "supporters", length: SUPPORTERS_TITLE.length },
+  ...SUPPORTERS.map((supporter) => ({ key: `logo-${supporter.id}`, length: BOX })),
+]);
 
 const CHARS_PER_TICK = 2;
 let nextId = 1;
@@ -74,20 +100,23 @@ export function Terminal({
   }, [onLeave, onShard]);
 
   const typing = entries.some((item) => item.shown < item.text.length && !item.live);
+  // After the greeting, the form types itself in (a first visit only). ALL = all of it, at once.
+  const [formShown, setFormShown] = useState(() => (linked || still ? ALL : 0));
+  const revealing = stage === "signup" && formShown < FORM_REVEAL.total;
+  const emailRef = useRef<HTMLInputElement>(null);
   // While it subscribes and says goodbye, the form stays on screen (the goodbye takes it apart letter by letter).
-  const sendingOrBye = stage === "sending" || stage === "bye";
   // A first-visit entrance: the welcome types out all green, glitches for under a second, then settles
   // to gray with only the key words left bright. Linked readers (and reduced motion) skip it.
   const [entrance, setEntrance] = useState<Entrance>(linked || still ? "settled" : "green");
   const fancy = !linked;
   useEffect(() => {
-    if (entrance === "settled" || typing) return;
+    if (entrance === "settled" || typing || revealing) return;
     const timer = window.setTimeout(() => {
       if (entrance === "green") sound.play("glitch");
       setEntrance(entrance === "green" ? "glitch" : "settled");
     }, entrance === "green" ? GREEN_HOLD_MS : GLITCH_MS);
     return () => window.clearTimeout(timer);
-  }, [entrance, typing]);
+  }, [entrance, typing, revealing]);
 
   // Type the newest lines out, one after another.
   useEffect(() => {
@@ -105,6 +134,21 @@ export function Terminal({
     }, 16);
     return () => window.clearInterval(timer);
   }, [typing]);
+
+  // Then the form, at the same quick pace, all the way to the end.
+  useEffect(() => {
+    if (typing || !revealing) return;
+    const timer = window.setInterval(() => {
+      setFormShown((shown) => Math.min(FORM_REVEAL.total, shown + FORM_CHARS_PER_TICK));
+      sound.play("type", { pitch: 0.9 + Math.random() * 0.2 });
+    }, FORM_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [typing, revealing]);
+
+  // The caret goes into the email field once it is there.
+  useEffect(() => {
+    if (stage === "signup" && !typing && !revealing) focusIfFinePointer(emailRef.current);
+  }, [stage, typing, revealing]);
 
   // Keep the newest line in view while it types; once it has all typed, show it from the top.
   useEffect(() => {
@@ -126,7 +170,11 @@ export function Terminal({
     };
   }, [leave]);
 
-  const finishTyping = () => setEntries((current) => current.map((item) => ({ ...item, shown: item.text.length })));
+  // A deliberate skip (a click on the text): everything typed at once.
+  const finishTyping = () => {
+    setEntries((current) => current.map((item) => ({ ...item, shown: item.text.length })));
+    setFormShown(ALL);
+  };
 
   const push = (...items: Entry[]) => setEntries((current) => [...current, ...items]);
 
@@ -191,6 +239,7 @@ export function Terminal({
     setLists((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   };
 
+  const at = FORM_REVEAL.at;
   return (
     <div className={`term${stage === "bye" ? (still ? " is-leaving-still" : " is-leaving") : ""}`} role="dialog" aria-modal="true" aria-label="Mothership terminal">
       <GlyphRain side="left" still={still} />
@@ -226,21 +275,29 @@ export function Terminal({
           ))}
         </div>
 
-        {stage !== "chat" && (!typing || sendingOrBye) && (
-          <form className="term-form" onSubmit={onSignup}>
+        {stage !== "chat" && (
+          <form className={`term-form${revealing ? " is-revealing" : ""}`} onSubmit={onSignup} onClick={revealing ? finishTyping : undefined}>
             <fieldset className="term-lists">
               <legend>
-                <strong className="term-key term-headline">Subscribe to our free email newsletters</strong>
-                <span className="term-pick">Pick your newsletters. Tick one or both:</span>
+                <strong className="term-key term-headline">
+                  <Typed text={HEADLINE} at={at.headline ?? 0} shown={formShown} />
+                </strong>
+                <span className="term-pick">
+                  <Typed text={PICK} at={at.pick ?? 0} shown={formShown} />
+                </span>
               </legend>
               {LISTS.map((list) => {
                 const on = lists.includes(list.id);
                 return (
                   <label key={list.id} className={`term-check${on ? " is-on" : ""}`}>
-                    <input type="checkbox" className="term-tick" checked={on} onChange={() => toggle(list.id)} />
+                    <input type="checkbox" className={`term-tick${boxClass(at[`tick-${list.id}`] ?? 0, formShown)}`} checked={on} onChange={() => toggle(list.id)} />
                     <span className="term-option">
-                      <strong className="term-key">{list.name}</strong>
-                      <span className="term-sub">{list.line}</span>
+                      <strong className="term-key">
+                        <Typed text={list.name} at={at[`name-${list.id}`] ?? 0} shown={formShown} />
+                      </strong>
+                      <span className="term-sub">
+                        <Typed text={list.line} at={at[`line-${list.id}`] ?? 0} shown={formShown} />
+                      </span>
                     </span>
                   </label>
                 );
@@ -253,11 +310,14 @@ export function Terminal({
               </label>
             </div>
             <label className="term-input term-email">
-              <span>Your email&gt;</span>
+              <span>
+                <Typed text={EMAIL_LABEL} at={at.email ?? 0} shown={formShown} />
+              </span>
               <input
                 type="email"
                 required
-                ref={focusIfFinePointer}
+                ref={emailRef}
+                className={boxClass(at.field ?? 0, formShown).trim() || undefined}
                 autoComplete="email"
                 inputMode="email"
                 placeholder="your@email.com"
@@ -269,14 +329,21 @@ export function Terminal({
                 disabled={stage === "sending" || stage === "bye"}
               />
             </label>
-            <button className="term-send term-subscribe" type="submit" disabled={stage === "sending" || stage === "bye"} aria-busy={stage === "sending"}>
-              {stage === "sending" ? "Subscribing…" : "Subscribe"}
+            <button
+              className={`term-send term-subscribe${boxClass(at.subscribe ?? 0, formShown)}`}
+              type="submit"
+              disabled={stage === "sending" || stage === "bye"}
+              aria-busy={stage === "sending"}
+            >
+              {stage === "sending" ? "Subscribing…" : <Typed text={SUBSCRIBE} at={at.subscribe ?? 0} shown={formShown} />}
             </button>
-            <p className="term-fine">Free. Each newsletter sends you a confirmation email first; you are only subscribed once you click its link. Unsubscribe any time.</p>
+            <p className="term-fine">
+              <Typed text={FINE} at={at.fine ?? 0} shown={formShown} />
+            </p>
           </form>
         )}
 
-        {stage !== "chat" && (!typing || sendingOrBye) && <Supporters />}
+        {stage !== "chat" && <Supporters shown={formShown} at={at} />}
 
 
         {stage === "chat" && !typing && (

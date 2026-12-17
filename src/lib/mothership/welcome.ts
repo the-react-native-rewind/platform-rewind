@@ -1,7 +1,7 @@
 /** Terminal lines shown before any model is involved. Safe for the browser bundle. */
 export const WELCOME = [
   "INCOMING TRANSMISSION . . . LOCKED",
-  "Hello, small Earth developer. This is the Mothership, and this terminal is a FREE EMAIL NEWSLETTER SIGNUP.",
+  "Hello, small Earth developer. This is the Mothership, and this terminal is how we talk to you, Earthling.",
 ];
 
 export const WELCOME_BACK = ["LINE OPEN . . . OK", "Welcome back, Cadet. We kept the channel warm."];

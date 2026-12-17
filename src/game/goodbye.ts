@@ -16,8 +16,11 @@ export const CLEAR_MS = 3400;
 /** The empty screen, before the Mothership types. */
 export const PAUSE_MS = 1000;
 export const CHAR_MS = 30;
-/** How long the finished message (and its buttons) stays before the room, unless the reader acts. */
-export const HOLD_MS = 6000;
+/**
+ * How long the finished message (and its buttons) stays before the room if nobody does anything.
+ * Once the reader points at a button or tabs to one, it no longer closes on its own.
+ */
+export const HOLD_MS = 12000;
 /** With reduced motion nothing clears letter by letter: the screen fades, the message shows, it holds. */
 export const STILL_FADE_MS = 400;
 export const STILL_MS = STILL_FADE_MS + HOLD_MS;

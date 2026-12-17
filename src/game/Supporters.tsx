@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { formatReaders, readersTotal, showReaders } from "@/data/readers";
 import { SUPPORTERS, supporterLogo } from "@/data/supporters";
+import { ALL, boxClass, Typed } from "@/game/reveal";
 
 /**
  * A small reader count under the terminal's title: "2,635 Earthlings" with a little antenna. The saved
@@ -33,15 +34,15 @@ export function ReaderCount() {
 }
 
 /** The sponsors and partners, as small green pixel logos. Each opens its own site in a new tab. */
-export function Supporters() {
+export function Supporters({ shown = ALL, at = {} }: { shown?: number; at?: Record<string, number> }) {
   return (
-    <section className="term-supporters" aria-labelledby="term-supporters-title">
+    <section className={`term-supporters${shown > (at.supporters ?? 0) ? "" : " is-waiting"}`} aria-labelledby="term-supporters-title">
       <h2 id="term-supporters-title" className="term-supporters-title">
-        Earthling supporters
+        <Typed text="Earthling supporters" at={at.supporters ?? 0} shown={shown} />
       </h2>
       <ul className="term-supporters-list">
         {SUPPORTERS.map((supporter) => (
-          <li key={supporter.id} className={supporter.partner ? "is-partner" : undefined}>
+          <li key={supporter.id} className={`${supporter.partner ? "is-partner" : ""}${boxClass(at[`logo-${supporter.id}`] ?? 0, shown)}`.trim() || undefined}>
             <a href={supporter.href} target="_blank" rel="noopener noreferrer sponsored" aria-label={`${supporter.name} (opens in a new tab)`} title={supporter.name}>
               {/* eslint-disable-next-line @next/next/no-img-element -- tiny pixel logos drawn at their own size */}
               <img src={supporterLogo(supporter)} alt="" width={supporter.width} height={supporter.height} className="term-supporter-logo" draggable={false} />

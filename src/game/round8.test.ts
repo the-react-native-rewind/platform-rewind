@@ -246,8 +246,9 @@ describe("the dark room", () => {
 describe("what the terminal and the form say", () => {
   it("says free email newsletter in the welcome, and the form names both and promises a confirmation email", () => {
     const text = WELCOME.join(" ");
-    expect(text).toMatch(/free email newsletter/i);
+    expect(text).toMatch(/Mothership/);
     const terminal = src("./Terminal.tsx");
+    expect(terminal).toMatch(/Subscribe to our free email newsletters/);
     expect(terminal).toContain("NEWSLETTER_OPTIONS");
     expect(terminal).toMatch(/confirmation email first/i);
     const names = NEWSLETTER_OPTIONS.map((o) => o.name).join(" ");
