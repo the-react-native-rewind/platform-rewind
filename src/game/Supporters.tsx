@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatReaders, readersTotal, showReaders } from "@/data/readers";
+import { FALLBACK_TOTAL, formatReaders, showReaders } from "@/data/readers";
 import { SUPPORTERS, supporterLogo } from "@/data/supporters";
 import { ALL, boxClass, Typed } from "@/game/reveal";
 
@@ -11,10 +11,10 @@ import { ALL, boxClass, Typed } from "@/game/reveal";
  * the server answers. Hidden without a real number.
  */
 export function ReaderCount() {
-  const [total, setTotal] = useState(() => readersTotal().total);
+  const [total, setTotal] = useState(FALLBACK_TOTAL);
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/readers", { signal: controller.signal, cache: "no-store" })
+    fetch("/api/readers", { signal: controller.signal })
       .then((response) => (response.ok ? response.json() : null))
       .then((body: { total?: number } | null) => {
         if (body && typeof body.total === "number" && showReaders(body.total)) setTotal(body.total);
