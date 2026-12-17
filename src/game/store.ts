@@ -1,5 +1,6 @@
 "use client";
 
+import { BEANBAG_STEP, beanbagFlush, canPlaceBeanbag } from "@/game/room";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -24,34 +25,38 @@ export type GameState = {
   constellations: string[];
   /** Where the beanbag was shoved to (revealing the hole), or null if it still sits at home. */
   beanbag: { dx: number; dy: number } | null;
+  /** The vent cover is off: the cadet has been out through it. */
+  vent: boolean;
 };
 
 const KEY = "tpr.v1";
 const EVENT = "tpr:state";
 
-const empty: GameState = { access: null, lists: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false, logs: [], constellations: [], beanbag: null };
+const empty: GameState = { access: null, lists: [], seenIntro: false, chat: [], source: null, signedUp: false, foundLog: false, logs: [], constellations: [], beanbag: null, vent: false };
 
 let cachedRaw: string | null | undefined;
 let cached: GameState = empty;
 
-/** Only the four real shoves are accepted, so a hand-edited save cannot put the beanbag somewhere odd. */
-const SHOVES = [
-  { dx: -28, dy: 0 },
-  { dx: 28, dy: 0 },
-  { dx: 0, dy: -24 },
-  { dx: 0, dy: 24 },
-];
+/**
+ * The beanbag sits on a grid of BEANBAG_STEP from home. A save from before the grid (shoves of 28 and
+ * 24 px) is snapped to it; anything that would put the beanbag inside a wall or a machine is dropped.
+ */
+export function parseBeanbag(value: unknown): GameState["beanbag"] {
+  if (!value || typeof value !== "object") return null;
+  const { dx, dy } = value as { dx?: unknown; dy?: unknown };
+  if (typeof dx !== "number" || typeof dy !== "number" || !Number.isFinite(dx) || !Number.isFinite(dy)) return null;
+  // A beanbag shoved flush against a wall sits off the grid; keep it there. Anything else is snapped on.
+  const exact = { dx: Math.round(dx), dy: Math.round(dy) };
+  if (beanbagFlush(exact)) return exact;
+  const snap = (n: number) => Math.round(n / BEANBAG_STEP) * BEANBAG_STEP;
+  const offset = { dx: snap(dx), dy: snap(dy) };
+  return canPlaceBeanbag(offset, true) ? offset : null;
+}
 
-/** Only log numbers that exist can be kept, so a hand-edited save cannot hold LOG 999. */
+/** Numbered logs are 1..5 so far; anything else in the save is dropped. */
 export function parseLogs(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
   return Array.from(new Set(value.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= 5))).sort((a, b) => a - b);
-}
-
-function parseBeanbag(value: unknown): GameState["beanbag"] {
-  if (!value || typeof value !== "object") return null;
-  const { dx, dy } = value as { dx?: unknown; dy?: unknown };
-  return SHOVES.find((shove) => shove.dx === dx && shove.dy === dy) ?? null;
 }
 
 function parse(raw: string | null): GameState {
@@ -74,6 +79,7 @@ function parse(raw: string | null): GameState {
         ? Array.from(new Set(value.constellations.filter((item): item is string => typeof item === "string"))).slice(0, 24)
         : [],
       beanbag: parseBeanbag(value.beanbag),
+      vent: value.vent === true,
       source: value.source === "trnr" || value.source === "tar" || value.source === "site" ? value.source : null,
     };
   } catch {

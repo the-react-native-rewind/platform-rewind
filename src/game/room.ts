@@ -27,6 +27,7 @@ export type InteractableId =
   | "beanbag"
   | "hole"
   | "lamp"
+  | "vent"
   | "window"
   | "partner-a"
   | "partner-b"
@@ -64,14 +65,166 @@ export type Interactable = {
 /** Where the beanbag's artwork starts (top-left), before anyone pushes it. */
 export const BEANBAG_HOME = { x: 274, y: 124 };
 export type BeanbagOffset = { dx: number; dy: number };
-/** One shove slides the beanbag clear of its own footprint. */
+/** The beanbag moves like a box: one grid step (native px) per shove, in any of the four directions. */
+export const BEANBAG_STEP = 8;
 export const BEANBAG_PUSH: Record<"left" | "right" | "up" | "down", BeanbagOffset> = {
-  left: { dx: -28, dy: 0 },
-  right: { dx: 28, dy: 0 },
-  up: { dx: 0, dy: -24 },
-  down: { dx: 0, dy: 24 },
+  left: { dx: -BEANBAG_STEP, dy: 0 },
+  right: { dx: BEANBAG_STEP, dy: 0 },
+  up: { dx: 0, dy: -BEANBAG_STEP },
+  down: { dx: 0, dy: BEANBAG_STEP },
 };
-/** The hole the beanbag was hiding. Solid once revealed: nobody walks into it. */
+/** The offset one shove further on, from where the beanbag is now (null means at home). */
+export function pushedFrom(current: BeanbagOffset | null, dir: keyof typeof BEANBAG_PUSH): BeanbagOffset {
+  const step = BEANBAG_PUSH[dir];
+  return { dx: (current?.dx ?? 0) + step.dx, dy: (current?.dy ?? 0) + step.dy };
+}
+/** The axis and sign of each push direction, one pixel long. */
+const PUSH_UNIT: Record<keyof typeof BEANBAG_PUSH, { x: number; y: number }> = {
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+};
+
+/**
+ * Where a shove in this direction leaves the beanbag: a full grid step if there is room, otherwise
+ * as far as it goes, so it ends up flush against a wall or a piece of furniture instead of stopping
+ * a few pixels short. Null when it cannot move at all, or when only the cat is in the way.
+ */
+export function pushTarget(current: BeanbagOffset | null, dir: keyof typeof BEANBAG_PUSH): BeanbagOffset | null {
+  const full = pushedFrom(current, dir);
+  if (canPlaceBeanbag(full)) return full;
+  if (canPlaceBeanbag(full, true)) return null; // the cat is in the way: it moves, the beanbag waits
+  const u = PUSH_UNIT[dir];
+  for (let s = BEANBAG_STEP - 1; s >= 1; s--) {
+    const next = { dx: (current?.dx ?? 0) + u.x * s, dy: (current?.dy ?? 0) + u.y * s };
+    if (canPlaceBeanbag(next)) return next;
+  }
+  return null;
+}
+
+/** Up against something on at least one side: a wall, the vent wall, a cabinet. */
+export function beanbagFlush(offset: BeanbagOffset): boolean {
+  if (!canPlaceBeanbag(offset, true)) return false;
+  return (Object.keys(PUSH_UNIT) as (keyof typeof PUSH_UNIT)[]).some((dir) => {
+    const u = PUSH_UNIT[dir];
+    return !canPlaceBeanbag({ dx: offset.dx + u.x, dy: offset.dy + u.y }, true);
+  });
+}
+
+/**
+ * While the cadet has hold of the beanbag, the grip holds as long as the input still leans the
+ * same way (a diagonal that keeps some of the push direction counts). Only a clearly different
+ * direction lets go: the opposite one, or one straight across. Letting go of the keys keeps hold.
+ */
+export function grabHolds(dir: keyof typeof BEANBAG_PUSH, dx: number, dy: number): boolean {
+  if (!dx && !dy) return true;
+  const u = PUSH_UNIT[dir];
+  return u.x * dx + u.y * dy > 0;
+}
+
+export type PushDir = keyof typeof BEANBAG_PUSH;
+export const OPPOSITE: Record<PushDir, PushDir> = { left: "right", right: "left", up: "down", down: "up" };
+
+/**
+ * "Push through": a shove only starts when the cadet stands square on one end of the beanbag (feet
+ * fully within that face, not at a corner) and walks straight into it. A glancing bump while walking
+ * past, or a diagonal, does not push.
+ */
+export function pushStarts(px: number, py: number, dx: number, dy: number, solid: Rect = BEANBAG_SOLID): PushDir | null {
+  if (!dx && !dy) return null;
+  const horizontal = Math.abs(dx) > Math.abs(dy);
+  const along = horizontal ? Math.abs(dx) : Math.abs(dy);
+  const across = horizontal ? Math.abs(dy) : Math.abs(dx);
+  if (across * 2 > along) return null; // walking diagonally past
+  const dir: PushDir = horizontal ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down";
+  const feet = feetBox(px, py);
+  if (overlaps(feet, solid)) return null;
+  const u = PUSH_UNIT[dir];
+  if (!overlaps(feetBox(px + u.x * 2, py + u.y * 2), solid)) return null; // not touching it
+  // Square on: the feet within that face, give or take a couple of pixels (the grab then slides them in).
+  const slack = 3;
+  const square = horizontal
+    ? feet.y >= solid.y - slack && feet.y + feet.h <= solid.y + solid.h + slack
+    : feet.x >= solid.x - slack && feet.x + feet.w <= solid.x + solid.w + slack;
+  return square ? dir : null;
+}
+
+/** Which side of the beanbag the cadet is right up against (within a few pixels), if any: the way a pull goes. */
+export function sideOf(px: number, py: number, solid: Rect = BEANBAG_SOLID): PushDir | null {
+  const f = feetBox(px, py);
+  const gap = 4;
+  const overlapX = f.x < solid.x + solid.w && f.x + f.w > solid.x;
+  const overlapY = f.y < solid.y + solid.h && f.y + f.h > solid.y;
+  if (overlapY && f.x >= solid.x + solid.w - 1 && f.x - (solid.x + solid.w) <= gap) return "right";
+  if (overlapY && f.x + f.w <= solid.x + 1 && solid.x - (f.x + f.w) <= gap) return "left";
+  if (overlapX && f.y + f.h <= solid.y + 1 && solid.y - (f.y + f.h) <= gap) return "up";
+  if (overlapX && f.y >= solid.y + solid.h - 1 && f.y - (solid.y + solid.h) <= gap) return "down";
+  return null;
+}
+
+/**
+ * Pulling: the cadet backs away from the beanbag (in `dir`, away from it) and drags it along. As far
+ * as both the beanbag and the cadet's back have room, up to a grid step. Null if neither can move.
+ */
+export function pullTarget(current: BeanbagOffset | null, dir: PushDir, player: { x: number; y: number }): BeanbagOffset | null {
+  const u = PUSH_UNIT[dir];
+  for (let s = BEANBAG_STEP; s >= 1; s--) {
+    const next = { dx: (current?.dx ?? 0) + u.x * s, dy: (current?.dy ?? 0) + u.y * s };
+    if (!canPlaceBeanbag(next, true)) continue;
+    if (!feetFree(player.x + u.x * s, player.y + u.y * s, [BEANBAG_SOLID, HOLE_SOLID])) continue;
+    return next;
+  }
+  return null;
+}
+
+/** Spots on each face of the beanbag at `offset` where the cadet's feet fit, square on to that face. */
+export function faceSpots(offset: BeanbagOffset, side: PushDir): { x: number; y: number }[] {
+  const s = { x: BEANBAG_SOLID_HOME.x + offset.dx, y: BEANBAG_SOLID_HOME.y + offset.dy, w: BEANBAG_SOLID.w, h: BEANBAG_SOLID.h };
+  const spots: { x: number; y: number }[] = [];
+  if (side === "left" || side === "right") {
+    const x = side === "left" ? s.x - 6 : s.x + s.w + 6;
+    for (let y = s.y + 4; y <= s.y + s.h; y += 2) spots.push({ x, y });
+  } else {
+    const y = side === "up" ? s.y - 1 : s.y + s.h + 5;
+    for (let x = s.x + 5; x <= s.x + s.w - 5; x += 2) spots.push({ x, y });
+  }
+  return spots;
+}
+
+/**
+ * Every way the beanbag at `offset` can be moved by someone standing next to it: pushed from a free
+ * face, or pulled from a face with room to back away. Used to prove it can never get stuck.
+ */
+export function couchMoves(offset: BeanbagOffset): BeanbagOffset[] {
+  const saved = { x: BEANBAG_SOLID.x, y: BEANBAG_SOLID.y };
+  BEANBAG_SOLID.x = BEANBAG_SOLID_HOME.x + offset.dx;
+  BEANBAG_SOLID.y = BEANBAG_SOLID_HOME.y + offset.dy;
+  const moves: BeanbagOffset[] = [];
+  try {
+    for (const dir of Object.keys(PUSH_UNIT) as PushDir[]) {
+      // Push in dir: stand on the opposite face.
+      const pushFrom = faceSpots(offset, OPPOSITE[dir]).find((spot) => feetFree(spot.x, spot.y, [HOLE_SOLID]));
+      const pushed = pushFrom ? pushTarget(offset, dir) : null;
+      if (pushed) moves.push(pushed);
+      // Pull in dir: stand on that face and back away.
+      for (const spot of faceSpots(offset, dir)) {
+        if (!feetFree(spot.x, spot.y, [HOLE_SOLID])) continue;
+        const pulled = pullTarget(offset, dir, spot);
+        if (pulled) {
+          moves.push(pulled);
+          break;
+        }
+      }
+    }
+  } finally {
+    BEANBAG_SOLID.x = saved.x;
+    BEANBAG_SOLID.y = saved.y;
+  }
+  return moves;
+}
+
+/** The hole the beanbag was hiding. The cadet can step over it (a solid one would block the way for pushing the beanbag along that row). */
 export const HOLE_RECT: Rect = { x: 276, y: 129, w: 22, h: 12 };
 
 /**
@@ -83,7 +236,7 @@ const BEANBAG_SOLID_HOME = { x: 274, y: 124 };
 export const BEANBAG_ITEM: Interactable = {
   id: "beanbag",
   name: "The purple beanbag",
-  verb: "Sit, or hold to push",
+  verb: "Sit down",
   anchor: { x: 287, y: 152 },
   promptAt: { x: 287, y: 112 },
   radius: 24,
@@ -100,20 +253,74 @@ export const HOLE_ITEM: Interactable = {
   bounds: { x: 274, y: 126, w: 26, h: 18 },
 };
 
+// ---------------------------------------------------------------- the lamp, the vent, the cat
+
+/** The floor lamp stands this far right of where it first stood, to leave a path to the corner. */
+export const LAMP_DX = 24;
+export const LAMP_BASE: Rect = { x: 86 + LAMP_DX, y: 70, w: 12, h: 6 };
+
+/** The ventilation panel on the back wall, above the top-left corner of the floor. */
+/** High on the back wall, out of reach from the floor: only standing on the beanbag gets the cadet up to it. */
+export const VENT: Rect = { x: 88, y: 12, w: 16, h: 12 };
+/** The beanbag has to be this far up the floor (artwork top, native px) to reach it. */
+const VENT_BAG_TOP = 62;
+/** Is the beanbag, at this offset, up against the wall under the vent? */
+export function ventReady(offset: BeanbagOffset | null): boolean {
+  if (!offset) return false;
+  const top = BEANBAG_SOLID_HOME.y + offset.dy;
+  const centre = BEANBAG_SOLID_HOME.x + offset.dx + 13;
+  return top <= VENT_BAG_TOP && centre >= VENT.x - 10 && centre <= VENT.x + VENT.w + 10;
+}
+export const VENT_ITEM: Interactable = {
+  id: "vent",
+  name: "Ventilation panel",
+  verb: "Look at the vent",
+  anchor: { x: 96, y: 60 },
+  promptAt: { x: 96, y: 0 },
+  radius: 14,
+  bounds: { x: VENT.x - 2, y: VENT.y - 2, w: VENT.w + 4, h: VENT.h + 4 },
+};
+
+/**
+ * Where the cat sleeps by day (top-left of its artwork), and its footprint there. On the rug, a little
+ * left of centre: beside the cadet's walk up to the screen (INTRO_FROM -> INTRO_TO, x 192), never on it.
+ */
+export const CAT_HOME = { x: 152, y: 134 };
+export const CAT_SOLID: Rect = { x: CAT_HOME.x + 2, y: CAT_HOME.y + 2, w: 18, h: 6 };
+const CAT_ITEM_HOME = {
+  anchor: { x: CAT_HOME.x + 14, y: CAT_HOME.y + 16 },
+  promptAt: { x: CAT_HOME.x + 14, y: CAT_HOME.y - 16 },
+  bounds: { x: CAT_HOME.x - 6, y: CAT_HOME.y - 10, w: 28, h: 20 },
+};
+
+/** Moves the cat's footprint and its interactable to where the cat is (artwork top-left). */
+export function placeCat(x: number, y: number) {
+  const dx = Math.round(x) - CAT_HOME.x;
+  const dy = Math.round(y) - CAT_HOME.y;
+  CAT_SOLID.x = CAT_HOME.x + 2 + dx;
+  CAT_SOLID.y = CAT_HOME.y + 2 + dy;
+  const item = interactables.find((entry) => entry.id === "cat");
+  if (!item) return;
+  item.anchor = { x: CAT_ITEM_HOME.anchor.x + dx, y: CAT_ITEM_HOME.anchor.y + dy };
+  item.promptAt = { x: CAT_ITEM_HOME.promptAt.x + dx, y: CAT_ITEM_HOME.promptAt.y + dy };
+  item.bounds = { x: CAT_ITEM_HOME.bounds.x + dx, y: CAT_ITEM_HOME.bounds.y + dy, w: 28, h: 20 };
+}
+
 export const interactables: Interactable[] = [
   { id: "rig", name: "Quantum rig", verb: "Talk to the Mothership", anchor: { x: 192, y: 82 }, promptAt: { x: 192, y: 4 }, radius: 30, bounds: { x: 128, y: 0, w: 128, h: 74 } },
-  { id: "vcr", name: "Tape deck and shelf", verb: "Play a tape", anchor: { x: 40, y: 134 }, promptAt: { x: 36, y: 52 }, radius: 26, bounds: { x: 6, y: 60, w: 64, h: 66 } },
+  { id: "vcr", name: "Tape deck and shelf", verb: "Play a tape", anchor: { x: 36, y: 134 }, promptAt: { x: 34, y: 64 }, radius: 26, bounds: { x: 6, y: 62, w: 58, h: 64 } },
   { id: "tar", name: "The Agentic Rewind machine", verb: "Use The Agentic Rewind", anchor: { x: 346, y: 158 }, promptAt: { x: 354, y: 80 }, radius: 24, bounds: { x: 338, y: 86, w: 34, h: 64 } },
   { id: "trnr", name: "The React Native Rewind machine", verb: "Use The React Native Rewind", anchor: { x: 30, y: 206 }, promptAt: { x: 26, y: 120 }, radius: 22, bounds: { x: 10, y: 126, w: 34, h: 70 } },
   { id: "corkboard", name: "Corkboard", verb: "Read the corkboard", anchor: { x: 52, y: 58 }, promptAt: { x: 52, y: 4 }, radius: 24, bounds: { x: 20, y: 6, w: 64, h: 36 } },
-  { id: "cat", name: "Pixel the cat", verb: "Pet Pixel", anchor: { x: 192, y: 150 }, promptAt: { x: 192, y: 118 }, radius: 20, bounds: { x: 172, y: 124, w: 28, h: 20 } },
+  { id: "cat", name: "Pixel the cat", verb: "Pet Pixel", anchor: { ...CAT_ITEM_HOME.anchor }, promptAt: { ...CAT_ITEM_HOME.promptAt }, radius: 20, bounds: { ...CAT_ITEM_HOME.bounds } },
   { id: "plant", name: "Plant", verb: "Look at the plant", anchor: { x: 338, y: 204 }, promptAt: { x: 360, y: 168 }, radius: 22, bounds: { x: 348, y: 172, w: 24, h: 36 } },
   { id: "telescope", name: "Telescope", verb: "Look through the telescope", anchor: { x: 318, y: 84 }, promptAt: { x: 326, y: 40 }, radius: 22, bounds: { x: 306, y: 40, w: 30, h: 36 } },
   { id: "box", name: "The sealed crate", verb: "Inspect the crate", anchor: { x: 284, y: 204 }, promptAt: { x: 284, y: 160 }, radius: 22, bounds: { x: 264, y: 160, w: 40, h: 36 } },
   { id: "partner-a", name: "Partner cabinet one", verb: "Use the partner cabinet", anchor: { x: 70, y: 212 }, promptAt: { x: 70, y: 128 }, radius: 18, bounds: { x: 54, y: 134, w: 32, h: 60 } },
   { id: "partner-b", name: "Partner cabinet two", verb: "Use the partner cabinet", anchor: { x: 108, y: 212 }, promptAt: { x: 108, y: 128 }, radius: 18, bounds: { x: 92, y: 134, w: 32, h: 60 } },
+  VENT_ITEM,
   BEANBAG_ITEM,
-  { id: "lamp", name: "Floor lamp", verb: "Flip the lamp switch", anchor: { x: 92, y: 84 }, promptAt: { x: 92, y: 18 }, radius: 18, bounds: { x: 82, y: 24, w: 20, h: 52 } },
+  { id: "lamp", name: "Floor lamp", verb: "Flip the lamp switch", anchor: { x: 92 + LAMP_DX, y: 84 }, promptAt: { x: 92 + LAMP_DX, y: 18 }, radius: 18, bounds: { x: 82 + LAMP_DX, y: 24, w: 20, h: 52 } },
   { id: "window", name: "The window", verb: "Look out of the window", anchor: { x: 292, y: 62 }, promptAt: { x: 321, y: 2 }, radius: 20, bounds: { x: 280, y: 6, w: 82, h: 32 } },
   { id: "hatch", name: "A tilted floor tile", verb: "Look at the tilted tile", anchor: { x: 230, y: 206 }, promptAt: { x: 230, y: 176 }, radius: 14, bounds: { x: 220, y: 190, w: 20, h: 12 } },
   { id: "elevator", name: "The elevator", verb: "Enter the elevator", anchor: { x: 346, y: 76 }, promptAt: { x: 328, y: 58 }, radius: 16, bounds: { x: 374, y: 64, w: 10, h: 28 } },
@@ -123,18 +330,29 @@ export const interactables: Interactable[] = [
 export const solids: Rect[] = [
   { x: 128, y: 44, w: 128, h: 30 }, // rig console
   { x: 312, y: 62, w: 26, h: 12 }, // telescope legs
-  { x: 6, y: 60, w: 64, h: 66 }, // tape deck stand and shelf: nobody walks behind it
+  { x: 6, y: 62, w: 58, h: 64 }, // tape deck stand and shelf: nobody walks behind it
   { x: 12, y: 140, w: 30, h: 56 }, // TRNR cabinet, its name marquee on top
   { x: 340, y: 96, w: 34, h: 54 }, // TAR cabinet, its name marquee on top
-  { x: 180, y: 136, w: 18, h: 6 }, // cat
+  CAT_SOLID, // the cat
   { x: 266, y: 180, w: 36, h: 16 }, // crate
   { x: 350, y: 196, w: 20, h: 12 }, // plant
-  { x: 86, y: 70, w: 12, h: 6 }, // lamp base
+  LAMP_BASE, // lamp base
   BEANBAG_SOLID,
   { x: 48, y: 150, w: 82, h: 56 }, // partner stage and its two cabinets
 ];
 
 export const WALK_BOUNDS: Rect = { x: 10, y: 54, w: 364, h: 160 };
+/**
+ * The only way in to the corkboard: up the lane between the tape deck and the rest of the room, then
+ * along the strip of floor above the deck. The beanbag is kept out of the lane, so it can never wall
+ * the board off.
+ */
+/**
+ * Pushed back against the wall, the beanbag's back overlaps the skirting board by this many pixels,
+ * the way furniture standing against a wall does in this view: no floor strip, no gap behind it.
+ */
+export const BAG_WALL_OVERLAP = 4;
+export const BOARD_PATH: Rect = { x: 64, y: FLOOR_TOP, w: 12, h: 78 };
 
 /** The hatch under the tilted tile, where the cadet climbs down. */
 export const HATCH: Rect = { x: 222, y: 192, w: 16, h: 8 };
@@ -393,7 +611,7 @@ function standingSpot(rect: Rect, ignore: Rect[]): { x: number; y: number } {
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
   const candidates = [
-    { x: cx, y: rect.y + rect.h + 10 },
+    { x: cx, y: rect.y + rect.h + 14 },
     { x: cx, y: rect.y - 3 },
     { x: rect.x - 8, y: cy + 3 },
     { x: rect.x + rect.w + 8, y: cy + 3 },
@@ -401,15 +619,19 @@ function standingSpot(rect: Rect, ignore: Rect[]): { x: number; y: number } {
   return candidates.find((c) => feetFree(c.x, c.y, ignore)) ?? candidates[0]!;
 }
 
-/** Can the beanbag slide by this offset: inside the walkable floor, clear of everything else, off the hatch? */
-export function canPlaceBeanbag(offset: BeanbagOffset): boolean {
+/** Can the beanbag sit at this offset (from home): inside the walkable floor, clear of everything else (the hole it floats over aside), off the hatch? */
+export function canPlaceBeanbag(offset: BeanbagOffset, ignoreCat = false): boolean {
   const rect: Rect = { x: BEANBAG_SOLID.x, y: BEANBAG_SOLID.y, w: BEANBAG_SOLID.w, h: BEANBAG_SOLID.h };
   rect.x = BEANBAG_SOLID_HOME.x + offset.dx;
   rect.y = BEANBAG_SOLID_HOME.y + offset.dy;
   const w = WALK_BOUNDS;
-  if (rect.x < w.x || rect.y < w.y || rect.x + rect.w > w.x + w.w || rect.y + rect.h > w.y + w.h) return false;
+  // Its back may go right up to the wall and overlap the skirting (BAG_WALL_OVERLAP), a little
+  // further than feet can reach.
+  if (rect.x < w.x || rect.y < FLOOR_TOP - BAG_WALL_OVERLAP || rect.x + rect.w > w.x + w.w || rect.y + rect.h > w.y + w.h) return false;
   if (overlaps(rect, HATCH)) return false;
-  return !solids.some((solid) => solid !== BEANBAG_SOLID && solid !== HOLE_SOLID && overlaps(rect, solid));
+  // Never in the way of the only path to the corkboard (the gap above the tape deck).
+  if (overlaps(rect, BOARD_PATH)) return false;
+  return !solids.some((solid) => solid !== BEANBAG_SOLID && solid !== HOLE_SOLID && !(ignoreCat && solid === CAT_SOLID) && overlaps(rect, solid));
 }
 
 /**
@@ -425,14 +647,22 @@ export function placeBeanbag(offset: BeanbagOffset | null) {
   BEANBAG_ITEM.promptAt = { x: 287 + dx, y: 112 + dy };
   const spot = standingSpot(BEANBAG_SOLID, [BEANBAG_SOLID, HOLE_SOLID]);
   BEANBAG_ITEM.anchor = spot;
-  const solidAt = solids.indexOf(HOLE_SOLID);
+  if (ventReady(offset)) {
+    VENT_ITEM.verb = "Climb up and open the vent";
+    // Straight in front of the beanbag, so the climb up is straight up.
+    VENT_ITEM.anchor = { x: spot.x, y: spot.y };
+    VENT_ITEM.promptAt = { x: 96, y: 0 };
+    VENT_ITEM.radius = 10;
+  } else {
+    VENT_ITEM.verb = "Look at the vent";
+    VENT_ITEM.anchor = { x: 96, y: 60 };
+    VENT_ITEM.radius = 14;
+  }
   const itemAt = interactables.indexOf(HOLE_ITEM);
   if (!offset) {
-    if (solidAt >= 0) solids.splice(solidAt, 1);
     if (itemAt >= 0) interactables.splice(itemAt, 1);
     return;
   }
-  if (solidAt < 0) solids.push(HOLE_SOLID);
   if (itemAt < 0) interactables.push(HOLE_ITEM);
   HOLE_ITEM.anchor = standingSpot(HOLE_SOLID, [BEANBAG_SOLID, HOLE_SOLID]);
 }

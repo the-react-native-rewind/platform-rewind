@@ -170,54 +170,10 @@ function chamberStatic(): HTMLCanvasElement | null {
   return canvas;
 }
 
-/**
- * The archive shelf on the chamber's back wall: two planks of Earth software history. Top plank,
- * left to right: the framed punch card, the moth under glass, the left-pad jar. Bottom plank: the
- * desert diorama, the Apollo listings stack, the terminal that only ever said LO.
- */
-function drawArchiveShelf(ctx: Ctx, t: number, near: boolean) {
-  const x = 45;
-  for (const y of [21, 34]) {
-    r(ctx, x, y, 24, 2, "#3a3242");
-    r(ctx, x, y + 2, 24, 1, "#1d1826");
-    px(ctx, x + 1, y + 2, "#120e1a");
-    px(ctx, x + 22, y + 2, "#120e1a");
-  }
-  // The punch card in its frame.
-  r(ctx, x + 1, 13, 7, 8, "#6b5a2e");
-  r(ctx, x + 2, 14, 5, 6, "#d8cfa8");
-  px(ctx, x + 3, 15, "#1d1826");
-  px(ctx, x + 5, 17, "#1d1826");
-  px(ctx, x + 4, 18, "#1d1826");
-  // The moth under glass.
-  r(ctx, x + 10, 14, 6, 7, "#2a3442");
-  r(ctx, x + 11, 15, 4, 5, "#3e4e62");
-  r(ctx, x + 12, 17, 2, 1, "#8a7a5a");
-  // The left-pad jar, its eleven threads reduced to a few pale stitches.
-  r(ctx, x + 18, 14, 5, 7, "#32505a");
-  r(ctx, x + 19, 13, 3, 1, "#1d3038");
-  px(ctx, x + 19, 16, "#c8d8da");
-  px(ctx, x + 21, 17, "#c8d8da");
-  px(ctx, x + 20, 18, "#c8d8da");
-  // The desert diorama.
-  r(ctx, x + 1, 27, 7, 7, "#4a3828");
-  r(ctx, x + 2, 28, 5, 3, "#b89a5e");
-  px(ctx, x + 4, 29, "#6e5a3a");
-  // The listings, stacked.
-  for (let k = 0; k < 7; k++) r(ctx, x + 10, 33 - k, 5, 1, k % 2 ? "#cfc9b4" : "#a39d8a");
-  // The LO terminal, its two green letters reduced to two stubborn pixels.
-  r(ctx, x + 17, 27, 6, 7, "#1a2130");
-  r(ctx, x + 18, 28, 4, 4, "#061208");
-  px(ctx, x + 18, 29, C.g1);
-  px(ctx, x + 20, 29, Math.floor(t * 2) % 2 === 0 ? C.g1 : C.g4);
-  if (near) px(ctx, x + 23, 12, C.amber);
-}
-
-/** The hidden chamber: a ladder up, an old console with LOG 000, the archive shelf, and a bulb. */
+/** The hidden chamber: a ladder up, an old console with LOG 000, and a bulb. */
 export function drawChamber(ctx: Ctx, t: number, near: string | null, read: boolean) {
   const base = chamberStatic();
   if (base) ctx.drawImage(base, 0, 0);
-  drawArchiveShelf(ctx, t, near === "shelf");
   // The shaft of light from the hatch, and the ladder.
   ctx.fillStyle = "rgba(255, 216, 138, 0.06)";
   ctx.fillRect(68, 0, 24, 60);
@@ -343,29 +299,124 @@ export function drawHole(ctx: Ctx, t: number, still: boolean) {
 }
 
 /**
- * Lights off, beanbag still in place: a faint neon-blue light leaks out from under it, a hint of
- * what it hides. Dithered, hard-edged, breathing in steps.
+ * Lights off, beanbag over the portal: neon-blue light pours out from under it onto the floor and
+ * creeps up its sides. Drawn with "lighter" after the room is darkened, so it stays the brightest
+ * thing in the room. Dithered, hard-edged, breathing in steps.
  */
 export function drawPortalLeak(ctx: Ctx, bagX: number, bagY: number, t: number, still: boolean) {
   const cx = bagX + 13;
   const base = bagY + 19;
-  const pulse = still ? 0.06 : (Math.floor(t * 2.5) % 4) * 0.05;
-  for (let ry = -6; ry <= 4; ry++) {
-    for (let rx = -19; rx <= 19; rx++) {
+  const pulse = still ? 0.08 : (Math.floor(t * 2.5) % 4) * 0.05;
+  ctx.globalCompositeOperation = "lighter";
+  for (let ry = -9; ry <= 9; ry++) {
+    for (let rx = -29; rx <= 29; rx++) {
       const px0 = cx + rx;
       const py0 = base + ry;
       // Only on the floor around it, never over the beanbag itself.
       if (px0 >= bagX && px0 < bagX + 26 && py0 < bagY + 20) continue;
-      const d = Math.hypot(rx / 19, ry / 5);
+      const d = Math.hypot(rx / 29, ry / 9);
       if (d > 1) continue;
-      if (bayer(px0, py0) < (1 - d) * 0.8 + pulse) {
-        ctx.fillStyle = d < 0.6 ? "#2fd8ff" : "#1f6bff";
-        ctx.globalAlpha = d < 0.6 ? 0.75 : 0.5;
+      if (bayer(px0, py0) < (1 - d) * 1.15 + pulse) {
+        ctx.fillStyle = d < 0.45 ? "#9ff4ff" : d < 0.75 ? "#2fd8ff" : "#1f6bff";
+        ctx.globalAlpha = d < 0.45 ? 0.95 : d < 0.75 ? 0.8 : 0.6;
         ctx.fillRect(px0, py0, 1, 1);
       }
     }
   }
+  // A bright seam where the beanbag meets the floor, and a rim of light up its two sides.
   ctx.globalAlpha = 1;
+  ctx.fillStyle = "#9ff4ff";
+  for (let i = 1; i < 25; i++) if (still || (i + Math.floor(t * 4)) % 5) ctx.fillRect(bagX + i, bagY + 19, 1, 1);
+  ctx.fillStyle = "#2fd8ff";
+  for (let i = 0; i < 5; i++) {
+    ctx.fillRect(bagX, bagY + 14 + i, 1, 1);
+    ctx.fillRect(bagX + 25, bagY + 14 + i, 1, 1);
+  }
+  ctx.globalCompositeOperation = "source-over";
+}
+
+/** A blocker's shadow: its footprint pushed away from the light, spreading a little as it goes. */
+function sweep(c: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, ux: number, uy: number, length: number) {
+  for (let step = 0; step <= length; step++) {
+    const grow = Math.floor(step / 4);
+    c.fillRect(Math.round(rect.x + ux * step) - grow, Math.round(rect.y + uy * step) - grow, rect.w + grow * 2, rect.h + grow * 2);
+  }
+}
+
+/** The revealed portal's light on the boards around it, at full strength with the room dark. */
+let haloScratch: { light: CanvasRenderingContext2D; shade: CanvasRenderingContext2D } | null = null;
+
+/**
+ * The portal's glow on the floor round the hole. Anything standing in it (the cadet, the cat, the
+ * beanbag) blocks it: the glow stops at them, and a dithered shadow runs away from the hole, on just
+ * the pixels the glow would have lit.
+ */
+export function drawPortalHalo(ctx: Ctx, t: number, still: boolean, blockers: { rect: { x: number; y: number; w: number; h: number }; length: number }[] = []) {
+  const { x, y, w, h } = HOLE_RECT;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const pulse = still ? 0.05 : (Math.floor(t * 3) % 3) * 0.04;
+  const W = ctx.canvas.width;
+  const H = ctx.canvas.height;
+  if (!haloScratch || haloScratch.light.canvas.width !== W || haloScratch.light.canvas.height !== H) {
+    const make = () => {
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      return c.getContext("2d")!;
+    };
+    haloScratch = { light: make(), shade: make() };
+  }
+  const { light, shade } = haloScratch;
+  light.globalCompositeOperation = "source-over";
+  light.clearRect(0, 0, W, H);
+  for (let ry = -14; ry <= 14; ry++) {
+    for (let rx = -36; rx <= 36; rx++) {
+      const px0 = Math.round(cx + rx);
+      const py0 = Math.round(cy + ry);
+      if (px0 >= x - 1 && px0 < x + w + 1 && py0 >= y - 1 && py0 < y + h + 1) continue;
+      const d = Math.hypot(rx / 36, ry / 14);
+      if (d > 1) continue;
+      if (bayer(px0, py0) < (1 - d) * 1.1 + pulse) {
+        light.fillStyle = d < 0.4 ? "#2fd8ff" : "#1f6bff";
+        light.globalAlpha = d < 0.4 ? 0.8 : 0.55;
+        light.fillRect(px0, py0, 1, 1);
+      }
+    }
+  }
+  light.globalAlpha = 1;
+  // Shadows: each blocker swept straight away from the hole's centre.
+  shade.globalCompositeOperation = "source-over";
+  shade.clearRect(0, 0, W, H);
+  shade.fillStyle = "#000";
+  for (const { rect, length } of blockers) {
+    const dx = rect.x + rect.w / 2 - cx;
+    const dy = rect.y + rect.h / 2 - cy;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    sweep(shade, rect, dx / len, dy / len, length);
+  }
+  // The shadow, only where the glow would have been.
+  shade.globalCompositeOperation = "source-in";
+  shade.drawImage(light.canvas, 0, 0);
+  // The glow minus the shadow, added to the floor.
+  light.globalCompositeOperation = "destination-out";
+  for (const { rect, length } of blockers) {
+    const dx = rect.x + rect.w / 2 - cx;
+    const dy = rect.y + rect.h / 2 - cy;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    light.fillStyle = "#000";
+    sweep(light, rect, dx / len, dy / len, length);
+  }
+  light.globalCompositeOperation = "source-over";
+  ctx.globalCompositeOperation = "lighter";
+  ctx.drawImage(light.canvas, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
+  // Darken the shaded pixels a touch below the room's own darkness, so the shadow reads.
+  shade.globalCompositeOperation = "source-in";
+  shade.fillStyle = "rgba(1, 2, 8, 0.7)";
+  shade.fillRect(0, 0, W, H);
+  shade.globalCompositeOperation = "source-over";
+  ctx.drawImage(shade.canvas, 0, 0);
 }
 
 // ---------------------------------------------------------------- a small lift in the right wall

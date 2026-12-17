@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { sound } from "@/game/sound";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "@/game/store";
 import { SHOW_LABELS, visibleVideos, YOUTUBE_CHANNEL_URL, type Video } from "@/lib/videos";
@@ -21,7 +22,11 @@ function Spine({ video, index, gone, onTake }: { video: Video; index: number; go
       <button
         type="button"
         className={`spine spine-${SHOW_CODE[video.show].toLowerCase()}`}
-        onClick={() => onTake(video)}
+        data-sound="none"
+        onClick={() => {
+          sound.play("cassette-pick");
+          onTake(video);
+        }}
         aria-label={`Take the ${video.guest} tape${video.detail ? `: ${video.detail}` : ""}`}
         disabled={gone}
         tabIndex={gone ? -1 : 0}
@@ -84,6 +89,8 @@ export function TapeDeck({ onClose, startWith }: { onClose: () => void; startWit
     timers.current.forEach((id) => window.clearTimeout(id));
     timers.current = [];
     setLoaded(video);
+    // Into the deck: a clunk, and the motor whirs up.
+    sound.play("cassette-in");
     if (still) {
       setPhase("playing");
       return;
@@ -98,6 +105,7 @@ export function TapeDeck({ onClose, startWith }: { onClose: () => void; startWit
   useEffect(() => {
     if (started.current || !initial) return;
     started.current = true;
+    sound.play("cassette-in");
     if (still) {
       timers.current.push(window.setTimeout(() => setPhase("playing"), 0));
       return;
@@ -129,6 +137,7 @@ export function TapeDeck({ onClose, startWith }: { onClose: () => void; startWit
   };
 
   const eject = () => {
+    sound.play("eject");
     timers.current.forEach((id) => window.clearTimeout(id));
     timers.current = [];
     setLoaded(null);

@@ -949,14 +949,6 @@ kbd {
   background: var(--amber);
 }
 
-.quiz-options button.is-held {
-  background: var(--panel-ink);
-}
-
-.shelf-label {
-  color: var(--amber);
-}
-
 .mini-signup {
   display: grid;
   gap: 8px;
@@ -2587,6 +2579,774 @@ kbd {
     padding: 18px 16px 18px;
   }
 }
+
+/* round 8: the way out through the vent */
+.duct-scene {
+  display: block;
+  width: 100%;
+  max-width: 288px;
+  aspect-ratio: 96 / 40;
+  margin: 0 auto 12px;
+  image-rendering: pixelated;
+  border: 3px solid #0c1018;
+}
+
+/* ---------------------------------------------------------------- terminal entrance (first visit) */
+/* All green while the welcome types, a short glitch, then gray: only the key words stay bright. */
+
+.term-key {
+  font-weight: inherit;
+  color: var(--g1);
+}
+
+.term-crt.is-entrance .term-key {
+  color: #8dffab;
+}
+
+.term-headline {
+  display: block;
+  font-family: var(--pixel);
+  font-weight: 700;
+  font-size: 0.86em;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.term-pick {
+  display: block;
+  margin-top: 6px;
+  color: var(--g2);
+}
+
+.term-lists legend {
+  width: 100%;
+}
+
+.term-crt.is-glitch .term-log,
+.term-crt.is-glitch .term-form {
+  animation: term-glitch 900ms steps(1) both;
+}
+
+.term-crt.is-glitch .term-line,
+.term-crt.is-glitch .term-sub,
+.term-crt.is-glitch .term-pick,
+.term-crt.is-glitch .term-fine,
+.term-crt.is-glitch .term-input span,
+.term-crt.is-glitch .term-who {
+  animation: term-gray-in 900ms steps(1) both;
+}
+
+@keyframes term-glitch {
+  0% {
+    transform: none;
+    text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+  }
+  10% {
+    transform: translateX(4px);
+    text-shadow: -3px 0 0 rgba(255, 40, 110, 0.75), 3px 0 0 rgba(40, 220, 255, 0.75); /* taste-skill-ignore: hard RGB split, no blur */
+  }
+  18% {
+    transform: translateX(-3px) skewX(-6deg);
+    clip-path: inset(18% 0 52% 0);
+  }
+  26% {
+    transform: none;
+    clip-path: none;
+    text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+  }
+  40% {
+    transform: translateX(-5px);
+    text-shadow: 4px 0 0 rgba(255, 40, 110, 0.7), -4px 0 0 rgba(40, 220, 255, 0.7); /* taste-skill-ignore: hard RGB split, no blur */
+  }
+  48% {
+    transform: translateX(2px);
+    clip-path: inset(60% 0 8% 0);
+  }
+  58% {
+    transform: none;
+    clip-path: none;
+    text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+  }
+  76% {
+    transform: translateX(3px);
+    text-shadow: -2px 0 0 rgba(255, 40, 110, 0.6), 2px 0 0 rgba(40, 220, 255, 0.6); /* taste-skill-ignore: hard RGB split, no blur */
+  }
+  84%,
+  100% {
+    transform: none;
+    clip-path: none;
+    text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+  }
+}
+
+@keyframes term-gray-in {
+  0%,
+  26% {
+    color: var(--g1);
+  }
+  12%,
+  40%,
+  62%,
+  84%,
+  100% {
+    color: var(--term-gray);
+  }
+  52%,
+  72% {
+    color: var(--g2);
+  }
+}
+
+.term-crt {
+  --term-gray: #87928b;
+}
+
+.term-crt.is-settled .term-line,
+.term-crt.is-settled .term-system,
+.term-crt.is-settled .term-status,
+.term-crt.is-settled .term-who,
+.term-crt.is-settled .term-sub,
+.term-crt.is-settled .term-pick,
+.term-crt.is-settled .term-fine,
+.term-crt.is-settled .term-input span,
+.term-crt.is-settled .term-title {
+  color: var(--term-gray);
+  text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+}
+
+.term-crt.is-settled .term-key {
+  color: #8dffab;
+  text-shadow: 0 0 8px rgba(93, 255, 138, 0.55), 0 0 1px rgba(141, 255, 171, 0.95); /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+}
+
+/* The two options: a small real checkbox, the green name, one gray line. The whole row is the control. */
+.term-lists {
+  gap: 6px;
+}
+
+.term-check {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.term-check input.term-tick {
+  position: static;
+  appearance: none;
+  -webkit-appearance: none;
+  opacity: 1;
+  flex: none;
+  width: 18px;
+  height: 18px; /* taste-skill-ignore: whole pixels so the square stays crisp, about cap height */
+  margin: 4px 0 0;
+  border: 2px solid var(--g1);
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  image-rendering: pixelated;
+}
+
+.term-check input.term-tick:checked {
+  background: var(--g1);
+  box-shadow: inset 0 0 0 3px var(--term-bg);
+  animation: term-tick-in 240ms steps(1) both;
+}
+
+.term-check:hover input.term-tick:not(:checked) {
+  background: rgba(93, 255, 138, 0.18);
+}
+
+.term-check:has(input:focus-visible) {
+  outline: none;
+}
+
+.term-check input.term-tick:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+@keyframes term-tick-in {
+  0% {
+    background: transparent;
+  }
+  25% {
+    background: #39e1ff;
+    transform: translateX(-1px);
+  }
+  50% {
+    background: transparent;
+    transform: translateX(1px);
+  }
+  75%,
+  100% {
+    background: var(--g1);
+    transform: none;
+  }
+}
+
+.term-option strong {
+  display: block;
+}
+
+/* The email field: a real boxed input, obviously the place to type. */
+.term-email {
+  align-items: center;
+}
+
+.term-email input {
+  padding: 0.25em 0.5em;
+  border: 2px solid var(--g2);
+  background: rgba(93, 255, 138, 0.05);
+}
+
+.term-email input:focus {
+  border-color: var(--g1);
+  background: rgba(93, 255, 138, 0.09);
+}
+
+.term-email input::placeholder {
+  color: var(--g3);
+}
+
+.term-crt.is-settled .term-email span {
+  color: var(--g2);
+}
+
+/* Subscribe: the full width of the form, big heavy pixel letters. */
+.term-send.term-subscribe {
+  justify-self: stretch;
+  width: 100%;
+  padding: 14px 16px 12px;
+  font-family: var(--pixel);
+  font-weight: 700;
+  font-size: clamp(24px, 1.4vw + 16px, 34px);
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 3px solid var(--g1);
+  box-shadow: 4px 4px 0 var(--g4);
+}
+
+/* Hover stays in the greens (never white): a touch brighter, with a dark pixel inset. Pressing sinks it. */
+.term-send.term-subscribe:hover:not(:disabled),
+.term-send.term-subscribe:focus-visible:not(:disabled) {
+  background: #8dffab;
+  border-color: #8dffab;
+  box-shadow: inset 0 0 0 3px var(--g2), 4px 4px 0 var(--g4);
+  outline: none;
+}
+
+.term-send.term-subscribe:active:not(:disabled) {
+  background: var(--g2);
+  border-color: var(--g2);
+  transform: translate(2px, 2px);
+  box-shadow: inset 0 0 0 3px var(--g3), 2px 2px 0 var(--g4);
+}
+
+@media (max-width: 719px) {
+  .term-check {
+    gap: 10px;
+  }
+
+  .term-check input.term-tick {
+    width: 16px;
+    height: 16px; /* taste-skill-ignore: whole pixels so the square stays crisp */
+    margin-top: 3px;
+  }
+
+  .term-headline {
+    font-size: 0.8em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .term-crt.is-glitch .term-log,
+  .term-crt.is-glitch .term-form,
+  .term-check input.term-tick:checked {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------- goodbye after a terminal signup */
+/* Every letter on the terminal goes, one by one in a random order (Goodbye.tsx takes apart a copy laid
+   over the real screen), the screen sits empty for a second, then the Mothership types its message and
+   offers the reader's inbox. Reduced motion: the screen fades to the message. */
+
+.term.is-leaving > .term-crt,
+.term.is-leaving-still > .term-crt {
+  visibility: hidden;
+}
+
+.term.is-leaving-still > .term-crt {
+  visibility: visible;
+  animation: bye-fade-out 400ms ease-out both;
+}
+
+.term.is-leaving .glyph-rain,
+.term.is-leaving-still .glyph-rain {
+  animation: bye-fade-out 900ms steps(6) forwards;
+}
+
+@keyframes bye-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes bye-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.bye {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  cursor: pointer;
+}
+
+.bye-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.bye-copy {
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* A letter that has gone keeps its place, so nothing around it moves. */
+.bye-gone {
+  visibility: hidden;
+}
+
+.bye-gone-box {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline-color: transparent !important;
+}
+
+img.bye-gone-box,
+svg.bye-gone-box,
+canvas.bye-gone-box,
+kbd.bye-gone-box,
+input.bye-gone-box {
+  visibility: hidden;
+}
+
+.bye-gone-box::before,
+.bye-gone-box::after {
+  visibility: hidden;
+}
+
+/* Laid over the terminal's own screen (Goodbye.tsx measures it), the message centred in it. */
+.bye-card {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  justify-items: start;
+  gap: 18px;
+  padding: 24px 28px;
+  pointer-events: none;
+}
+
+.bye.is-still .bye-card {
+  animation: bye-fade-in 400ms ease-out 300ms both;
+}
+
+.bye-type {
+  /* No percentage here: it would stretch the column to the whole screen and push the message left. */
+  max-width: 30ch;
+  font-family: var(--term);
+  font-size: clamp(24px, 3.6vw, 42px);
+  line-height: 1.3;
+  color: #8dffab;
+  text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+}
+
+.bye-line {
+  margin: 0 0 0.35em;
+}
+
+.bye-rest {
+  visibility: hidden;
+}
+
+.bye-caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.85em;
+  margin-left: 2px;
+  vertical-align: -0.1em;
+  background: #8dffab;
+  animation: caret 900ms steps(1) infinite;
+}
+
+/* The buttons keep their place from the start (so the message never moves), and show with the last letter. */
+.bye-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  visibility: hidden;
+}
+
+.bye.is-ready .bye-actions {
+  visibility: visible;
+  pointer-events: auto;
+  animation: bye-fade-in 240ms steps(3) both;
+}
+
+.bye-inbox,
+.bye-enter,
+.bye-skip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 18px 8px;
+  border: 2px solid var(--g1);
+  font-family: var(--pixel);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  text-shadow: none; /* taste-skill-ignore: CRT phosphor glow, scanlines and edge fades are the brief */
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bye-inbox {
+  background: var(--g1);
+  color: var(--term-bg);
+}
+
+.bye-inbox:hover,
+.bye-inbox:focus-visible {
+  background: #b6ffc8;
+  border-color: #b6ffc8;
+  outline: none;
+}
+
+.bye-provider {
+  font-size: 0.7em;
+  opacity: 0.75;
+}
+
+.bye-enter,
+.bye-skip {
+  background: transparent;
+  color: var(--g1);
+}
+
+.bye-enter:hover,
+.bye-enter:focus-visible,
+.bye-skip:hover,
+.bye-skip:focus-visible {
+  background: var(--g1);
+  color: var(--term-bg);
+  outline: none;
+}
+
+.bye-skip {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+}
+
+.bye-skip kbd {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.7em;
+  opacity: 0.7;
+}
+
+@media (pointer: coarse) {
+  .bye-skip kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 719px) {
+  .bye-card {
+    padding: 24px 20px 96px;
+  }
+
+  .bye-type {
+    max-width: calc(100vw - 40px);
+  }
+
+  .bye-inbox,
+  .bye-enter {
+    font-size: 14px;
+    padding: 10px 14px 8px;
+  }
+}
+
+/* ---------------------------------------------------------------- sound toggle */
+
+.sound-toggle {
+  pointer-events: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px 5px;
+  background: transparent;
+  color: var(--g1);
+  border: 2px solid var(--g3, #1f8a43);
+  font-family: var(--pixel);
+  font-size: 11px;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-shadow: none; /* taste-skill-ignore: crisp pixel control */
+  cursor: pointer;
+}
+
+.sound-toggle:hover {
+  border-color: var(--g1);
+}
+
+.sound-toggle:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.sound-toggle.is-muted {
+  color: #8b93a8;
+  border-color: #3a4152;
+}
+
+.sound-icon {
+  width: 22px;
+  height: 16px;
+  fill: currentColor;
+  image-rendering: pixelated;
+}
+
+.term-head .term-title {
+  margin-right: auto;
+}
+
+.term-sound {
+  position: relative;
+  z-index: 4;
+}
+
+@media (max-width: 719px) {
+  .sound-label {
+    display: none;
+  }
+
+  .sound-toggle {
+    padding: 5px 6px 4px;
+  }
+}
+
+/* ---------------------------------------------------------------- the Moon through the telescope */
+
+.moon-view {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.moon-eyepiece {
+  width: 240px;
+  height: 240px; /* taste-skill-ignore: 6x the 40px native eyepiece, integer scale keeps pixels crisp */
+  border-radius: 50%;
+  border: 4px solid #2a2f3a;
+  image-rendering: pixelated;
+  background: #0a1026;
+}
+
+.moon-weird {
+  min-height: 1.3em;
+  margin: 0;
+  font-family: var(--pixel);
+  font-size: 14px;
+  color: var(--g1);
+}
+
+@media (max-width: 719px) {
+  .moon-eyepiece {
+    width: 200px;
+    height: 200px; /* taste-skill-ignore: 5x the native eyepiece */
+  }
+}
+
+/* ---------------------------------------------------------------- touch: A sits and uses, Pull drags the beanbag */
+
+.touch-buttons {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.touch-b {
+  width: 60px;
+  height: 60px;
+  margin-bottom: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: #222a3b;
+  color: var(--cream);
+  font-family: var(--pixel);
+  font-size: 12px;
+  touch-action: none;
+}
+
+.touch-b:active {
+  background: var(--g2, #2fbf60);
+  color: var(--void);
+}
+
+.panel-cat {
+  color: var(--g1);
+}
+
+/* ---------------------------------------------------------------- earthling supporters and the signal count */
+
+/* The reader count: small, under the title, never in the way of the text. */
+.term-id {
+  min-width: 0;
+}
+
+.term-readers {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--g3);
+  font-size: 0.72em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.term-readers-icon {
+  flex: none;
+  color: var(--g2);
+}
+
+.term-readers-n {
+  color: var(--g1);
+}
+
+.term-supporters {
+  position: relative;
+  z-index: 4;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--g3);
+}
+
+.term-supporters-title {
+  margin: 0 0 10px;
+  color: var(--g3);
+  font-family: inherit;
+  font-size: 0.78em;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.term-supporters-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+}
+
+.term-supporters-list a {
+  display: block;
+  line-height: 0;
+  opacity: 0.8;
+}
+
+.term-supporters-list a:hover,
+.term-supporters-list a:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--g1);
+  outline-offset: 4px;
+}
+
+/* Drawn at their own pixel size, never smoothed: whole pixels stay whole. */
+.term-supporter-logo {
+  display: block;
+  image-rendering: pixelated;
+  max-width: none;
+}
+
+@media (max-width: 719px) {
+  .term-supporters {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+
+  .term-supporters-title {
+    margin-bottom: 8px;
+  }
+
+  .term-supporters-list {
+    gap: 10px 20px;
+    justify-content: space-between;
+  }
+
+  .term-supporters-list .is-partner {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------- the key names never break */
+/* "FREE EMAIL NEWSLETTER SIGNUP", "The React Native Rewind" and "The Agentic Rewind" always sit whole on one line. */
+.term-line .term-key,
+.term-lists .term-key:not(.term-headline) {
+  white-space: nowrap;
+}
+
+/* Before the chat, the terminal scrolls as a whole: the welcome is never cut off inside its own box. */
+.term-crt:not(.is-chat) {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.term-crt:not(.is-chat) .term-log {
+  flex: none;
+  overflow: visible;
+}
+
+/* ---------------------------------------------------------------- the form types itself in */
+/* Not typed yet: hidden, but keeping its place, so nothing moves while it types. */
+.term-unrevealed,
+.is-unrevealed {
+  visibility: hidden;
+}
+
+/* The supporters' rule line arrives with their title. */
+.term-supporters.is-waiting {
+  border-color: transparent;
+}
+
 
 /* ---------------------------------------------------------------- elevator pad and arcade */
 
