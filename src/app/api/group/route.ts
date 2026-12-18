@@ -1,0 +1,50 @@
+import { mkdir, appendFile } from "node:fs/promises";
+import path from "node:path";
+import { parseGroupApplication } from "@/lib/group/apply";
+import { emailGroupSignup } from "@/lib/group/notify";
+import { redactEmail } from "@/lib/email";
+import { clientKey, createRateLimiter } from "@/lib/subscribe/rateLimit";
+import { isCrossSite, readCappedBody } from "@/lib/http/request";
+
+const limiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 8, maxKeys: 5000 });
+const FILE = path.join(process.cwd(), ".data", "group-signups.jsonl");
+
+export async function POST(request: Request) {
+  if (isCrossSite(request)) {
+    return Response.json({ ok: false, error: "Cross-site requests are not allowed." }, { status: 403 });
+  }
+  if (limiter.hit(clientKey(request.headers))) {
+    return Response.json({ ok: false, error: "Slow down a moment and try again." }, { status: 429 });
+  }
+
+  const raw = await readCappedBody(request, 8000);
+  if (raw === "too-large") {
+    return Response.json({ ok: false, error: "That request is too large." }, { status: 413 });
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return Response.json({ ok: false, error: "Send a JSON body." }, { status: 400 });
+  }
+  if (!payload || typeof payload !== "object") {
+    return Response.json({ ok: false, error: "Send a JSON body." }, { status: 400 });
+  }
+
+  const body = payload as Record<string, unknown>;
+  if (typeof body.hp_field === "string" && body.hp_field.trim()) {
+    return Response.json({ ok: true });
+  }
+
+  const parsed = parseGroupApplication(body);
+  if (typeof parsed === "string") {
+    return Response.json({ ok: false, error: parsed }, { status: 400 });
+  }
+
+  await mkdir(path.dirname(FILE), { recursive: true });
+  await appendFile(FILE, `${JSON.stringify({ at: new Date().toISOString(), ...parsed })}\n`, "utf8");
+  const mailed = await emailGroupSignup(parsed);
+  console.info(`[platform-rewind] group form saved for ${redactEmail(parsed.email)} mail ${mailed}`);
+  return Response.json({ ok: true, email: parsed.email });
+}
