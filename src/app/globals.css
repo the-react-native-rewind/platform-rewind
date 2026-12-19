@@ -3425,8 +3425,13 @@ input.bye-gone-box {
     font-size: 16px;
   }
 
-  .group-pair {
+  .group-pair,
+  .group-links,
+  .group-picks.is-grid {
     grid-template-columns: 1fr;
+  }
+
+  .group-pair {
     gap: 0;
   }
 }
@@ -3513,7 +3518,7 @@ input.bye-gone-box {
 }
 
 .group-area-project {
-  min-height: 132px;
+  min-height: 108px;
 }
 
 .group-area:focus {
@@ -3550,6 +3555,11 @@ input.bye-gone-box {
 
 .group-picks.is-chips button {
   text-align: center;
+}
+
+.group-picks.is-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
 }
 
 .group-area::placeholder {
@@ -3636,7 +3646,8 @@ input.bye-gone-box {
 
 .group-links {
   display: grid;
-  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
   margin: 0 0 8px;
 }
 

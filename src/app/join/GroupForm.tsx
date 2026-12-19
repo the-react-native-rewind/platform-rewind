@@ -300,13 +300,13 @@ export function GroupForm() {
           <>
             <h1 className="group-title">What do you want from the group?</h1>
             <p className="group-line">Pick any that fit. The box under them is optional.</p>
-            <Picks items={GROUP_WANTS} selected={answers.wants} onToggle={(id) => toggle("wants", id)} />
+            <Picks items={GROUP_WANTS} selected={answers.wants} grid onToggle={(id) => toggle("wants", id)} />
             <label className="group-field">
               <span>Anything else?</span>
               <textarea
                 className="group-area group-area-short"
                 value={answers.wantsNote}
-                rows={3}
+                rows={2}
                 placeholder="Optional"
                 onChange={(event) => typed("wantsNote", event.target.value)}
               />
@@ -332,7 +332,7 @@ export function GroupForm() {
               <textarea
                 className="group-area group-area-short"
                 value={answers.bottleneckNote}
-                rows={3}
+                rows={2}
                 placeholder="Optional"
                 onChange={(event) => typed("bottleneckNote", event.target.value)}
               />
@@ -535,15 +535,17 @@ function Picks({
   items,
   selected,
   chips,
+  grid,
   onToggle,
 }: {
   items: readonly { id: string; label: string }[];
   selected: string[];
   chips?: boolean;
+  grid?: boolean;
   onToggle: (id: string) => void;
 }) {
   return (
-    <div className={`group-picks${chips ? " is-chips" : ""}`}>
+    <div className={`group-picks${chips ? " is-chips" : ""}${grid ? " is-grid" : ""}`}>
       {items.map((item) => {
         const on = selected.includes(item.id);
         return (
